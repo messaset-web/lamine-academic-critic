@@ -141,16 +141,18 @@ def critique():
 {poem}
 </النص>
 """
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
     try:
         request_payload = {
-            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {
+            "model": model,
+            "system_instruction": SYSTEM_PROMPT,
+            "input": user_prompt,
+            "generation_config": {
                 "temperature": 0.65,
-                "topP": 0.9,
-                "maxOutputTokens": 12000
-            }
+                "top_p": 0.9,
+                "max_output_tokens": 12000
+            },
+            "store": False
         }
 
         # أعد المحاولة تلقائياً عند الضغط المؤقت أو تحديد معدل الطلبات.
@@ -158,7 +160,7 @@ def critique():
         for attempt in range(3):
             response = requests.post(
                 url,
-                params={"key": api_key},
+                headers={"x-goog-api-key": api_key},
                 json=request_payload,
                 timeout=180
             )
@@ -199,9 +201,18 @@ def critique():
             }), 502
 
         payload = response.json()
-        candidates = payload.get("candidates") or []
-        parts = (candidates[0].get("content", {}).get("parts", []) if candidates else [])
-        result = "\n\n".join(p.get("text", "") for p in parts if p.get("text"))
+        steps = payload.get("steps") or []
+        output_blocks = []
+        for step in steps:
+            if step.get("type") == "model_output":
+                output_blocks.extend(
+                    item.get("text", "")
+                    for item in (step.get("content") or [])
+                    if item.get("type") == "text" and item.get("text")
+                )
+        result = "\n\n".join(output_blocks).strip()
+        if not result:
+            result = (payload.get("output_text") or "").strip()
         if not result:
             return jsonify({"error": "وصل رد فارغ من النموذج. حاول مرة أخرى."}), 502
         return jsonify({"report": result, "model": model})
