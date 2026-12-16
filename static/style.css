@@ -1,0 +1,29 @@
+@import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
+:root{--bg:#111519;--panel:#1b2228;--panel2:#202930;--ink:#edf0eb;--muted:#a4adae;--gold:#c4a879;--line:#354047;--red:#d78d7e}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -20%,#29343a 0,transparent 48%),var(--bg);color:var(--ink);font-family:'IBM Plex Sans Arabic',sans-serif;line-height:1.8}
+.topbar{height:76px;border-bottom:1px solid #ffffff12;display:flex;align-items:center;gap:12px;padding:0 max(5vw,20px);position:sticky;top:0;background:#111519eF;backdrop-filter:blur(14px);z-index:5}
+.brand-mark{width:38px;height:38px;border:1px solid var(--gold);color:var(--gold);display:grid;place-items:center;font-family:Amiri;font-size:25px;border-radius:50%}
+.brand{font-weight:700;letter-spacing:.02em}.subbrand{font-size:9px;letter-spacing:.18em;color:var(--muted);direction:ltr;text-align:right}
+.status{margin-right:auto;color:var(--gold);font-size:11px;border:1px solid #c4a87955;padding:3px 10px;border-radius:20px}
+.wrap{max-width:920px;margin:auto;padding:48px 20px 90px}
+.hero{text-align:center;padding:35px 10px 48px}.eyebrow,.number{color:var(--gold);font-size:11px;letter-spacing:.12em}
+h1{font-family:Amiri,serif;font-size:clamp(42px,8vw,72px);line-height:1.23;font-weight:700;margin:12px 0 18px}
+h1 em{color:var(--gold);font-style:normal}.intro{color:#c0c8c6;max-width:560px;margin:0 auto 22px;font-size:15px}
+.principles{display:flex;justify-content:center;align-items:center;gap:13px;color:var(--muted);font-size:11px;flex-wrap:wrap}.principles i{width:4px;height:4px;background:var(--gold);border-radius:50%}
+.panel{background:linear-gradient(145deg,#202930,#181f24);border:1px solid var(--line);border-radius:18px;padding:clamp(20px,4vw,38px);box-shadow:0 20px 70px #0003}
+.section-head,.result-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:25px}
+h2{font-family:Amiri,serif;font-size:30px;margin:2px 0;font-weight:700}.counter,.hint{color:var(--muted);font-size:11px}
+label{display:block;color:#dce1dc;font-size:13px;margin:18px 0 7px}
+select,textarea{width:100%;background:#11181d;border:1px solid #3b474e;color:var(--ink);border-radius:9px;padding:13px 14px;font:inherit;outline:none}
+select:focus,textarea:focus{border-color:var(--gold)}textarea{min-height:230px;resize:vertical;line-height:2;font-family:Amiri,serif;font-size:19px}
+.actions{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-top:18px;flex-wrap:wrap}
+button{border:0;background:var(--gold);color:#171b1d;padding:12px 22px;border-radius:8px;font:600 13px inherit;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}button b{font-size:18px;margin-right:10px}.secondary{background:transparent;color:var(--gold);border:1px solid #c4a87988;padding:8px 14px}
+.error{color:var(--red);font-size:13px;margin-top:12px;white-space:pre-wrap}
+.loading{display:flex;align-items:center;gap:17px;margin:30px 0;padding:20px;background:#1b2228;border:1px solid var(--line);border-radius:12px}.loading p{margin:0;color:var(--muted);font-size:12px}
+.spinner{width:27px;height:27px;border:2px solid #ffffff25;border-top-color:var(--gold);border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.hidden{display:none!important}.result-section{margin-top:48px}.report{background:#eee9df;color:#252623;padding:clamp(20px,5vw,52px);border-radius:12px;font-family:Amiri,serif;font-size:18px;line-height:2.05;overflow-wrap:anywhere;box-shadow:0 18px 60px #0004}
+.report h1,.report h2,.report h3{font-family:Amiri,serif;color:#6e5734;line-height:1.5;margin:1.4em 0 .45em}.report h1{font-size:30px}.report h2{font-size:25px;border-bottom:1px solid #c9bda8;padding-bottom:8px}.report h3{font-size:21px}.report p{margin:.5em 0}.report ul{padding-right:25px}.report blockquote{border-right:3px solid #ad936a;margin:15px 0;padding:5px 15px;color:#655b4b;background:#e4ddcf}.report strong{color:#59472c}.report code{background:#ded6c8;padding:2px 5px;border-radius:4px}
+.disclaimer,footer{text-align:center;color:var(--muted);font-size:11px;margin-top:20px}footer{padding:22px;border-top:1px solid #ffffff12;letter-spacing:.1em;direction:ltr}footer span{color:var(--gold)}
+@media(max-width:600px){.wrap{padding:25px 13px 60px}.hero{padding:28px 5px 35px}.principles{gap:8px}.actions button{width:100%}.hint{width:100%}.topbar{height:66px}.report{font-size:17px}}
