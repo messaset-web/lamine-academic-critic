@@ -167,15 +167,36 @@ def critique():
             time.sleep(2 * (attempt + 1))
 
         if response.status_code >= 400:
-            if response.status_code in (429, 503):
-                return jsonify({
-                    "error": "خدمة Gemini مشغولة حالياً أو بلغت حد الطلبات المؤقت. حاول بعد دقيقة أو دقيقتين؛ لم نفقد النص الذي أدخلته في هذه الصفحة."
-                }), 503
             try:
-                detail = response.json().get("error", {}).get("message", "تعذر الاتصال بخدمة التحليل.")
+                error_data = response.json().get("error", {})
+                detail = error_data.get("message") or "لم ترسل Google تفاصيل إضافية."
+                error_status = error_data.get("status", "")
             except Exception:
-                detail = "تعذر الاتصال بخدمة التحليل."
-            return jsonify({"error": f"خدمة Gemini رفضت الطلب: {detail}"}), 502
+                detail = (response.text or "لم ترسل Google تفاصيل إضافية.")[:500]
+                error_status = ""
+
+            app.logger.warning(
+                "Gemini API error: http_status=%s model=%s api_status=%s detail=%s",
+                response.status_code, model, error_status, detail[:500]
+            )
+
+            if response.status_code == 503:
+                message = (
+                    "Gemini أعادت الخطأ 503 (الخدمة غير متاحة أو مزدحمة). "
+                    "هذا غالباً ضغط من جهة Google وليس عطلاً في موقعنا. "
+                    f"تفاصيل Google: {detail}"
+                )
+                return jsonify({"error": message, "diagnostic": "gemini_overloaded"}), 503
+            if response.status_code == 429:
+                message = (
+                    "Gemini أعادت الخطأ 429 (استنفاد مورد أو حد استخدام). "
+                    "قد يكون السبب حد الطلبات أو الحصة المتاحة للمشروع. "
+                    f"تفاصيل Google: {detail}"
+                )
+                return jsonify({"error": message, "diagnostic": "gemini_quota_or_rate_limit"}), 429
+            return jsonify({
+                "error": f"رفضت خدمة Gemini الطلب (HTTP {response.status_code}): {detail}"
+            }), 502
 
         payload = response.json()
         candidates = payload.get("candidates") or []
