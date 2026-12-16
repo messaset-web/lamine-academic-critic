@@ -98,7 +98,7 @@ def critique():
     if not api_key:
         return jsonify({"error": "لم يُضف مفتاح Gemini بعد. أضف GEMINI_API_KEY في متغيرات البيئة على الاستضافة."}), 503
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
     user_prompt = f"""نوع النص الذي اختاره المستخدم: {kind}
 مستوى التفصيل: {depth}
 
