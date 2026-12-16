@@ -1,4 +1,5 @@
 import os
+import time
 import requests
 from flask import Flask, render_template, request, jsonify
 
@@ -142,21 +143,34 @@ def critique():
 """
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     try:
-        response = requests.post(
-            url,
-            params={"key": api_key},
-            json={
-                "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-                "generationConfig": {
-                    "temperature": 0.65,
-                    "topP": 0.9,
-                    "maxOutputTokens": 12000
-                }
-            },
-            timeout=180
-        )
+        request_payload = {
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "temperature": 0.65,
+                "topP": 0.9,
+                "maxOutputTokens": 12000
+            }
+        }
+
+        # أعد المحاولة تلقائياً عند الضغط المؤقت أو تحديد معدل الطلبات.
+        response = None
+        for attempt in range(3):
+            response = requests.post(
+                url,
+                params={"key": api_key},
+                json=request_payload,
+                timeout=180
+            )
+            if response.status_code not in (429, 503) or attempt == 2:
+                break
+            time.sleep(2 * (attempt + 1))
+
         if response.status_code >= 400:
+            if response.status_code in (429, 503):
+                return jsonify({
+                    "error": "خدمة Gemini مشغولة حالياً أو بلغت حد الطلبات المؤقت. حاول بعد دقيقة أو دقيقتين؛ لم نفقد النص الذي أدخلته في هذه الصفحة."
+                }), 503
             try:
                 detail = response.json().get("error", {}).get("message", "تعذر الاتصال بخدمة التحليل.")
             except Exception:
