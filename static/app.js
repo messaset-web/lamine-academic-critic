@@ -41,8 +41,19 @@ button.addEventListener("click", async () => {
       headers: {"Content-Type":"application/json"},
       body: JSON.stringify({text,kind:document.getElementById("kind").value,depth:document.getElementById("depth").value})
     });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "تعذر إكمال التحليل.");
+    const responseText = await res.text();
+    let data;
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      const serverMessage = responseText.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 220);
+      throw new Error(
+        res.status
+          ? `تعذر قراءة رد الخادم (HTTP ${res.status}). لم يصل رد التحليل بصيغة صحيحة. احتُفظ بالنص؛ أعد المحاولة بعد لحظة. ${serverMessage}`
+          : "تعذر قراءة رد الخادم. احتُفظ بالنص؛ أعد المحاولة بعد لحظة."
+      );
+    }
+    if (!res.ok) throw new Error(data.error || `تعذر إكمال التحليل (HTTP ${res.status}).`);
     lastReport = data.report;
     report.innerHTML = markdownLite(data.report);
     resultSection.classList.remove("hidden");
