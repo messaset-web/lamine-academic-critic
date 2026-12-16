@@ -155,18 +155,35 @@ def critique():
             "store": False
         }
 
-        # أعد المحاولة تلقائياً عند الضغط المؤقت أو تحديد معدل الطلبات.
+        # جرّب النموذج الأساسي، ثم انتقل إلى نموذج Gemini احتياطي عند 503.
+        # لا نغيّر تعليمات النقد أو النص؛ يتغير معرّف النموذج فقط.
+        fallback_model = "gemini-3.1-flash-lite"
+        models_to_try = [model]
+        if model != fallback_model:
+            models_to_try.append(fallback_model)
+
         response = None
-        for attempt in range(3):
-            response = requests.post(
-                url,
-                headers={"x-goog-api-key": api_key},
-                json=request_payload,
-                timeout=180
-            )
-            if response.status_code not in (429, 503) or attempt == 2:
+        for model_index, candidate_model in enumerate(models_to_try):
+            request_payload["model"] = candidate_model
+            for attempt in range(2):
+                response = requests.post(
+                    url,
+                    headers={"x-goog-api-key": api_key},
+                    json=request_payload,
+                    timeout=180
+                )
+                if response.status_code not in (429, 503) or attempt == 1:
+                    break
+                time.sleep(2 * (attempt + 1))
+
+            model = candidate_model
+            if response.status_code != 503:
                 break
-            time.sleep(2 * (attempt + 1))
+            if model_index < len(models_to_try) - 1:
+                app.logger.warning(
+                    "Gemini model %s unavailable (503); trying fallback model %s",
+                    candidate_model, models_to_try[model_index + 1]
+                )
 
         if response.status_code >= 400:
             try:
