@@ -1,7 +1,7 @@
 import os
 import time
 import requests
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, send_from_directory
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
@@ -264,6 +264,13 @@ def critique():
         return jsonify({"error": "استغرق التحليل وقتاً أطول من المتوقع. جرّب نصاً أقصر."}), 504
     except requests.RequestException:
         return jsonify({"error": "تعذر الوصول إلى خدمة Gemini. تحقق من الاتصال وحاول مجدداً."}), 502
+
+@app.get("/service-worker.js")
+def service_worker():
+    response = send_from_directory("static", "service-worker.js", mimetype="application/javascript")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 @app.get("/health")
 def health():
