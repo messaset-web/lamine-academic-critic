@@ -18,7 +18,7 @@
   <header class="topbar">
     <div class="brand-mark">ل</div>
     <div><div class="brand">لمين مساسط</div><div class="subbrand">LAMINE ACADEMIC CRITIC</div></div>
-    <button class="status" id="installApp" type="button" hidden style="font:inherit;cursor:pointer">تثبيت التطبيق</button><span class="status" id="webVersion">نسخة تجريبية</span>
+    <button class="status" id="installApp" type="button" hidden style="font:inherit;cursor:pointer">تثبيت التطبيق</button>
   </header>
   <main class="wrap">
     <section class="hero">
@@ -58,7 +58,6 @@
       event.preventDefault();
       installPrompt = event;
       installButton.hidden = false;
-      document.getElementById("webVersion").hidden = true;
     });
     installButton.addEventListener("click", async () => {
       if (!installPrompt) return;
@@ -69,8 +68,6 @@
     });
     window.addEventListener("appinstalled", () => {
       installButton.hidden = true;
-      document.getElementById("webVersion").hidden = false;
-      document.getElementById("webVersion").textContent = "تم تثبيت التطبيق";
     });
   </script>
 </body>
