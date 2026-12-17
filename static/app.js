@@ -72,7 +72,7 @@ function addVerifiedPoetToReport(poetName) {
   if (!name) return;
 
   const line = `- الشاعر: ${name}`;
-  const heading = /^([ \t]*(?:#{1,3}[ \t]*)?(?:\*\*)?(?:\\d+\s*\\/\s*)?بطاقة النص(?:\*\*)?[ \t]*:?[ \t]*)$/mi;
+  const heading = /^([ \t]*(?:#{1,3}[ \t]*)?(?:\*\*)?(?:\d+\s*\/\s*)?بطاقة النص(?:\*\*)?[ \t]*:?[ \t]*)$/mi;
   let updated = lastReport || "";
   const match = heading.exec(updated);
 
@@ -82,7 +82,7 @@ function addVerifiedPoetToReport(poetName) {
     const nextHeading = remaining.search(/^#{1,3}[ \t]+/m);
     const sectionEnd = nextHeading >= 0 ? sectionStart + nextHeading : updated.length;
     let section = updated.slice(sectionStart, sectionEnd);
-    const poetField = /^([ \t]*(?:[-*][ \t]*)?(?:\*\*)?(?:الشاعر|اسم الشاعر)(?:\*\*)?[ \t]*[:：]).*$/mi;
+    const poetField = /^([ \t]*(?:[-*][ \t]*)?(?:\*\*)?(?:الشاعر|اسم الشاعر)(?:\*\*)?[ \t]*[:：]|[ \t]*(?:[-*][ \t]*)?\*\*(?:الشاعر|اسم الشاعر)[:：]\*\*).*$/mi;
 
     if (poetField.test(section)) {
       section = section.replace(poetField, `$1 ${name}`);
