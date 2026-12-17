@@ -4,11 +4,13 @@ import requests
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from arabic_tools import arabic_tools_bp
 from poet_identification import poet_identification_bp
+from prosody_tools import prosody_bp
 from http_safety import reject_redirect
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
 app.register_blueprint(poet_identification_bp)
+app.register_blueprint(prosody_bp)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
 
