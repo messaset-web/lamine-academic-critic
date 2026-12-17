@@ -43,8 +43,9 @@ class SlidingWindowRateLimiter:
             # Bound memory even if a proxy/header is misconfigured or an attacker
             # can cause many distinct client identities to reach this process.
             if (
-                not all(key in self._events for key in keys)
-                and len(self._events) + len(keys) > self.max_tracked_buckets
+                client_id != "__rate_limit_overflow__"
+                and not all(key in self._events for key in keys)
+                and len(self._events) + 2 * len(keys) > self.max_tracked_buckets
             ):
                 client_id = "__rate_limit_overflow__"
                 keys = [(endpoint, client_id, window) for window, _ in windows]
