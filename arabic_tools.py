@@ -107,7 +107,7 @@ def _grammar_context_checks(text):
         "في كل حكم خلافي، اذكر العامل والعلامة وسبب الإعراب، ولا تكتفِ بتسمية الموقع.",
     ]
 
-    if re.search(r"لم\\s+تعلمني\\s+شيئا", normalized):
+    if re.search(r"لم\s+تعلمني\s+شيئا", normalized):
         checks.append(
             "تنبيه خاص بالتركيب (لم تعلّمني شيئاً): القراءة التي يعضدها السياق هي "
             "(لم تُعَلِّمْني شيئاً)، من الفعل (عَلَّمَ يُعَلِّمُ) بمعنى أفادني علماً. "
@@ -127,7 +127,7 @@ def _grammar_context_checks(text):
             "بقاعدة عامة؛ إنما بيّن لماذا لا يكون هو التوجيه الأرجح هنا إن اخترت غيره."
         )
 
-    return "ضوابط تحقق صرفية ونحوية مرتبطة بالنص:\\n- " + "\\n- ".join(checks)
+    return "ضوابط تحقق صرفية ونحوية مرتبطة بالنص:\n- " + "\n- ".join(checks)
 
 def _lookup_wiktionary(term):
     """Return an exact Arabic Wiktionary entry when one is available."""
