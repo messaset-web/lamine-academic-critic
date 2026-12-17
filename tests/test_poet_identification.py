@@ -92,6 +92,54 @@ class PoetIdentificationTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
     @patch("poet_identification._aldiwan_get")
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification._aldiwan_get")
+    def test_aldiwan_refuses_conflicting_exact_attributions(self, aldiwan_get):
+        aldiwan_get.side_effect = [
+            {"data": {"poems": [{
+                "title": "قصيدة أولى",
+                "poet": {"name": "شاعر أول"},
+                "match": {"field": "verse", "mode": "exact"}
+            }]}},
+            {"data": {"poems": [{
+                "title": "قصيدة ثانية",
+                "poet": {"name": "شاعر ثان"},
+                "match": {"field": "verse", "mode": "exact"}
+            }]}},
+            {"data": {"poems": []}},
+            {"data": {"poems": []}},
+        ]
+        result = module._identify_with_aldiwan([
+            "مقطع أول مميز لاختبار نسبة القصيدة",
+            "مقطع ثان مميز لاختبار نسبة القصيدة",
+            "مقطع ثالث مميز لاختبار نسبة القصيدة",
+            "مقطع رابع مميز لاختبار نسبة القصيدة",
+        ])
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertNotIn("poet", result)
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification._aldiwan_get")
+    def test_aldiwan_does_not_claim_verified_if_any_excerpt_lookup_failed(self, aldiwan_get):
+        aldiwan_get.side_effect = [
+            {"data": {"poems": [{
+                "title": "قصيدة",
+                "poet": {"name": "شاعر معروف"},
+                "match": {"field": "verse", "mode": "exact"}
+            }]}},
+            module.requests.Timeout("temporary timeout"),
+            {"data": {"poems": []}},
+            {"data": {"poems": []}},
+        ]
+        result = module._identify_with_aldiwan([
+            "مقطع أول مميز لاختبار نسبة القصيدة",
+            "مقطع ثان مميز لاختبار نسبة القصيدة",
+            "مقطع ثالث مميز لاختبار نسبة القصيدة",
+            "مقطع رابع مميز لاختبار نسبة القصيدة",
+        ])
+        self.assertEqual(result["status"], "unavailable")
+        self.assertNotIn("poet", result)
+
     @patch("poet_identification._qaf_get")
     def test_aldiwan_fallback_runs_even_when_qafiyah_is_unavailable(
         self, qaf_get, aldiwan_get
@@ -102,9 +150,8 @@ class PoetIdentificationTests(unittest.TestCase):
                 "poems": [{
                     "id": 10339,
                     "title": "بكيت على الشباب بدمع عيني",
-                    "poet": {"id": 12, "name": "أبو العتاهية"},
-                    "era": {"id": 2, "name": "عباسي"},
-                    "meter": "الوافر",
+                    "poet": {"id": 12, "name": "أبو العتاهية", "era": {"name": "عباسي"}},
+                    "meter": {"name": "الوافر"},
                     "match": {
                         "field": "verse",
                         "mode": "exact",
