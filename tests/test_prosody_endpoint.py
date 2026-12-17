@@ -103,3 +103,19 @@ def test_reference_poem_reports_meter_and_scansion_for_manual_review():
     assert payload["homogeneous"] is False
     assert payload["meter"] == "غير متجانس / غير محسوم"
     assert any("لم يتفق التحليل المستقل" in warning for warning in payload["warnings"])
+
+    from prosody_tools import _PROCESSOR
+    details = []
+    for index, item in enumerate(payload["splits"]):
+        result = _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], verse_index=index)
+        details.append({
+            "verse": index + 1,
+            "sadr": item["sadr"],
+            "ajuz": item["ajuz"],
+            "meter": result.meter_name_ar,
+            "score": result.score,
+            "valid": result.is_valid,
+            "sadr_pattern": result.sadr.pattern if result.sadr else None,
+            "ajuz_pattern": result.ajuz.pattern if result.ajuz else None,
+        })
+    print("REFERENCE_DIAGNOSTIC", details)
