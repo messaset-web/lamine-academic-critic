@@ -38,6 +38,17 @@ class ApiInputValidationTests(unittest.TestCase):
         response = self.client.post("/api/grammar", json={"text": ["قرأ", "الطالب"]})
         self.assertEqual(response.status_code, 400)
 
+    def test_security_headers_are_present_on_pages(self):
+        response = self.client.get("/")
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(response.headers.get("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertIn("camera=()", response.headers.get("Permissions-Policy", ""))
+
+    def test_api_responses_are_not_cached(self):
+        response = self.client.post("/api/dictionary", json={"word": "", "context": ""})
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+
 
 class RateLimiterCapacityTests(unittest.TestCase):
     def test_capacity_refuses_only_new_clients_without_merging_identities(self):

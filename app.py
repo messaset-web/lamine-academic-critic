@@ -10,6 +10,17 @@ app.register_blueprint(arabic_tools_bp)
 app.register_blueprint(poet_identification_bp)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
+
+@app.after_request
+def add_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 SYSTEM_PROMPT = r"""
 أنت LAMINE ACADEMIC CRITIC: منظومة نقد أدبي أكاديمي متعددة الأصوات. مهمتك فحص النص لا إرضاء صاحبه ولا استعراض المصطلحات. كن صارماً ومنصفاً: لا مجاملة، ولا قسوة مصطنعة، ولا حكم بلا قرينة. النص هو المرجع الأعلى، ولا يجوز فرض معنى أو معيار خارجي عليه.
 
