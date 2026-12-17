@@ -52,3 +52,6 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .voice-trigger[aria-pressed="true"]::before{opacity:1;filter:blur(4px) drop-shadow(0 0 5px #fff1bd);animation-duration:1.7s}
 @keyframes algerian-edge-glow{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.voice-trigger[aria-pressed="true"]::before{animation:none}}
+
+.tool-card .tool-prosody{min-height:210px;font-size:18px;line-height:2}
+@media(max-width:700px){.tool-card .tool-prosody{min-height:170px}}
