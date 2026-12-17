@@ -67,6 +67,37 @@ button.addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+function addVerifiedPoetToReport(poetName) {
+  const name = String(poetName || "").trim();
+  if (!name) return;
+
+  const line = `- الشاعر: ${name}`;
+  const heading = /^([ \\t]*(?:#{1,3}[ \\t]*)?(?:\\*\\*)?(?:\\d+\\s*\\/\\s*)?بطاقة النص(?:\\*\\*)?[ \\t]*:?[ \\t]*)$/mi;
+  let updated = lastReport || "";
+  const match = heading.exec(updated);
+
+  if (match) {
+    const sectionStart = match.index + match[0].length;
+    const remaining = updated.slice(sectionStart);
+    const nextHeading = remaining.search(/^#{1,3}[ \\t]+/m);
+    const sectionEnd = nextHeading >= 0 ? sectionStart + nextHeading : updated.length;
+    let section = updated.slice(sectionStart, sectionEnd);
+    const poetField = /^([ \\t]*(?:[-*][ \\t]*)?(?:\\*\\*)?(?:الشاعر|اسم الشاعر)(?:\\*\\*)?[ \\t]*[:：]).*$/mi;
+
+    if (poetField.test(section)) {
+      section = section.replace(poetField, `$1 ${name}`);
+    } else {
+      section = `\\n${line}${section}`;
+    }
+    updated = updated.slice(0, sectionStart) + section + updated.slice(sectionEnd);
+  } else {
+    updated = `${updated}\\n\\n### بطاقة النص\\n${line}`;
+  }
+
+  lastReport = updated;
+  report.innerHTML = markdownLite(lastReport);
+}
+
 async function lookupPoet(text) {
   if (!poetResult) return;
   poetResult.classList.remove("hidden");
@@ -84,6 +115,11 @@ async function lookupPoet(text) {
       return;
     }
     const poet = data.poet || {};
+    if (!poet.name || !String(poet.name).trim()) {
+      poetResult.innerHTML = `<span class="tool-kicker">التعرّف على الشاعر</span><h3>لم يكتمل إثبات النسبة</h3><p>لم يقدّم المصدر اسماً صالحاً للشاعر؛ لذلك لم يُدرج اسم في بطاقة النص.</p>`;
+      return;
+    }
+    addVerifiedPoetToReport(poet.name);
     const profile = poet.profile || {};
     const poem = data.poem || {};
     const biography = profile.biography || profile.bio || profile.description || "";
