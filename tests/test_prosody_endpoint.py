@@ -115,4 +115,4 @@ def test_reference_poem_reports_meter_and_scansion_for_manual_review():
         }
         for index, item in enumerate(independent)
     ]
-    assert all(item.meter_name_ar == "بحر الكامل" and item.is_valid for item in independent), diagnostic
+    assert all(item.meter_name_ar == "بحر الكامل" and item.is_valid for item in independent), "\\n".join(str(item) for item in diagnostic)
