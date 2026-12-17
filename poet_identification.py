@@ -153,6 +153,34 @@ def _aldiwan_get(path, params=None):
     return response.json()
 
 
+def _normalize_aldiwan_text(value):
+    """Mirror the Arabic normalization documented by AlDiwan search."""
+    value = unicodedata.normalize("NFKC", str(value or ""))
+    value = re.sub(r"[\\u064B-\\u065F\\u0670\\u0640]", "", value)
+    value = value.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
+    value = value.replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي")
+    value = re.sub(r"[^\\w\\s]", " ", value, flags=re.UNICODE)
+    return re.sub(r"\\s+", " ", value).strip().casefold()
+
+
+def _aldiwan_match_confirms_excerpt(excerpt, match):
+    """Require a verse match; verify relaxed all-terms results as a contiguous phrase."""
+    if not isinstance(match, dict) or match.get("field") != "verse":
+        return False
+    mode = match.get("mode")
+    if mode == "exact":
+        return True
+    if mode != "all_terms":
+        return False
+
+    matched_text = match.get("text")
+    if not isinstance(matched_text, str) or not matched_text.strip():
+        return False
+    needle = _normalize_aldiwan_text(excerpt)
+    haystack = _normalize_aldiwan_text(matched_text)
+    return bool(needle and haystack and needle in haystack)
+
+
 def _identify_with_aldiwan(excerpts):
     """Accept only exact verse matches; refuse conflicting or incomplete attribution."""
     if not os.getenv("ALDIWAN_API_KEY", "").strip():
@@ -182,7 +210,7 @@ def _identify_with_aldiwan(excerpts):
             match = poem.get("match") or {}
             if not isinstance(match, dict):
                 continue
-            if match.get("field") != "verse" or match.get("mode") != "exact":
+            if not _aldiwan_match_confirms_excerpt(excerpt, match):
                 continue
 
             poet = poem.get("poet") or {}
