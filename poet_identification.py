@@ -156,11 +156,11 @@ def _aldiwan_get(path, params=None):
 def _normalize_aldiwan_text(value):
     """Mirror the Arabic normalization documented by AlDiwan search."""
     value = unicodedata.normalize("NFKC", str(value or ""))
-    value = re.sub(r"[\\u064B-\\u065F\\u0670\\u0640]", "", value)
+    value = re.sub(r"[\u064B-\u065F\u0670\u0640]", "", value)
     value = value.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ٱ", "ا")
     value = value.replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي")
-    value = re.sub(r"[^\\w\\s]", " ", value, flags=re.UNICODE)
-    return re.sub(r"\\s+", " ", value).strip().casefold()
+    value = re.sub(r"[^\w\s]", " ", value, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", value).strip().casefold()
 
 
 def _aldiwan_match_confirms_excerpt(excerpt, match):
