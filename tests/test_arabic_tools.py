@@ -57,5 +57,22 @@ class ArabicToolsTests(unittest.TestCase):
         self.assertEqual(data["report"], "الإعراب بعد المراجعة.")
 
 
+    @patch("arabic_tools._call_gemini")
+    def test_grammar_review_is_completed_even_when_same_model_is_used(self, gemini):
+        gemini.side_effect = [
+            ("مسودة الإعراب.", "same-model", None),
+            ("الإعراب بعد المراجعة.", "same-model", None)
+        ]
+        response = self.client.post(
+            "/api/grammar",
+            json={"text": "قرأ الطالب الكتاب."}
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertTrue(data["reviewed"])
+        self.assertTrue(data["review_pass_completed"])
+        self.assertFalse(data["review_model_distinct"])
+
+
 if __name__ == "__main__":
     unittest.main()
