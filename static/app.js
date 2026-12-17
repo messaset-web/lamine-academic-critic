@@ -97,7 +97,7 @@ async function lookupPoet(text) {
     const sources = [];
     if (poet.source_url) sources.push(`<a href="${escapeHtml(poet.source_url)}" target="_blank" rel="noopener noreferrer">مصدر بيانات الشاعر</a>`);
     if (poem.source_url) sources.push(`<a href="${escapeHtml(poem.source_url)}" target="_blank" rel="noopener noreferrer">مصدر مطابقة القصيدة</a>`);
-    poetResult.innerHTML = `<span class="tool-kicker">بطاقة التعريف الأدبي · نسبة موثقة بمطابقة نصية</span><h3>${escapeHtml(String(poet.name || "اسم غير متاح"))}</h3>${facts.join("")}<p class="source-note">تم العثور على المقطع في قاعدة قافية ومطابقته مع نص القصيدة. لا يعني ذلك أن جميع تفاصيل السيرة أو التصنيف متاحة في المصدر.</p><p class="source-note">${sources.join(" · ")}</p>`;
+    poetResult.innerHTML = `<span class="tool-kicker">بطاقة التعريف الأدبي · نسبة موثقة بمطابقة نصية</span><h3>${escapeHtml(String(poet.name || "اسم غير متاح"))}</h3>${facts.join("")}<p class="source-note">تم العثور على المقطع في قاعدة ${escapeHtml(String(data.catalog || "الشعر"))} والتحقق من مطابقته النصية. لا يعني ذلك أن جميع تفاصيل السيرة أو التصنيف متاحة في المصدر.</p><p class="source-note">${sources.join(" · ")}</p>`;
   } catch (error) {
     poetResult.textContent = error.message || "تعذر البحث عن الشاعر حالياً؛ لم يتأثر التقرير النقدي.";
   }
