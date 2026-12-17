@@ -70,7 +70,7 @@ class PoetIdentificationTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
     @patch("poet_identification._aldiwan_get")
-    def test_aldiwan_does_not_accept_relaxed_term_match(self, aldiwan_get):
+    def test_aldiwan_rejects_all_terms_when_phrase_is_not_contiguous(self, aldiwan_get):
         aldiwan_get.return_value = {
             "data": {
                 "poems": [{
@@ -80,7 +80,7 @@ class PoetIdentificationTests(unittest.TestCase):
                     "match": {
                         "field": "verse",
                         "mode": "all_terms",
-                        "text": "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
+                        "text": "فنجاني المقلوب جلست والخوف بعينيها تتأمل"
                     },
                     "attribution": {"url": "https://www.aldiwan.net/poem6243.html"}
                 }]
@@ -89,6 +89,35 @@ class PoetIdentificationTests(unittest.TestCase):
         self.assertIsNone(module._identify_with_aldiwan([
             "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
         ]))
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification._aldiwan_get")
+    def test_aldiwan_accepts_all_terms_only_when_normalized_phrase_is_contiguous(self, aldiwan_get):
+        aldiwan_get.return_value = {
+            "data": {
+                "poems": [{
+                    "id": 10339,
+                    "title": "بكيت على الشباب بدمع عيني",
+                    "poet": {"id": 12, "name": "أبو العتاهية", "era": {"name": "عباسي"}},
+                    "meter": "الوافر",
+                    "match": {
+                        "field": "verse",
+                        "mode": "all_terms",
+                        "text": "بَكيتُ عَلى الشَبابِ بِدَمعِ عَيني فَلَم يُغنِ البُكاءُ وَلا النَحيبُ"
+                    },
+                    "attribution": {
+                        "text": "AlDiwan",
+                        "url": "https://www.aldiwan.net/poem10339.html"
+                    }
+                }]
+            }
+        }
+        result = module._identify_with_aldiwan([
+            "بكيْتُ على الشّبابِ بدمعِ عيني فلم يُغنِ"
+        ])
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["poet"]["name"], "أبو العتاهية")
+        self.assertEqual(result["poem"]["meter"], "الوافر")
 
     @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
     @patch("poet_identification._aldiwan_get")
