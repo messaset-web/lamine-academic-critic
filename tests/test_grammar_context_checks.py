@@ -10,6 +10,8 @@ class GrammarContextChecksTests(unittest.TestCase):
         self.assertIn("مفعول به أول", guidance)
         self.assertIn("مجزوم بـ(لم)", guidance)
         self.assertIn("وليس مبنياً", guidance)
+        self.assertIn("نون الوقاية حرف لا محل له", guidance)
+        self.assertIn("لا تصفها بأنها مبنية على الكسر", guidance)
         self.assertIn("لا تجعل (شيئاً) مفعولاً مطلقاً", guidance)
 
     def test_maa_phrase_flags_companionship_without_forcing_case_role(self):
