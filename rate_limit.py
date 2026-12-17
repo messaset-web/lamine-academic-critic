@@ -18,6 +18,7 @@ API_LIMITS = {
     "/api/grammar": ((60, 8), (3600, 40)),
     "/api/dictionary": ((60, 20), (3600, 100)),
     "/api/poet-identification": ((60, 5), (3600, 30)),
+    "/api/prosody": ((60, 5), (3600, 30)),
 }
 
 
