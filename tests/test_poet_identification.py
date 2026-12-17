@@ -50,7 +50,7 @@ class PoetIdentificationTests(unittest.TestCase):
                     "match": {
                         "field": "verse",
                         "mode": "exact",
-                        "text": "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
+                        "text": "…تتأمل فنجاني المقلوب…"
                     },
                     "attribution": {
                         "text": "AlDiwan",
@@ -89,6 +89,44 @@ class PoetIdentificationTests(unittest.TestCase):
         self.assertIsNone(module._identify_with_aldiwan([
             "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
         ]))
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification._aldiwan_get")
+    @patch("poet_identification._qaf_get")
+    def test_aldiwan_fallback_runs_even_when_qafiyah_is_unavailable(
+        self, qaf_get, aldiwan_get
+    ):
+        qaf_get.side_effect = module.requests.ConnectionError("primary catalogue unavailable")
+        aldiwan_get.return_value = {
+            "data": {
+                "poems": [{
+                    "id": 10339,
+                    "title": "بكيت على الشباب بدمع عيني",
+                    "poet": {"id": 12, "name": "أبو العتاهية"},
+                    "era": {"id": 2, "name": "عباسي"},
+                    "meter": "الوافر",
+                    "match": {
+                        "field": "verse",
+                        "mode": "exact",
+                        "text": "…بكيت على الشباب بدمع عيني…"
+                    },
+                    "attribution": {
+                        "text": "AlDiwan",
+                        "url": "https://www.aldiwan.net/poem10339.html"
+                    }
+                }]
+            }
+        }
+        result = module.identify_poet(
+            "بكيت على الشباب بدمع عيني فلم يغن البكاء ولا النحيب "
+            "فيا أسفا أسفت على شباب نعاه الشيب والرأس الخضيب"
+        )
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["poet"]["name"], "أبو العتاهية")
+        self.assertEqual(result["catalog"], "AlDiwan")
+        self.assertEqual(result["poem"]["meter"], "الوافر")
+        self.assertEqual(result["poem"]["source_url"], "https://www.aldiwan.net/poem10339.html")
+        self.assertGreaterEqual(aldiwan_get.call_count, 1)
 
     @patch("poet_identification._qaf_get")
     def test_returns_poet_only_after_verbatim_excerpt_is_confirmed(self, qaf_get):
