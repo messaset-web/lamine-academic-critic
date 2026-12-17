@@ -33,7 +33,7 @@ class ArabicToolsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertTrue(data["source_found"])
-        self.assertIn("ويكاموس", data["source_url"])
+        self.assertIn("wiktionary.org", data["source_url"])
         self.assertIn("شرح لغوي", data["report"])
 
     def test_grammar_rejects_too_short_text(self):
