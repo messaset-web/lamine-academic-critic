@@ -181,10 +181,10 @@ def _identify_with_aldiwan(excerpts):
             match = poem.get("match") or {}
             if not isinstance(match, dict) or match.get("field") != "verse" or match.get("mode") != "exact":
                 continue
-            matched_text = str(match.get("text") or "")
-            if normalize_arabic(excerpt) not in normalize_arabic(matched_text):
-                continue
-
+            # AlDiwan's exact mode is the authoritative whole-query match.
+            # match.text may be a shortened excerpt with ellipses when source
+            # lines have no line breaks, so requiring the full query inside
+            # that display snippet incorrectly rejects valid exact matches.
             poet = poem.get("poet") or {}
             if not isinstance(poet, dict) or not poet.get("name"):
                 continue
@@ -291,17 +291,21 @@ def identify_poet(text):
                 "catalog": "Qafiyah"
             }
 
-    if search_errors and len(search_errors) == len(excerpts):
-        return {
-            "status": "unavailable",
-            "message": "تعذر الاتصال مؤقتاً بقاعدة الشعر. لم يؤثر ذلك في التحليل النقدي."
-        }
+    # Always try the independent AlDiwan catalogue before reporting that
+    # Qafiyah is unavailable. A failure in the primary catalogue must not
+    # prevent the configured fallback from identifying a verified source.
     aldiwan_result = _identify_with_aldiwan(excerpts)
     if aldiwan_result is not None:
         if aldiwan_result.get("status") == "verified":
             return aldiwan_result
         if aldiwan_result.get("status") == "unavailable":
             return aldiwan_result
+
+    if search_errors and len(search_errors) == len(excerpts):
+        return {
+            "status": "unavailable",
+            "message": "تعذر الاتصال مؤقتاً بقواعد الشعر المتاحة. لم يؤثر ذلك في التحليل النقدي."
+        }
 
     return {
         "status": "not_found",
