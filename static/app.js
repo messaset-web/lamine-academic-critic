@@ -5,6 +5,7 @@ const errorBox = document.getElementById("error");
 const loading = document.getElementById("loading");
 const resultSection = document.getElementById("resultSection");
 const report = document.getElementById("report");
+const poetResult = document.getElementById("poetResult");
 let lastReport = "";
 
 textArea.addEventListener("input", () => {
@@ -58,6 +59,7 @@ button.addEventListener("click", async () => {
     report.innerHTML = markdownLite(data.report);
     resultSection.classList.remove("hidden");
     resultSection.scrollIntoView({behavior:"smooth", block:"start"});
+    lookupPoet(text);
   } catch (e) {
     errorBox.textContent = e.message || "حدث خطأ غير متوقع.";
   } finally {
@@ -65,6 +67,42 @@ button.addEventListener("click", async () => {
     button.disabled = false;
   }
 });
+async function lookupPoet(text) {
+  if (!poetResult) return;
+  poetResult.classList.remove("hidden");
+  poetResult.textContent = "يجري البحث عن مصدر النص والتحقق من نسبته...";
+  try {
+    const response = await fetch("/api/poet-identification", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({text})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "تعذر إكمال البحث.");
+    if (data.status !== "verified") {
+      poetResult.innerHTML = `<span class="tool-kicker">التعرّف على الشاعر</span><h3>لم تثبت نسبة النص</h3><p>${escapeHtml(data.message || "لا تتوفر نتيجة موثوقة.")}</p>`;
+      return;
+    }
+    const poet = data.poet || {};
+    const profile = poet.profile || {};
+    const poem = data.poem || {};
+    const biography = profile.biography || profile.bio || profile.description || "";
+    const facts = [];
+    if (poet.era) facts.push(`<p><strong>العصر الأدبي:</strong> ${escapeHtml(String(poet.era))}</p>`);
+    if (profile.birth || profile.birthDate) facts.push(`<p><strong>الميلاد:</strong> ${escapeHtml(String(profile.birth || profile.birthDate))}</p>`);
+    if (profile.death || profile.deathDate) facts.push(`<p><strong>الوفاة:</strong> ${escapeHtml(String(profile.death || profile.deathDate))}</p>`);
+    if (biography && typeof biography === "string") facts.push(`<p>${escapeHtml(biography)}</p>`);
+    if (poem.title) facts.push(`<p><strong>النص المطابق:</strong> ${escapeHtml(String(poem.title))}</p>`);
+    if (poem.meter) facts.push(`<p><strong>البحر:</strong> ${escapeHtml(String(poem.meter))}</p>`);
+    const sources = [];
+    if (poet.source_url) sources.push(`<a href="${escapeHtml(poet.source_url)}" target="_blank" rel="noopener noreferrer">مصدر بيانات الشاعر</a>`);
+    if (poem.source_url) sources.push(`<a href="${escapeHtml(poem.source_url)}" target="_blank" rel="noopener noreferrer">مصدر مطابقة القصيدة</a>`);
+    poetResult.innerHTML = `<span class="tool-kicker">بطاقة التعريف الأدبي · نسبة موثقة بمطابقة نصية</span><h3>${escapeHtml(String(poet.name || "اسم غير متاح"))}</h3>${facts.join("")}<p class="source-note">تم العثور على المقطع في قاعدة قافية ومطابقته مع نص القصيدة. لا يعني ذلك أن جميع تفاصيل السيرة أو التصنيف متاحة في المصدر.</p><p class="source-note">${sources.join(" · ")}</p>`;
+  } catch (error) {
+    poetResult.textContent = error.message || "تعذر البحث عن الشاعر حالياً؛ لم يتأثر التقرير النقدي.";
+  }
+}
+
 document.getElementById("copy").addEventListener("click", async () => {
   if (!lastReport) return;
   try {
