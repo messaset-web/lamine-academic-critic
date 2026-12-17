@@ -35,3 +35,26 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .report h1,.report h2,.report h3{font-family:Amiri,serif;color:#6e5734;line-height:1.5;margin:1.4em 0 .45em}.report h1{font-size:30px}.report h2{font-size:25px;border-bottom:1px solid #c9bda8;padding-bottom:8px}.report h3{font-size:21px}.report p{margin:.5em 0}.report ul{padding-right:25px}.report blockquote{border-right:3px solid #ad936a;margin:15px 0;padding:5px 15px;color:#655b4b;background:#e4ddcf}.report strong{color:#59472c}.report code{background:#ded6c8;padding:2px 5px;border-radius:4px}
 .disclaimer,footer{text-align:center;color:#d5c8a8;font-size:11px;margin-top:24px}footer{padding:25px 12px;border-top:1px solid #d6ad6144;letter-spacing:.04em;direction:rtl;background:#052526}.footer-brand{direction:ltr;display:inline-block;color:#f1d18a;letter-spacing:.1em}footer span{color:var(--gold)}
 @media(max-width:600px){.wrap{padding:24px 13px 62px}.hero{padding:22px 5px 38px}.portrait-frame{width:148px;height:148px}.principles{gap:8px}.actions button{width:100%}.hint{width:100%}.topbar{height:66px}.report{font-size:17px}.status{font-size:10px;padding:2px 8px}}
+
+
+/* أدوات اللغة العربية: امتداد مستقل يحافظ على الهوية البصرية القائمة. */
+.language-tools{margin-top:54px;padding:clamp(20px,4vw,34px);border:1px solid #d4a956;border-radius:22px;background:linear-gradient(145deg,#0d514e,#073638 65%,#052b2d);box-shadow:0 8px 0 #06302d,0 12px 0 #8d602c,0 22px 42px #00191888,inset 0 1px 0 #fff8c8}
+.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.tool-card{min-width:0;padding:20px;border:1px solid #d4a95688;border-radius:15px;background:linear-gradient(160deg,#0b4544,#062e30);box-shadow:inset 0 1px 0 #ffffff20}
+.tool-kicker{color:#f0cc7b;font-size:11px;letter-spacing:.04em}
+.tool-card h3{font-family:Amiri,serif;color:#fff0cf;font-size:23px;margin:5px 0 14px}
+.tool-card input,.tool-card textarea{width:100%;background:linear-gradient(180deg,#062d2e,#082f30);border:1px solid #b98b4c;color:#fff4dc;border-radius:10px;padding:11px 12px;font:inherit;outline:none;box-shadow:inset 0 3px 9px #001a1a88}
+.tool-card input:focus,.tool-card textarea:focus{border-color:#f5d58b;box-shadow:0 0 0 3px #e7bd6822}
+.tool-card input{min-height:48px}
+.tool-card .tool-context{min-height:92px;font-size:15px;line-height:1.8}
+.tool-card .tool-grammar{min-height:190px;font-size:17px;line-height:2}
+.tool-card button{margin-top:14px;width:100%}
+.tool-result{margin-top:17px;padding:14px;border-radius:10px;background:#f2e4c6;color:#252623;font-family:Amiri,serif;font-size:17px;line-height:2;overflow-wrap:anywhere}
+.tool-result:empty{display:none}
+.tool-result h1,.tool-result h2,.tool-result h3{color:#6e5734;font-family:Amiri,serif;line-height:1.5}
+.tool-result h1{font-size:25px}.tool-result h2{font-size:22px;border-bottom:1px solid #c9bda8}.tool-result h3{font-size:19px}
+.tool-result ul{padding-right:22px}.tool-result blockquote{border-right:3px solid #ad936a;padding:4px 12px;background:#e4ddcf}
+.tool-result .source-note{border-top:1px solid #c9bda8;padding-top:9px;font-family:'IBM Plex Sans Arabic',sans-serif;font-size:12px;color:#66583f}
+.tool-result a{color:#075b55;text-decoration:underline}
+.tool-note{color:#d7c9a9;font-size:12px;margin:16px 3px 0}
+@media(max-width:700px){.tool-grid{grid-template-columns:1fr}.language-tools{padding:18px 14px}.tool-card{padding:16px}.tool-card .tool-grammar{min-height:150px}}

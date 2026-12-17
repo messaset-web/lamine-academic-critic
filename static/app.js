@@ -73,3 +73,72 @@ document.getElementById("copy").addEventListener("click", async () => {
     setTimeout(() => document.getElementById("copy").textContent = "نسخ التقرير", 1800);
   } catch { document.getElementById("copy").textContent = "تعذر النسخ"; }
 });
+
+
+// أدوات اللغة العربية المستقلة: لا تغيّر مسار التحليل النقدي.
+async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
+  button.disabled = true;
+  button.textContent = "جارٍ الفحص...";
+  resultBox.textContent = "";
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { throw new Error("وصل رد غير مفهوم من الخادم. أعد المحاولة بعد لحظة."); }
+    if (!response.ok) throw new Error(data.error || "تعذر إكمال العملية.");
+    resultBox.innerHTML = markdownLite(data.report || "");
+    if (url === "/api/dictionary") {
+      const sourceLine = document.createElement("p");
+      sourceLine.className = "source-note";
+      if (data.source_found && data.source_url) {
+        sourceLine.append("المادة المعجمية: ");
+        const link = document.createElement("a");
+        link.href = data.source_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = data.source_title || "ويكاموس العربي";
+        sourceLine.append(link);
+      } else {
+        sourceLine.textContent = "تنبيه: لم تُعثر على مادة مطابقة في ويكاموس؛ الشرح اللغوي مولّد ويحتاج إلى مراجعة.";
+      }
+      resultBox.append(sourceLine);
+    }
+    if (url === "/api/grammar" && data.reviewed) {
+      const reviewLine = document.createElement("p");
+      reviewLine.className = "source-note";
+      reviewLine.textContent = "اجتاز التقرير مرحلة مراجعة نحوية ثانية. هذا لا يعني ضمان خلوّه من الخطأ.";
+      resultBox.append(reviewLine);
+    }
+  } catch (error) {
+    resultBox.textContent = error.message || "حدث خطأ غير متوقع.";
+  } finally {
+    button.disabled = false;
+    button.textContent = defaultLabel;
+  }
+}
+
+const dictionaryButton = document.getElementById("dictionaryButton");
+if (dictionaryButton) {
+  dictionaryButton.addEventListener("click", () => {
+    const word = document.getElementById("dictionaryWord").value.trim();
+    const context = document.getElementById("dictionaryContext").value.trim();
+    const resultBox = document.getElementById("dictionaryResult");
+    if (!word) { resultBox.textContent = "اكتب الكلمة أولاً."; return; }
+    postLanguageTool("/api/dictionary", {word, context}, dictionaryButton, resultBox, "اشرح الكلمة");
+  });
+}
+
+const grammarButton = document.getElementById("grammarButton");
+if (grammarButton) {
+  grammarButton.addEventListener("click", () => {
+    const text = document.getElementById("grammarText").value.trim();
+    const resultBox = document.getElementById("grammarResult");
+    if (text.length < 5) { resultBox.textContent = "أدخل جملة أو نصاً لا يقل عن خمسة أحرف."; return; }
+    postLanguageTool("/api/grammar", {text}, grammarButton, resultBox, "ابدأ الإعراب والمراجعة");
+  });
+}
