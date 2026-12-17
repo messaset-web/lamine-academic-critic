@@ -24,8 +24,9 @@ API_LIMITS = {
 class SlidingWindowRateLimiter:
     """Thread-safe sliding-window counter with atomic multi-window checks."""
 
-    def __init__(self, rules=None):
+    def __init__(self, rules=None, max_tracked_buckets=20000):
         self.rules = rules or API_LIMITS
+        self.max_tracked_buckets = max(2, int(max_tracked_buckets))
         self._events = {}
         self._lock = Lock()
         self._checks = 0
@@ -39,6 +40,15 @@ class SlidingWindowRateLimiter:
         keys = [(endpoint, client_id, window) for window, _ in windows]
 
         with self._lock:
+            # Bound memory even if a proxy/header is misconfigured or an attacker
+            # can cause many distinct client identities to reach this process.
+            if (
+                not all(key in self._events for key in keys)
+                and len(self._events) + len(keys) > self.max_tracked_buckets
+            ):
+                client_id = "__rate_limit_overflow__"
+                keys = [(endpoint, client_id, window) for window, _ in windows]
+
             buckets = []
             blocked_waits = []
             for key, (window, limit) in zip(keys, windows):
