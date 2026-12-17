@@ -26,6 +26,12 @@ class ArabicToolsTests(unittest.TestCase):
         self.assertEqual(error["status"], 502)
         self.assertFalse(post.call_args.kwargs["allow_redirects"])
 
+    @patch("arabic_tools.requests.get")
+    def test_wiktionary_client_does_not_follow_redirects(self, get):
+        get.return_value.status_code = 302
+        self.assertIsNone(arabic_tools._lookup_wiktionary("لفظة"))
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+
     def test_dictionary_requires_a_word(self):
         response = self.client.post("/api/dictionary", json={"word": " "})
         self.assertEqual(response.status_code, 400)
