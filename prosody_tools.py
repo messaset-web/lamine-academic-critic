@@ -162,14 +162,19 @@ def prosody_analysis():
             _PROCESSOR.analyze_verse(sadr, ajuz, verse_index=index)
             for index, (sadr, ajuz) in enumerate(chosen_pairs)
         ]
+        ratio = sum(tashkeel_ratio(line) for line in lines) / len(lines)
         unknown_key = str(MeterKey.UNKNOWN)
         meter_keys = [str(item.meter_key) for item in verse_analyses]
         recognized_keys = {key for key in meter_keys if key not in {unknown_key, "unknown", "MeterKey.UNKNOWN"}}
+        valid_count = sum(1 for item in verse_analyses if item.is_valid)
+        # A meter is confirmed only when every verse independently scans,
+        # all verses agree, and the input has sufficient diacritics.
         homogeneous = (
             len(recognized_keys) == 1
             and all(key in recognized_keys for key in meter_keys)
+            and valid_count == len(verse_analyses)
+            and ratio >= 0.35
         )
-        valid_count = sum(1 for item in verse_analyses if item.is_valid)
         average_score = (
             sum(float(item.score) for item in verse_analyses) / len(verse_analyses)
             if verse_analyses else 0.0
@@ -196,7 +201,6 @@ def prosody_analysis():
             has_tasri=bool(verse_analyses and verse_analyses[0].is_tasri),
         )
         report = format_poem_report(poem, lang="ar", style="markdown", color=False)
-        ratio = sum(tashkeel_ratio(line) for line in lines) / len(lines)
         warnings = []
         if ratio < 0.35:
             warnings.append(
@@ -227,6 +231,7 @@ def prosody_analysis():
         return jsonify({
             "report": report + "\n" + "\n".join(split_lines),
             "meter": poem.meter_name_ar,
+            "meter_status": "confirmed" if poem.is_homogeneous else ("needs_tashkeel" if ratio < 0.35 else "mixed_or_unconfirmed"),
             "valid_verses": poem.valid_verses_count,
             "total_verses": poem.total_verses,
             "homogeneous": poem.is_homogeneous,
