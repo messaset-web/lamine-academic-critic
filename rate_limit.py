@@ -40,15 +40,17 @@ class SlidingWindowRateLimiter:
         keys = [(endpoint, client_id, window) for window, _ in windows]
 
         with self._lock:
-            # Bound memory even if a proxy/header is misconfigured or an attacker
-            # can cause many distinct client identities to reach this process.
-            if (
-                client_id != "__rate_limit_overflow__"
-                and not all(key in self._events for key in keys)
-                and len(self._events) + 2 * len(keys) > self.max_tracked_buckets
-            ):
-                client_id = "__rate_limit_overflow__"
-                keys = [(endpoint, client_id, window) for window, _ in windows]
+            # Keep per-client isolation. If the bounded table is full, prune
+            # expired entries before refusing only the previously unseen client.
+            if not all(key in self._events for key in keys):
+                if len(self._events) + len(keys) > self.max_tracked_buckets:
+                    self._prune(current)
+                if len(self._events) + len(keys) > self.max_tracked_buckets:
+                    return {
+                        "retry_after": 60,
+                        "limit": min(limit for _, limit in windows),
+                        "capacity_limited": True,
+                    }
 
             buckets = []
             blocked_waits = []
