@@ -1,7 +1,16 @@
+import rate_limit
 from app import app
 
 
+def _reset_rate_limiter():
+    # Keep each endpoint test independent while exercising production limits.
+    with rate_limit.rate_limiter._lock:
+        rate_limit.rate_limiter._events.clear()
+        rate_limit.rate_limiter._checks = 0
+
+
 def test_prosody_auto_splits_full_verse_lines():
+    _reset_rate_limiter()
     client = app.test_client()
     poem = (
         "قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ وَمَنْزِلِ * بِسِقْطِ اللِّوَى بَيْنَ الدَّخُولِ فَحَوْمَلِ\n"
@@ -17,6 +26,7 @@ def test_prosody_auto_splits_full_verse_lines():
 
 
 def test_prosody_pairs_separate_hemistich_lines():
+    _reset_rate_limiter()
     client = app.test_client()
     poem = (
         "قِفَا نَبْكِ مِنْ ذِكْرَى حَبِيبٍ وَمَنْزِلِ\n"
@@ -30,6 +40,7 @@ def test_prosody_pairs_separate_hemistich_lines():
 
 
 def test_prosody_rejects_odd_number_of_hemistichs():
+    _reset_rate_limiter()
     client = app.test_client()
     response = client.post(
         "/api/prosody",
