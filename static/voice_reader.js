@@ -136,7 +136,7 @@
 
   function addControl(target) {
     if (!target || target.querySelector(":scope > .voice-reader-controls")) return;
-    if (target.classList.contains("hidden")) return;
+    if (target.classList.contains("hidden") || !String(target.innerText || target.textContent || "").trim()) return;
     const bar = document.createElement("div");
     bar.className = "voice-reader-controls";
     const button = document.createElement("button");
@@ -158,7 +158,7 @@
   targets.forEach(target => {
     addControl(target);
     const observer = new MutationObserver(() => addControl(target));
-    observer.observe(target, {childList:true, subtree:false});
+    observer.observe(target, {childList:true, subtree:false, attributes:true, attributeFilter:["class"]});
   });
 
   document.addEventListener("visibilitychange", () => {
