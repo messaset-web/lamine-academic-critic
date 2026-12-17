@@ -7,6 +7,7 @@ const resultSection = document.getElementById("resultSection");
 const report = document.getElementById("report");
 const poetResult = document.getElementById("poetResult");
 let lastReport = "";
+let activeAnalysisId = 0;
 
 textArea.addEventListener("input", () => {
   count.textContent = `${textArea.value.length.toLocaleString("ar")} حرف`;
@@ -33,6 +34,7 @@ button.addEventListener("click", async () => {
   errorBox.textContent = "";
   const text = textArea.value.trim();
   if (text.length < 20) { errorBox.textContent = "أدخل نصاً لا يقل عن 20 حرفاً."; return; }
+  const analysisId = ++activeAnalysisId;
   button.disabled = true;
   loading.classList.remove("hidden");
   resultSection.classList.add("hidden");
@@ -55,11 +57,11 @@ button.addEventListener("click", async () => {
       );
     }
     if (!res.ok) throw new Error(data.error || `تعذر إكمال التحليل (HTTP ${res.status}).`);
-    lastReport = data.report;
-    report.innerHTML = markdownLite(data.report);
+    lastReport = updateTextCardPoetInMarkdown(data.report, null);
+    report.innerHTML = markdownLite(lastReport);
     resultSection.classList.remove("hidden");
     resultSection.scrollIntoView({behavior:"smooth", block:"start"});
-    lookupPoet(text);
+    lookupPoet(text, analysisId);
   } catch (e) {
     errorBox.textContent = e.message || "حدث خطأ غير متوقع.";
   } finally {
@@ -67,38 +69,35 @@ button.addEventListener("click", async () => {
     button.disabled = false;
   }
 });
-function addVerifiedPoetToReport(poetName) {
+function updateTextCardPoetInMarkdown(markdown, poetName) {
   const name = String(poetName || "").trim();
-  if (!name) return;
-
-  const line = `- الشاعر: ${name}`;
+  let updated = String(markdown || "");
   const heading = /^([ \t]*(?:#{1,3}[ \t]*)?(?:\*\*)?(?:\d+\s*\/\s*)?بطاقة النص(?:\*\*)?[ \t]*:?[ \t]*)$/mi;
-  let updated = lastReport || "";
   const match = heading.exec(updated);
 
-  if (match) {
-    const sectionStart = match.index + match[0].length;
-    const remaining = updated.slice(sectionStart);
-    const nextHeading = remaining.search(/^#{1,3}[ \t]+/m);
-    const sectionEnd = nextHeading >= 0 ? sectionStart + nextHeading : updated.length;
-    let section = updated.slice(sectionStart, sectionEnd);
-    const poetField = /^([ \t]*(?:[-*][ \t]*)?(?:\*\*)?(?:الشاعر|اسم الشاعر)(?:\*\*)?[ \t]*[:：]|[ \t]*(?:[-*][ \t]*)?\*\*(?:الشاعر|اسم الشاعر)[:：]\*\*).*$/mi;
-
-    if (poetField.test(section)) {
-      section = section.replace(poetField, `$1 ${name}`);
-    } else {
-      section = `\n${line}${section}`;
-    }
-    updated = updated.slice(0, sectionStart) + section + updated.slice(sectionEnd);
-  } else {
-    updated = `${updated}\n\n### بطاقة النص\n${line}`;
+  if (!match) {
+    return name ? updated + "\n\n### بطاقة النص\n- الشاعر: " + name : updated;
   }
 
-  lastReport = updated;
+  const sectionStart = match.index + match[0].length;
+  const remaining = updated.slice(sectionStart);
+  const nextHeading = remaining.search(/^#{1,3}[ \t]+/m);
+  const sectionEnd = nextHeading >= 0 ? sectionStart + nextHeading : updated.length;
+  let section = updated.slice(sectionStart, sectionEnd);
+  const poetField = /^[ \t]*(?:[-*][ \t]*)?(?:\*\*)?(?:الشاعر|اسم الشاعر)(?:\*\*)?[ \t]*[:：].*$|^[ \t]*(?:[-*][ \t]*)?\*\*(?:الشاعر|اسم الشاعر)[:：]\*\*.*$/gmi;
+
+  section = section.replace(poetField, "");
+  if (name) section = "\n- الشاعر: " + name + section;
+  updated = updated.slice(0, sectionStart) + section + updated.slice(sectionEnd);
+  return updated;
+}
+
+function addVerifiedPoetToReport(poetName) {
+  lastReport = updateTextCardPoetInMarkdown(lastReport, poetName);
   report.innerHTML = markdownLite(lastReport);
 }
 
-async function lookupPoet(text) {
+async function lookupPoet(text, analysisId) {
   if (!poetResult) return;
   poetResult.classList.remove("hidden");
   poetResult.textContent = "يجري البحث عن مصدر النص والتحقق من نسبته...";
@@ -109,6 +108,7 @@ async function lookupPoet(text) {
       body: JSON.stringify({text})
     });
     const data = await response.json();
+    if (analysisId !== activeAnalysisId) return;
     if (!response.ok) throw new Error(data.error || "تعذر إكمال البحث.");
     if (data.status !== "verified") {
       poetResult.innerHTML = `<span class="tool-kicker">التعرّف على الشاعر</span><h3>لم تثبت نسبة النص</h3><p>${escapeHtml(data.message || "لا تتوفر نتيجة موثوقة.")}</p>`;
@@ -135,6 +135,7 @@ async function lookupPoet(text) {
     if (poem.source_url) sources.push(`<a href="${escapeHtml(poem.source_url)}" target="_blank" rel="noopener noreferrer">مصدر مطابقة القصيدة</a>`);
     poetResult.innerHTML = `<span class="tool-kicker">بطاقة التعريف الأدبي · نسبة موثقة بمطابقة نصية</span><h3>${escapeHtml(String(poet.name || "اسم غير متاح"))}</h3>${facts.join("")}<p class="source-note">تم العثور على المقطع في قاعدة ${escapeHtml(String(data.catalog || "الشعر"))} والتحقق من مطابقته النصية. لا يعني ذلك أن جميع تفاصيل السيرة أو التصنيف متاحة في المصدر.</p><p class="source-note">${sources.join(" · ")}</p>`;
   } catch (error) {
+    if (analysisId !== activeAnalysisId) return;
     poetResult.textContent = error.message || "تعذر البحث عن الشاعر حالياً؛ لم يتأثر التقرير النقدي.";
   }
 }
