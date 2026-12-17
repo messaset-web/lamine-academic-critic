@@ -8,6 +8,11 @@ import rate_limit
 class ApiInputValidationTests(unittest.TestCase):
     def setUp(self):
         self.client = app_module.app.test_client()
+        # The production limiter is process-global. Give each test an isolated
+        # counter state so test order cannot make validation return 429 first.
+        with rate_limit.rate_limiter._lock:
+            rate_limit.rate_limiter._events.clear()
+            rate_limit.rate_limiter._checks = 0
 
     @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
     @patch("app.requests.post")
