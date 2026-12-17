@@ -99,12 +99,6 @@ def test_reference_poem_reports_meter_and_scansion_for_manual_review():
     response = client.post("/api/prosody", json={"text": poem, "mode": "auto"})
     assert response.status_code == 200, response.get_json()
     payload = response.get_json()
-    print("REFERENCE_POEM_PROSODY_RESULT", {
-        "meter": payload.get("meter"),
-        "valid_verses": payload.get("valid_verses"),
-        "total_verses": payload.get("total_verses"),
-        "homogeneous": payload.get("homogeneous"),
-        "warnings": payload.get("warnings"),
-        "splits": payload.get("splits"),
-        "report": payload.get("report"),
-    })
+    assert payload.get("meter") == "الكامل", payload
+    assert payload.get("homogeneous") is True, payload
+    assert payload.get("valid_verses") == payload.get("total_verses"), payload
