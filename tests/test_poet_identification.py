@@ -66,7 +66,7 @@ class PoetIdentificationTests(unittest.TestCase):
         self.assertEqual(result["poet"]["name"], "نزار قباني")
         self.assertEqual(result["catalog"], "AlDiwan")
         self.assertEqual(result["poem"]["source_url"], "https://www.aldiwan.net/poem6243.html")
-        self.assertEqual(aldiwan_get.call_args.kwargs["params"]["in"], "verses")
+        self.assertEqual(aldiwan_get.call_args.args[1]["in"], "verses")
 
     @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
     @patch("poet_identification._aldiwan_get")
