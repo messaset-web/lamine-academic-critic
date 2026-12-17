@@ -161,7 +161,4 @@
     observer.observe(target, {childList:true, subtree:false, attributes:true, attributeFilter:["class"]});
   });
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && activeButton) stopReading();
-  });
 })();
