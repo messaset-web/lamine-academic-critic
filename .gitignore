@@ -4,3 +4,12 @@ __pycache__/
 .venv/
 venv/
 .DS_Store
+
+# Local credentials and private key material
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+service-account*.json
+credentials*.json
