@@ -156,44 +156,45 @@ def prosody_analysis():
                     "method": selected[3]
                 })
 
-            verse_analyses = [
-                _PROCESSOR.analyze_verse(sadr, ajuz, verse_index=index)
-                for index, (sadr, ajuz) in enumerate(chosen_pairs)
-            ]
-            unknown_key = str(MeterKey.UNKNOWN)
-            meter_keys = [str(item.meter_key) for item in verse_analyses]
-            recognized_keys = {key for key in meter_keys if key not in {unknown_key, "unknown", "MeterKey.UNKNOWN"}}
-            homogeneous = (
-                len(recognized_keys) == 1
-                and all(key in recognized_keys for key in meter_keys)
-            )
-            valid_count = sum(1 for item in verse_analyses if item.is_valid)
-            average_score = (
-                sum(float(item.score) for item in verse_analyses) / len(verse_analyses)
-                if verse_analyses else 0.0
-            )
-            rawi_counts = Counter(
-                item.qafiyah.rawi for item in verse_analyses
-                if item.qafiyah and item.qafiyah.rawi
-            )
-            representative = verse_analyses[0] if homogeneous and verse_analyses else None
-            poem = PoemAnalysis(
-                meter_key=representative.meter_key if representative else MeterKey.UNKNOWN,
-                meter_name_ar=representative.meter_name_ar if representative else "غير متجانس / غير محسوم",
-                meter_name_en=representative.meter_name_en if representative else "Mixed / undetermined",
-                bahr_type=representative.bahr_type if representative else MeterVariation.UNKNOWN,
-                verses=verse_analyses,
-                average_score=average_score,
-                is_homogeneous=homogeneous,
-                dominant_rawi=rawi_counts.most_common(1)[0][0] if rawi_counts else None,
-                total_verses=len(verse_analyses),
-                valid_verses_count=valid_count,
-                rhyme_faults=_PROCESSOR.qafiyah_analyzer.detect_rhyme_faults(
-                    [item.qafiyah for item in verse_analyses]
-                ),
-                has_tasri=bool(verse_analyses and verse_analyses[0].is_tasri),
-            )
 
+
+        verse_analyses = [
+            _PROCESSOR.analyze_verse(sadr, ajuz, verse_index=index)
+            for index, (sadr, ajuz) in enumerate(chosen_pairs)
+        ]
+        unknown_key = str(MeterKey.UNKNOWN)
+        meter_keys = [str(item.meter_key) for item in verse_analyses]
+        recognized_keys = {key for key in meter_keys if key not in {unknown_key, "unknown", "MeterKey.UNKNOWN"}}
+        homogeneous = (
+            len(recognized_keys) == 1
+            and all(key in recognized_keys for key in meter_keys)
+        )
+        valid_count = sum(1 for item in verse_analyses if item.is_valid)
+        average_score = (
+            sum(float(item.score) for item in verse_analyses) / len(verse_analyses)
+            if verse_analyses else 0.0
+        )
+        rawi_counts = Counter(
+            item.qafiyah.rawi for item in verse_analyses
+            if item.qafiyah and item.qafiyah.rawi
+        )
+        representative = verse_analyses[0] if homogeneous and verse_analyses else None
+        poem = PoemAnalysis(
+            meter_key=representative.meter_key if representative else MeterKey.UNKNOWN,
+            meter_name_ar=representative.meter_name_ar if representative else "غير متجانس / غير محسوم",
+            meter_name_en=representative.meter_name_en if representative else "Mixed / undetermined",
+            bahr_type=representative.bahr_type if representative else MeterVariation.UNKNOWN,
+            verses=verse_analyses,
+            average_score=average_score,
+            is_homogeneous=homogeneous,
+            dominant_rawi=rawi_counts.most_common(1)[0][0] if rawi_counts else None,
+            total_verses=len(verse_analyses),
+            valid_verses_count=valid_count,
+            rhyme_faults=_PROCESSOR.qafiyah_analyzer.detect_rhyme_faults(
+                [item.qafiyah for item in verse_analyses]
+            ),
+            has_tasri=bool(verse_analyses and verse_analyses[0].is_tasri),
+        )
         report = format_poem_report(poem, lang="ar", style="markdown", color=False)
         ratio = sum(tashkeel_ratio(line) for line in lines) / len(lines)
         warnings = []
@@ -206,7 +207,9 @@ def prosody_analysis():
                 f"تعذّر ترجيح موضع تشطير وحيد بثقة في {ambiguous_count} بيت/أبيات؛ راجع الشطرين المقترحين أدناه."
             )
         if not poem.is_homogeneous:
-            warnings.append("توجد مؤشرات إلى تفاوت الأوزان بين الأبيات؛ لا يصح فرض بحر واحد على القصيدة كلها.")
+            warnings.append("لم يتفق التحليل المستقل للأبيات على بحر واحد؛ لذلك لم يُفرض بحر موحد على القصيدة.")
+        if poem.valid_verses_count < poem.total_verses:
+            warnings.append(f"لم يثبت الوزن على صورته الصحيحة إلا في {poem.valid_verses_count} من {poem.total_verses} بيتاً وفق التقطيع الحالي؛ راجع التشكيل والتشطير قبل اعتماد الحكم.")
 
         split_lines = ["", "### التشطير الذي اعتمده المحرك"]
         for item in split_notes:
