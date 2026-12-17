@@ -42,6 +42,7 @@
     <section id="loading" class="loading hidden"><div class="spinner"></div><div><strong>تُفحص طبقات النص...</strong><p>تُبنى القراءات الثلاث ثم تُوازن قبل الحكم.</p></div></section>
     <section id="resultSection" class="result-section hidden">
       <div class="result-title"><div><span class="number">02 / التقرير</span><h2>محضر القراءة النقدية</h2></div><button id="copy" class="secondary">نسخ التقرير</button></div>
+      <section id="poetResult" class="tool-card hidden" aria-live="polite"></section>
       <article id="report" class="report"></article>
       <p class="disclaimer">هذا تقرير تحليلي مولّد آلياً؛ تُراجع أحكامه وشواهده، ولا يُعامل التقييم الرقمي بوصفه حقيقة قياسية مطلقة.</p>
     </section>
@@ -74,7 +75,7 @@
     </section>
 
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=3"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=4"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
