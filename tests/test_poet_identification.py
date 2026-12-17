@@ -14,6 +14,27 @@ class PoetIdentificationTests(unittest.TestCase):
             {"status": "insufficient_text", "message": "لم يتضمن النص مقطعاً مميزاً كافياً للبحث الحرفي عن مصدره."}
         )
 
+    def test_excerpt_candidates_sample_a_single_long_paragraph(self):
+        text = " ".join(f"كلمة{i}" for i in range(1, 36))
+        excerpts = module._excerpt_candidates(text)
+        self.assertEqual(len(excerpts), 4)
+        self.assertTrue(excerpts[0].startswith("كلمة1"))
+        self.assertIn("كلمة35", excerpts[-1])
+
+    def test_verified_match_can_cross_a_verse_boundary(self):
+        poem = {
+            "verses": [
+                ["جلست والخوف بعينيها تتأمل فنجاني"],
+                ["المقلوب قالت يا ولدي لا تحزن"]
+            ]
+        }
+        self.assertTrue(
+            module._verified_excerpt_match(
+                "تتأمل فنجاني المقلوب قالت يا ولدي",
+                poem
+            )
+        )
+
     @patch("poet_identification._qaf_get")
     def test_returns_poet_only_after_verbatim_excerpt_is_confirmed(self, qaf_get):
         qaf_get.side_effect = [
