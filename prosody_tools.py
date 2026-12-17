@@ -96,7 +96,7 @@ def prosody_analysis():
             # hemistich lines, or three display lines when one hemistich wrapped.
             paragraphs = [
                 [part.strip() for part in block.splitlines() if part.strip()]
-                for block in re.split(r"\\n\\s*\\n", raw_text)
+                for block in re.split(r"\n\s*\n", raw_text)
             ]
             paragraphs = [part for part in paragraphs if part]
             all_candidates = []
