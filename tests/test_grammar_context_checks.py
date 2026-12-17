@@ -1,6 +1,6 @@
 import unittest
 
-from arabic_tools import _grammar_context_checks
+from arabic_tools import _grammar_context_checks, _grammar_word_inventory
 
 
 class GrammarContextChecksTests(unittest.TestCase):
@@ -11,7 +11,8 @@ class GrammarContextChecksTests(unittest.TestCase):
         self.assertIn("مجزوم بـ(لم)", guidance)
         self.assertIn("وليس مبنياً", guidance)
         self.assertIn("نون الوقاية حرف لا محل له", guidance)
-        self.assertIn("لا تصفها بأنها مبنية على الكسر", guidance)
+        self.assertIn("نون الوقاية في نحو (أكرمني/تعلّمني) حرف مبني على الكسر", guidance)
+        self.assertIn("لا تصفها بأنها مبنية على الفتح", guidance)
         self.assertIn("لا تجعل (شيئاً) مفعولاً مطلقاً", guidance)
 
     def test_maa_phrase_flags_companionship_without_forcing_case_role(self):
@@ -24,6 +25,16 @@ class GrammarContextChecksTests(unittest.TestCase):
         guidance = _grammar_context_checks("لم يكتب الطالب الدرس")
         self.assertIn("الفعل المضارع بعد (لم) معرب مجزوم", guidance)
         self.assertIn("ليس مبنياً على السكون", guidance)
+
+    def test_word_inventory_preserves_original_arabic_forms_and_order(self):
+        words = _grammar_word_inventory("علاقتي معك لم تعلّمني شيئاً عن الحياة")
+        self.assertEqual(words, ["علاقتي", "معك", "لم", "تعلّمني", "شيئاً", "عن", "الحياة"])
+
+    def test_morphology_guidance_correctly_identifies_teaching_verb(self):
+        guidance = _grammar_context_checks("علاقتي معك لم تعلّمني شيئاً عن الحياة")
+        self.assertIn("فعل ثلاثي مزيد بالتضعيف، لا فعل رباعي", guidance)
+        self.assertIn("ينتهي الفعل بالميم", guidance)
+        self.assertNotIn("آخره الدال", guidance)
 
     def test_unrelated_text_does_not_receive_specific_construction_claims(self):
         guidance = _grammar_context_checks("قرأ الطالب الكتاب ثم كتب ملخصاً")
