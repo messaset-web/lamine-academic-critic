@@ -10,7 +10,7 @@ class GrammarContextChecksTests(unittest.TestCase):
         self.assertIn("مفعول به أول", guidance)
         self.assertIn("مجزوم بـ(لم)", guidance)
         self.assertIn("وليس مبنياً", guidance)
-        self.assertIn("نون الوقاية حرف لا محل له", guidance)
+        self.assertIn("حرف مبني على الكسر لا محل له من الإعراب", guidance)
         self.assertIn("نون الوقاية في نحو (أكرمني/تعلّمني) حرف مبني على الكسر", guidance)
         self.assertIn("لا تصفها بأنها مبنية على الفتح", guidance)
         self.assertIn("لا تجعل (شيئاً) مفعولاً مطلقاً", guidance)
