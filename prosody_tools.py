@@ -104,8 +104,9 @@ def prosody_analysis():
 
             for paragraph in paragraphs:
                 groups = []
-                if len(paragraph) == 1:
-                    groups = [_candidate_splits(paragraph[0])]
+                if len(paragraph) == 1 or all(_explicit_split(line) for line in paragraph):
+                    # Explicitly marked full verses take precedence over stanza pairing.
+                    groups = [_candidate_splits(line) for line in paragraph]
                 elif len(paragraph) == 2:
                     left, right = paragraph
                     groups = [[(left, right, _PROCESSOR.analyze_verse(left, right), "paired_lines")]]
