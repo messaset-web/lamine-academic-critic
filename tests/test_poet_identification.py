@@ -92,8 +92,6 @@ class PoetIdentificationTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
     @patch("poet_identification._aldiwan_get")
-    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
-    @patch("poet_identification._aldiwan_get")
     def test_aldiwan_refuses_conflicting_exact_attributions(self, aldiwan_get):
         aldiwan_get.side_effect = [
             {"data": {"poems": [{
@@ -140,6 +138,8 @@ class PoetIdentificationTests(unittest.TestCase):
         self.assertEqual(result["status"], "unavailable")
         self.assertNotIn("poet", result)
 
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification._aldiwan_get")
     @patch("poet_identification._qaf_get")
     def test_aldiwan_fallback_runs_even_when_qafiyah_is_unavailable(
         self, qaf_get, aldiwan_get
