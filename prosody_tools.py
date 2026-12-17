@@ -2,12 +2,12 @@
 
 The engine performs the metrical decision; Gemini is not asked to guess the meter.
 """
-from collections import defaultdict
+from collections import Counter, defaultdict
 import re
 
 from flask import Blueprint, current_app, jsonify, request
 
-from pyarud import ArudProcessor, format_poem_report, split_verse_string, tashkeel_ratio
+from pyarud import ArudProcessor, MeterKey, MeterVariation, PoemAnalysis, format_poem_report, split_verse_string, tashkeel_ratio
 from rate_limit import register_api_rate_limits
 
 prosody_bp = Blueprint("prosody_tools", __name__)
@@ -134,42 +134,15 @@ def prosody_analysis():
                         }), 422
                     all_candidates.append(candidates)
 
-            # Vote by the strongest candidate for each meter in each verse.
-            meter_totals = defaultdict(lambda: [0, 0, 0.0])
-            for candidates in all_candidates:
-                per_meter = {}
-                for item in candidates:
-                    key = _meter_key(item[2])
-                    if key and key.lower() not in {"unknown", "meterkey.unknown"}:
-                        current = per_meter.get(key)
-                        rank = (bool(item[2].is_valid), float(item[2].score))
-                        if current is None or rank > (bool(current[2].is_valid), float(current[2].score)):
-                            per_meter[key] = item
-                for key, item in per_meter.items():
-                    meter_totals[key][0] += int(bool(item[2].is_valid))
-                    meter_totals[key][1] += 1
-                    meter_totals[key][2] += float(item[2].score)
-
-            if meter_totals:
-                global_meter = max(
-                    meter_totals,
-                    key=lambda key: tuple(meter_totals[key])
-                )
-            else:
-                global_meter = None
-
+            # Select the best split independently for each verse. Do not force a
+            # poem-wide meter onto lines that the engine does not independently validate.
             for index, candidates in enumerate(all_candidates):
-                selected = _best_for_meter(candidates, global_meter) if global_meter else None
-                if selected is None:
-                    selected = max(
-                        candidates,
-                        key=lambda item: (bool(item[2].is_valid), float(item[2].score))
-                    )
                 ranked = sorted(
                     candidates,
                     key=lambda item: (bool(item[2].is_valid), float(item[2].score)),
                     reverse=True
                 )
+                selected = ranked[0]
                 if len(ranked) > 1:
                     first_rank = (bool(ranked[0][2].is_valid), float(ranked[0][2].score))
                     second_rank = (bool(ranked[1][2].is_valid), float(ranked[1][2].score))
@@ -182,6 +155,44 @@ def prosody_analysis():
                     "ajuz": selected[1],
                     "method": selected[3]
                 })
+
+            verse_analyses = [
+                _PROCESSOR.analyze_verse(sadr, ajuz, verse_index=index)
+                for index, (sadr, ajuz) in enumerate(chosen_pairs)
+            ]
+            unknown_key = str(MeterKey.UNKNOWN)
+            meter_keys = [str(item.meter_key) for item in verse_analyses]
+            recognized_keys = {key for key in meter_keys if key not in {unknown_key, "unknown", "MeterKey.UNKNOWN"}}
+            homogeneous = (
+                len(recognized_keys) == 1
+                and all(key in recognized_keys for key in meter_keys)
+            )
+            valid_count = sum(1 for item in verse_analyses if item.is_valid)
+            average_score = (
+                sum(float(item.score) for item in verse_analyses) / len(verse_analyses)
+                if verse_analyses else 0.0
+            )
+            rawi_counts = Counter(
+                item.qafiyah.rawi for item in verse_analyses
+                if item.qafiyah and item.qafiyah.rawi
+            )
+            representative = verse_analyses[0] if homogeneous and verse_analyses else None
+            poem = PoemAnalysis(
+                meter_key=representative.meter_key if representative else MeterKey.UNKNOWN,
+                meter_name_ar=representative.meter_name_ar if representative else "غير متجانس / غير محسوم",
+                meter_name_en=representative.meter_name_en if representative else "Mixed / undetermined",
+                bahr_type=representative.bahr_type if representative else MeterVariation.UNKNOWN,
+                verses=verse_analyses,
+                average_score=average_score,
+                is_homogeneous=homogeneous,
+                dominant_rawi=rawi_counts.most_common(1)[0][0] if rawi_counts else None,
+                total_verses=len(verse_analyses),
+                valid_verses_count=valid_count,
+                rhyme_faults=_PROCESSOR.qafiyah_analyzer.detect_rhyme_faults(
+                    [item.qafiyah for item in verse_analyses]
+                ),
+                has_tasri=bool(verse_analyses and verse_analyses[0].is_tasri),
+            )
 
         poem = _PROCESSOR.analyze_poem(chosen_pairs)
         report = format_poem_report(poem, lang="ar", style="markdown", color=False)
