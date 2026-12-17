@@ -107,7 +107,7 @@ def _grammar_context_checks(text):
 
     if re.search(r"تعلمني\s+شيئا", normalized):
         checks.append(
-            "تنبيه خاص بهذا التركيب: إذا كان المقصود (عَلَّمَتْني شيئاً) بمعنى أفادتني علماً، "
+            "تنبيه خاص بهذا التركيب: إذا كان المقصود (لم تُعَلِّمْني شيئاً) بمعنى لم تفدني علماً، "
             "فالياء مفعول به أول و(شيئاً) مفعول به ثانٍ. لا تجعل (شيئاً) مفعولاً مطلقاً؛ "
             "فهو ليس مصدراً للفعل (علّم)، ولا تعرض هذا الوجه بديلاً صحيحاً بلا دليل."
         )
@@ -325,5 +325,5 @@ def grammar_analysis():
         "review_model": review_model,
         "reviewed": first_model != review_model,
         "review_pass_completed": True,
-        "review_independent": first_model != review_model
+        "review_model_distinct": first_model != review_model
     })
