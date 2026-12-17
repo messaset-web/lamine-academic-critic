@@ -117,5 +117,11 @@ def test_reference_poem_reports_meter_and_scansion_for_manual_review():
             "valid": result.is_valid,
             "sadr_pattern": result.sadr.pattern if result.sadr else None,
             "ajuz_pattern": result.ajuz.pattern if result.ajuz else None,
+            "errors": result.errors,
+            "sadr_arudi": result.sadr.arudi_text if result.sadr else None,
+            "ajuz_arudi": result.ajuz.arudi_text if result.ajuz else None,
+            "sadr_feet": [foot.to_dict() for foot in result.sadr.feet] if result.sadr else [],
+            "ajuz_feet": [foot.to_dict() for foot in result.ajuz.feet] if result.ajuz else [],
+            "alternatives": [candidate.to_dict() for candidate in result.alternatives[:5]],
         })
     print("REFERENCE_DIAGNOSTIC", details)
