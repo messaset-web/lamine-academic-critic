@@ -47,3 +47,64 @@ def test_prosody_rejects_odd_number_of_hemistichs():
         json={"text": "هذا صدر بيت\nوهذا عجزه\nوهذا شطر زائد", "mode": "hemistichs"},
     )
     assert response.status_code == 400
+
+
+def test_reference_poem_reports_meter_and_scansion_for_manual_review():
+    _reset_rate_limiter()
+    client = app.test_client()
+    poem = """وكبرتُ قبل أوانِ عمري فجأةً
+حتى غدوتُ أبًا لرعشةِ بالي
+
+لا تكبرُ الأنثى بمرِّ سنينها
+بل حين تلتحفُ السُّكوتَ كشالِ
+
+يُتمُ النِّساءِ الرَّاشداتِ مضاعفٌ
+فالنُّاسُ تحسبهنَّ في استقلالِ
+
+تمشي الفتاةُ على رصيفِ نهارها
+وبصدرها نعشٌ بلا حمَّالِ
+
+إن البيوتَ بغيرِ خطوِ أبٍ بها
+خِيمٌ تغالبُ عصفَ كلِّ شِمالِ
+
+كم فرحةٍ جاءت لتطرقَ بابنا
+فتراجعت خجلاً من الإقبالِ
+
+حلوى المدينةِ بعد كفِّ أبٍ غدت
+ملحًا
+فأنَّى الشَّهدُ دونَ دلالِ؟
+
+الموتُ ليس نهايةً،
+لكنه سفرٌ يقيمُ بنا بلا ترحالِ
+
+من قال إن الوقتَ يشفي جرحنا؟
+بل يجعلُ النقصانَ شبهَ كمالِ
+
+لا يصغرُ الفقدُ القديمُ،
+وإنِّما نُخلي له غُرفًا بغيرِ جدالِ
+
+وحدي أشدُّ على يدي في وحشتي
+وأعيدُ ترتيبَ الفراغِ حيالي
+
+أمسيتُ للباقين حضنًا دافئًا
+صرتُ الملاذَ،
+ومن يكونُ ظلالي؟
+
+قاومتُ حتى بتُّ أشبهُ والدي
+وأراه يسري في دمي وخصالي
+
+ما عاد يكسرني الغيابُ،
+وإنَّما
+يبكي ثباتي سائلٌ عن حالي ..."""
+    response = client.post("/api/prosody", json={"text": poem, "mode": "auto"})
+    assert response.status_code == 200, response.get_json()
+    payload = response.get_json()
+    print("REFERENCE_POEM_PROSODY_RESULT", {
+        "meter": payload.get("meter"),
+        "valid_verses": payload.get("valid_verses"),
+        "total_verses": payload.get("total_verses"),
+        "homogeneous": payload.get("homogeneous"),
+        "warnings": payload.get("warnings"),
+        "splits": payload.get("splits"),
+        "report": payload.get("report"),
+    })
