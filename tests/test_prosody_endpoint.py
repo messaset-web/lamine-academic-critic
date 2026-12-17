@@ -101,35 +101,7 @@ def test_reference_poem_reports_meter_and_scansion_for_manual_review():
     payload = response.get_json()
     assert payload["total_verses"] == 14
     assert payload["homogeneous"] is False
+    assert payload["meter_status"] == "needs_tashkeel"
+    assert any("قليل التشكيل" in warning for warning in payload["warnings"])
     assert payload["meter"] == "غير متجانس / غير محسوم"
     assert any("لم يتفق التحليل المستقل" in warning for warning in payload["warnings"])
-
-    from prosody_tools import _PROCESSOR
-    details = []
-    for index, item in enumerate(payload["splits"]):
-        result = _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], verse_index=index)
-        details.append({
-            "verse": index + 1,
-            "sadr": item["sadr"],
-            "ajuz": item["ajuz"],
-            "meter": result.meter_name_ar,
-            "score": result.score,
-            "valid": result.is_valid,
-            "sadr_pattern": result.sadr.pattern if result.sadr else None,
-            "ajuz_pattern": result.ajuz.pattern if result.ajuz else None,
-            "errors": result.errors,
-            "sadr_arudi": result.sadr.arudi_text if result.sadr else None,
-            "ajuz_arudi": result.ajuz.arudi_text if result.ajuz else None,
-            "sadr_feet": [foot.to_dict() for foot in result.sadr.feet] if result.sadr else [],
-            "ajuz_feet": [foot.to_dict() for foot in result.ajuz.feet] if result.ajuz else [],
-            "alternatives": [candidate.to_dict() for candidate in result.alternatives[:5]],
-            "forced_kamel": {
-                "meter": _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).meter_name_ar,
-                "score": _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).score,
-                "valid": _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).is_valid,
-                "errors": _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).errors,
-                "sadr_feet": [foot.to_dict() for foot in _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).sadr.feet] if _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).sadr else [],
-                "ajuz_feet": [foot.to_dict() for foot in _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).ajuz.feet] if _PROCESSOR.analyze_verse(item["sadr"], item["ajuz"], forced_meter="kamel", verse_index=index).ajuz else [],
-            },
-        })
-    print("REFERENCE_DIAGNOSTIC", details)
