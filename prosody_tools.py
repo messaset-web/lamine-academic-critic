@@ -194,7 +194,6 @@ def prosody_analysis():
                 has_tasri=bool(verse_analyses and verse_analyses[0].is_tasri),
             )
 
-        poem = _PROCESSOR.analyze_poem(chosen_pairs)
         report = format_poem_report(poem, lang="ar", style="markdown", color=False)
         ratio = sum(tashkeel_ratio(line) for line in lines) / len(lines)
         warnings = []
