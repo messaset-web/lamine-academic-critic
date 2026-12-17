@@ -60,19 +60,45 @@ def _poem_candidates(payload):
 
 
 def _excerpt_candidates(text):
-    lines = [re.sub(r"\s+", " ", line).strip(" \t،؛:—-") for line in text.splitlines()]
-    lines = [line for line in lines if len(line) >= 20 and len(line.split()) >= 4]
-    if not lines:
-        compact = re.sub(r"\s+", " ", text).strip()
-        if len(compact) >= 20 and len(compact.split()) >= 4:
-            lines = [compact[:100]]
-    candidates = []
-    for line in (lines[:1] + (lines[len(lines) // 2:len(lines) // 2 + 1] if len(lines) > 1 else [])):
-        excerpt = line[:100]
-        if normalize_arabic(excerpt) not in [normalize_arabic(x) for x in candidates]:
-            candidates.append(excerpt)
-    return candidates[:2]
+    """Choose short, distinctive excerpts spread across the supplied text.
 
+    A pasted poem often arrives as one long paragraph. Searching its first
+    hundred characters can span several poetic lines and fail to match any
+    catalogue verse. Seven-word windows keep queries searchable while
+    sampling the beginning, middle, and end of the poem.
+    """
+    candidates = []
+    lines = [
+        re.sub(r"\s+", " ", line).strip(" \t،؛:—-")
+        for line in text.splitlines()
+    ]
+    for line in lines:
+        words = re.findall(r"[\w\u0600-\u06FF]+", line, flags=re.UNICODE)
+        if 4 <= len(words) <= 10:
+            candidates.append(" ".join(words))
+
+    words = re.findall(r"[\w\u0600-\u06FF]+", text, flags=re.UNICODE)
+    if len(words) >= 4:
+        window = min(7, len(words))
+        last_start = max(0, len(words) - window)
+        starts = sorted({
+            0,
+            round(last_start / 3),
+            round(2 * last_start / 3),
+            last_start,
+        })
+        candidates.extend(" ".join(words[start:start + window]) for start in starts)
+
+    unique = []
+    seen = set()
+    for excerpt in candidates:
+        normalized = normalize_arabic(excerpt)
+        if len(normalized) >= 18 and len(normalized.split()) >= 4 and normalized not in seen:
+            seen.add(normalized)
+            unique.append(excerpt)
+        if len(unique) == 4:
+            break
+    return unique
 
 def _verse_strings(poem):
     verses = poem.get("verses") or []
@@ -94,12 +120,17 @@ def _verified_excerpt_match(excerpt, poem):
     needle = normalize_arabic(excerpt)
     if len(needle) < 18 or len(needle.split()) < 4:
         return False
-    for verse in _verse_strings(poem):
-        haystack = normalize_arabic(verse)
-        if needle in haystack or (len(haystack) >= 18 and haystack in needle):
-            return True
-    return False
 
+    verses = _verse_strings(poem)
+    # Some catalogues store each hemistich separately. Check both individual
+    # verses and the complete ordered poem so a phrase crossing a verse break
+    # can still be verified without relaxing the exact-text requirement.
+    haystacks = [normalize_arabic(verse) for verse in verses]
+    haystacks.append(normalize_arabic(" ".join(verses)))
+    return any(
+        needle in haystack or (len(haystack) >= 18 and haystack in needle)
+        for haystack in haystacks if haystack
+    )
 
 def identify_poet(text):
     excerpts = _excerpt_candidates(text)
@@ -117,7 +148,7 @@ def identify_poet(text):
             search_errors.append(type(exc).__name__)
             continue
 
-        for candidate in _poem_candidates(search_payload)[:8]:
+        for candidate in _poem_candidates(search_payload)[:5]:
             if not isinstance(candidate, dict):
                 continue
             slug = candidate.get("slug")
