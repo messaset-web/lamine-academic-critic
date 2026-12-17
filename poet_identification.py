@@ -15,6 +15,7 @@ from flask import Blueprint, jsonify, request
 poet_identification_bp = Blueprint("poet_identification", __name__)
 QAFIYAH_API = "https://api.qafiyah.com/v1"
 QAFIYAH_WEB = "https://qafiyah.com"
+ALDIWAN_API = "https://api.aldiwan.net/v1"
 REQUEST_TIMEOUT = 8
 MAX_TEXT_LENGTH = 30000
 
@@ -132,6 +133,86 @@ def _verified_excerpt_match(excerpt, poem):
         for haystack in haystacks if haystack
     )
 
+
+def _aldiwan_get(path, params=None):
+    """Query AlDiwan using a server-side API key; never expose the key to clients."""
+    api_key = os.getenv("ALDIWAN_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("ALDIWAN_API_KEY is not configured")
+    response = requests.get(
+        ALDIWAN_API + path,
+        params=params or {},
+        headers={
+            "Accept": "application/json",
+            "Authorization": "Bearer " + api_key,
+            "User-Agent": "LamineAcademicCritic/1.0",
+        },
+        timeout=REQUEST_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def _identify_with_aldiwan(excerpts):
+    """Return an attribution only when AlDiwan reports an exact verse match."""
+    if not os.getenv("ALDIWAN_API_KEY", "").strip():
+        return None
+
+    for excerpt in excerpts:
+        try:
+            payload = _aldiwan_get("/search", {
+                "q": excerpt,
+                "type": "poems",
+                "in": "verses",
+                "include": "match",
+                "per_page": 5,
+            })
+        except (requests.RequestException, ValueError):
+            return {
+                "status": "unavailable",
+                "message": "تعذر الاتصال بمصدر الشعر الإضافي حالياً. لم يؤثر ذلك في التحليل النقدي."
+            }
+
+        data = payload.get("data", {}) if isinstance(payload, dict) else {}
+        poems = data.get("poems", []) if isinstance(data, dict) else []
+        for poem in poems[:5] if isinstance(poems, list) else []:
+            if not isinstance(poem, dict):
+                continue
+            match = poem.get("match") or {}
+            if not isinstance(match, dict) or match.get("field") != "verse" or match.get("mode") != "exact":
+                continue
+            matched_text = str(match.get("text") or "")
+            if normalize_arabic(excerpt) not in normalize_arabic(matched_text):
+                continue
+
+            poet = poem.get("poet") or {}
+            if not isinstance(poet, dict) or not poet.get("name"):
+                continue
+            era = poem.get("era") or {}
+            era_name = era.get("name") if isinstance(era, dict) else str(era or "")
+            attribution = poem.get("attribution") or {}
+            source_url = attribution.get("url") if isinstance(attribution, dict) else None
+            return {
+                "status": "verified",
+                "poet": {
+                    "name": poet["name"],
+                    "era": era_name or None,
+                    "profile": {},
+                    "source_url": None,
+                },
+                "poem": {
+                    "title": poem.get("title"),
+                    "source": attribution.get("text") if isinstance(attribution, dict) else None,
+                    "meter": poem.get("meter"),
+                    "poem_type": None,
+                    "source_url": source_url,
+                },
+                "match": "exact_excerpt",
+                "matched_excerpt": excerpt,
+                "catalog": "AlDiwan",
+            }
+    return None
+
 def identify_poet(text):
     excerpts = _excerpt_candidates(text)
     if not excerpts:
@@ -215,9 +296,16 @@ def identify_poet(text):
             "status": "unavailable",
             "message": "تعذر الاتصال مؤقتاً بقاعدة الشعر. لم يؤثر ذلك في التحليل النقدي."
         }
+    aldiwan_result = _identify_with_aldiwan(excerpts)
+    if aldiwan_result is not None:
+        if aldiwan_result.get("status") == "verified":
+            return aldiwan_result
+        if aldiwan_result.get("status") == "unavailable":
+            return aldiwan_result
+
     return {
         "status": "not_found",
-        "message": "لم نعثر على تطابق حرفي موثوق في قاعدة الشعر المتاحة. لا يمكن تحديد الشاعر من الأسلوب وحده."
+        "message": "لم نعثر على تطابق حرفي موثوق في قواعد الشعر المتاحة. لا يمكن تحديد الشاعر من الأسلوب وحده."
     }
 
 

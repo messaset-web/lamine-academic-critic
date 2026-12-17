@@ -1,3 +1,4 @@
+import os
 import unittest
 from unittest.mock import patch
 
@@ -34,6 +35,60 @@ class PoetIdentificationTests(unittest.TestCase):
                 poem
             )
         )
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification._aldiwan_get")
+    def test_aldiwan_fallback_accepts_only_exact_verse_match(self, aldiwan_get):
+        aldiwan_get.return_value = {
+            "data": {
+                "poems": [{
+                    "id": 6243,
+                    "title": "قارئة الفنجان",
+                    "poet": {"id": 77, "name": "نزار قباني"},
+                    "era": {"name": "حديث"},
+                    "meter": None,
+                    "match": {
+                        "field": "verse",
+                        "mode": "exact",
+                        "text": "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
+                    },
+                    "attribution": {
+                        "text": "AlDiwan",
+                        "url": "https://www.aldiwan.net/poem6243.html"
+                    }
+                }]
+            }
+        }
+        result = module._identify_with_aldiwan([
+            "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
+        ])
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["poet"]["name"], "نزار قباني")
+        self.assertEqual(result["catalog"], "AlDiwan")
+        self.assertEqual(result["poem"]["source_url"], "https://www.aldiwan.net/poem6243.html")
+        self.assertEqual(aldiwan_get.call_args.args[1]["in"], "verses")
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification._aldiwan_get")
+    def test_aldiwan_does_not_accept_relaxed_term_match(self, aldiwan_get):
+        aldiwan_get.return_value = {
+            "data": {
+                "poems": [{
+                    "id": 6243,
+                    "title": "قارئة الفنجان",
+                    "poet": {"id": 77, "name": "نزار قباني"},
+                    "match": {
+                        "field": "verse",
+                        "mode": "all_terms",
+                        "text": "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
+                    },
+                    "attribution": {"url": "https://www.aldiwan.net/poem6243.html"}
+                }]
+            }
+        }
+        self.assertIsNone(module._identify_with_aldiwan([
+            "جلست والخوف بعينيها تتأمل فنجاني المقلوب"
+        ]))
 
     @patch("poet_identification._qaf_get")
     def test_returns_poet_only_after_verbatim_excerpt_is_confirmed(self, qaf_get):
