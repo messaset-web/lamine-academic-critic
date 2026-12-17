@@ -256,22 +256,8 @@ if (grammarButton) {
   let queueIndex = 0;
 
   function collectReadableResults() {
-    const parts = [];
-    const reportSection = document.getElementById("resultSection");
-    if (reportSection && !reportSection.classList.contains("hidden")) {
-      const poet = document.getElementById("poetResult");
-      const mainReport = document.getElementById("report");
-      if (poet && !poet.classList.contains("hidden") && poet.innerText.trim()) {
-        parts.push(poet.innerText.trim());
-      }
-      if (mainReport && mainReport.innerText.trim()) parts.push(mainReport.innerText.trim());
-    }
-    document.querySelectorAll(".tool-result").forEach((node) => {
-      if (node.innerText.trim() && node.getClientRects().length) {
-        parts.push(node.innerText.trim());
-      }
-    });
-    return [...new Set(parts)].join("\n\n").trim();
+    // اقرأ تقرير النقد الرئيسي فقط؛ لا تقرأ بطاقة الشاعر أو نتائج الأدوات أو عناوين الأزرار والخانات.
+    return String(lastReport || "").trim();
   }
 
   function splitForSpeech(text) {
