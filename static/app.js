@@ -240,3 +240,117 @@ if (grammarButton) {
     postLanguageTool("/api/grammar", {text}, grammarButton, resultBox, "ابدأ الإعراب والمراجعة");
   });
 }
+
+
+// قراءة النتائج عند الضغط على صورة صاحب المختبر، باستخدام محرك النطق الموجود في المتصفح.
+(() => {
+  const portrait = document.getElementById("voicePortrait");
+  const hint = document.getElementById("voiceHint");
+  if (!portrait || !("speechSynthesis" in window)) {
+    if (hint) hint.textContent = "ميزة القراءة الصوتية غير مدعومة في هذا المتصفح.";
+    return;
+  }
+
+  let speaking = false;
+  let utteranceQueue = [];
+  let queueIndex = 0;
+
+  function collectReadableResults() {
+    const parts = [];
+    const reportSection = document.getElementById("resultSection");
+    if (reportSection && !reportSection.classList.contains("hidden")) {
+      const poet = document.getElementById("poetResult");
+      const mainReport = document.getElementById("report");
+      if (poet && !poet.classList.contains("hidden") && poet.innerText.trim()) {
+        parts.push(poet.innerText.trim());
+      }
+      if (mainReport && mainReport.innerText.trim()) parts.push(mainReport.innerText.trim());
+    }
+    document.querySelectorAll(".tool-result").forEach((node) => {
+      if (node.innerText.trim() && node.getClientRects().length) {
+        parts.push(node.innerText.trim());
+      }
+    });
+    return [...new Set(parts)].join("\n\n").trim();
+  }
+
+  function splitForSpeech(text) {
+    const chunks = [];
+    let remaining = text.replace(/\s+/g, " ").trim();
+    while (remaining.length > 0) {
+      if (remaining.length <= 850) {
+        chunks.push(remaining);
+        break;
+      }
+      let cut = remaining.lastIndexOf("。", 850);
+      if (cut < 350) cut = remaining.lastIndexOf(".", 850);
+      if (cut < 350) cut = remaining.lastIndexOf("؛", 850);
+      if (cut < 350) cut = remaining.lastIndexOf("،", 850);
+      if (cut < 350) cut = remaining.lastIndexOf(" ", 850);
+      if (cut < 1) cut = 850;
+      chunks.push(remaining.slice(0, cut + 1).trim());
+      remaining = remaining.slice(cut + 1).trim();
+    }
+    return chunks;
+  }
+
+  function stopReading() {
+    window.speechSynthesis.cancel();
+    speaking = false;
+    utteranceQueue = [];
+    queueIndex = 0;
+    portrait.setAttribute("aria-pressed", "false");
+    if (hint) hint.textContent = "توقفت القراءة. اضغط على الصورة للاستئناف من البداية.";
+  }
+
+  function speakNext() {
+    if (!speaking || queueIndex >= utteranceQueue.length) {
+      speaking = false;
+      portrait.setAttribute("aria-pressed", "false");
+      if (hint) hint.textContent = "انتهت قراءة النتيجة. اضغط على الصورة لإعادتها.";
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(utteranceQueue[queueIndex++]);
+    utterance.lang = "ar";
+    utterance.rate = 0.92;
+    utterance.pitch = 1;
+    const voices = window.speechSynthesis.getVoices();
+    const arabicVoice = voices.find((voice) => /^ar([_-]|$)/i.test(voice.lang));
+    if (arabicVoice) utterance.voice = arabicVoice;
+    utterance.onend = speakNext;
+    utterance.onerror = () => {
+      speaking = false;
+      portrait.setAttribute("aria-pressed", "false");
+      if (hint) hint.textContent = "تعذرت متابعة القراءة الصوتية في هذا المتصفح.";
+    };
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleReading() {
+    if (speaking) {
+      stopReading();
+      return;
+    }
+    const text = collectReadableResults();
+    if (!text) {
+      if (hint) hint.textContent = "اعرض تقريرًا أو نتيجة أولًا، ثم اضغط على الصورة.";
+      return;
+    }
+    window.speechSynthesis.cancel();
+    utteranceQueue = splitForSpeech(text);
+    queueIndex = 0;
+    speaking = true;
+    portrait.setAttribute("aria-pressed", "true");
+    if (hint) hint.textContent = "يجري قراءة النتيجة… اضغط على الصورة للإيقاف.";
+    speakNext();
+  }
+
+  portrait.addEventListener("click", toggleReading);
+  portrait.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggleReading();
+    }
+  });
+  window.addEventListener("beforeunload", () => window.speechSynthesis.cancel());
+})();

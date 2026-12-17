@@ -58,3 +58,11 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .tool-result a{color:#075b55;text-decoration:underline}
 .tool-note{color:#d7c9a9;font-size:12px;margin:16px 3px 0}
 @media(max-width:700px){.tool-grid{grid-template-columns:1fr}.language-tools{padding:18px 14px}.tool-card{padding:16px}.tool-card .tool-grammar{min-height:150px}}
+
+
+/* زر القراءة الصوتية للصورة؛ لا يغيّر تخطيط الواجهة الأصلي. */
+.voice-trigger{border:0;display:block;cursor:pointer;appearance:none;-webkit-appearance:none;outline-offset:7px;transition:transform .18s,filter .18s}
+.voice-trigger:hover{filter:brightness(1.08);transform:translateY(-2px) scale(1.015)}
+.voice-trigger:focus-visible{outline:3px solid #ffe6a0}
+.voice-trigger[aria-pressed="true"]{box-shadow:0 0 0 5px #0b4c49,0 0 0 9px #f2cf82,0 0 24px #f2cf82aa}
+.voice-hint{min-height:24px;margin:-10px auto 18px;color:#f2d99f;font-size:12px;text-align:center}
