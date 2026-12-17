@@ -40,19 +40,20 @@ class ApiInputValidationTests(unittest.TestCase):
 
 
 class RateLimiterCapacityTests(unittest.TestCase):
-    def test_unique_client_keys_cannot_grow_state_without_bound(self):
+    def test_capacity_refuses_only_new_clients_without_merging_identities(self):
         limiter = rate_limit.SlidingWindowRateLimiter(
             {"/api/grammar": ((60, 2), (3600, 10))},
             max_tracked_buckets=4,
         )
-        limiter.check("/api/grammar", "client-a", now=100)
-        limiter.check("/api/grammar", "client-b", now=101)
-        limiter.check("/api/grammar", "client-c", now=102)
+        self.assertIsNone(limiter.check("/api/grammar", "client-a", now=100))
+        self.assertIsNone(limiter.check("/api/grammar", "client-b", now=101))
+        refused = limiter.check("/api/grammar", "client-c", now=102)
+        self.assertTrue(refused["capacity_limited"])
         self.assertLessEqual(len(limiter._events), 4)
-        overflow_short = ("/api/grammar", "__rate_limit_overflow__", 60)
-        overflow_long = ("/api/grammar", "__rate_limit_overflow__", 3600)
-        self.assertIn(overflow_short, limiter._events)
-        self.assertIn(overflow_long, limiter._events)
+        self.assertNotIn(("/api/grammar", "__rate_limit_overflow__", 60), limiter._events)
+        # Existing clients retain independent counters even at capacity.
+        self.assertIsNone(limiter.check("/api/grammar", "client-a", now=103))
+        self.assertEqual(len(limiter._events[("/api/grammar", "client-a", 60)]), 2)
 
 
 if __name__ == "__main__":
