@@ -220,6 +220,17 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
   }
 }
 
+const prosodyButton = document.getElementById("prosodyButton");
+if (prosodyButton) {
+  prosodyButton.addEventListener("click", () => {
+    const text = document.getElementById("prosodyText").value.trim();
+    const mode = document.getElementById("prosodyMode").value;
+    const resultBox = document.getElementById("prosodyResult");
+    if (text.length < 8) { resultBox.textContent = "أدخل بيتاً أو قصيدة أولاً."; return; }
+    postLanguageTool("/api/prosody", {text, mode}, prosodyButton, resultBox, "ابدأ التقطيع العروضي");
+  });
+}
+
 const dictionaryButton = document.getElementById("dictionaryButton");
 if (dictionaryButton) {
   dictionaryButton.addEventListener("click", () => {
