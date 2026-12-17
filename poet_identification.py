@@ -154,9 +154,12 @@ def _aldiwan_get(path, params=None):
 
 
 def _identify_with_aldiwan(excerpts):
-    """Return an attribution only when AlDiwan reports an exact verse match."""
+    """Accept only exact verse matches; refuse conflicting or incomplete attribution."""
     if not os.getenv("ALDIWAN_API_KEY", "").strip():
         return None
+
+    verified_by_poet = {}
+    lookup_errors = []
 
     for excerpt in excerpts:
         try:
@@ -167,11 +170,9 @@ def _identify_with_aldiwan(excerpts):
                 "include": "match",
                 "per_page": 5,
             })
-        except (requests.RequestException, ValueError):
-            return {
-                "status": "unavailable",
-                "message": "تعذر الاتصال بمصدر الشعر الإضافي حالياً. لم يؤثر ذلك في التحليل النقدي."
-            }
+        except (requests.RequestException, ValueError) as exc:
+            lookup_errors.append(type(exc).__name__)
+            continue
 
         data = payload.get("data", {}) if isinstance(payload, dict) else {}
         poems = data.get("poems", []) if isinstance(data, dict) else []
@@ -179,23 +180,31 @@ def _identify_with_aldiwan(excerpts):
             if not isinstance(poem, dict):
                 continue
             match = poem.get("match") or {}
-            if not isinstance(match, dict) or match.get("field") != "verse" or match.get("mode") != "exact":
+            if not isinstance(match, dict):
                 continue
-            # AlDiwan's exact mode is the authoritative whole-query match.
-            # match.text may be a shortened excerpt with ellipses when source
-            # lines have no line breaks, so requiring the full query inside
-            # that display snippet incorrectly rejects valid exact matches.
+            if match.get("field") != "verse" or match.get("mode") != "exact":
+                continue
+
             poet = poem.get("poet") or {}
             if not isinstance(poet, dict) or not poet.get("name"):
                 continue
-            era = poem.get("era") or {}
+
+            poet_name = str(poet["name"]).strip()
+            poet_key = normalize_arabic(poet_name)
+            if not poet_key:
+                continue
+
+            era = poet.get("era") or poem.get("era") or ""
             era_name = era.get("name") if isinstance(era, dict) else str(era or "")
+            meter = poem.get("meter")
+            meter_name = meter.get("name") if isinstance(meter, dict) else meter
             attribution = poem.get("attribution") or {}
             source_url = attribution.get("url") if isinstance(attribution, dict) else None
-            return {
+
+            verified_by_poet.setdefault(poet_key, {
                 "status": "verified",
                 "poet": {
-                    "name": poet["name"],
+                    "name": poet_name,
                     "era": era_name or None,
                     "profile": {},
                     "source_url": None,
@@ -203,14 +212,29 @@ def _identify_with_aldiwan(excerpts):
                 "poem": {
                     "title": poem.get("title"),
                     "source": attribution.get("text") if isinstance(attribution, dict) else None,
-                    "meter": poem.get("meter"),
+                    "meter": str(meter_name).strip() if meter_name else None,
                     "poem_type": None,
                     "source_url": source_url,
                 },
                 "match": "exact_excerpt",
                 "matched_excerpt": excerpt,
                 "catalog": "AlDiwan",
-            }
+            })
+
+    if len(verified_by_poet) > 1:
+        return {
+            "status": "ambiguous",
+            "message": "عُثر على مقاطع مطابقة منسوبة إلى أكثر من شاعر؛ لذلك لم يُثبت اسم واحد للنص."
+        }
+
+    if lookup_errors:
+        return {
+            "status": "unavailable",
+            "message": "تعذر استكمال التحقق من جميع المقاطع في قاعدة الديوان. لم يُعرض اسم شاعر قبل اكتمال الفحص."
+        }
+
+    if verified_by_poet:
+        return next(iter(verified_by_poet.values()))
     return None
 
 def identify_poet(text):
