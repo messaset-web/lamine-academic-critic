@@ -1,0 +1,1 @@
+Android build configuration: setup Android SDK command-line tools without requesting the obsolete tools package.
