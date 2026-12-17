@@ -46,14 +46,15 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .voice-trigger:hover{filter:brightness(1.08);transform:translateY(-2px) scale(1.015)}.voice-trigger:focus-visible{outline:3px solid #ffe6a0}
 .voice-hint{min-height:24px;margin:-10px auto 18px;color:#f2d99f;font-size:12px;text-align:center}
 
-/* فتيل دائري بألوان العلم الجزائري: لا يمس الصورة ولا يغطي ملامحها. */
+/* خيط دائري رفيع خارج الصورة فقط؛ لا يغطي الوجه أو مساحة الصورة. */
+.portrait-frame{padding:0;background:transparent;box-shadow:none}
+.portrait-inner{border:0}
 .voice-trigger{position:relative;isolation:isolate;z-index:0}
-.voice-trigger::before,.voice-trigger::after{content:"";position:absolute;inset:-11px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s ease}
-.voice-trigger::before{background:conic-gradient(from 0deg,#07834b 0deg 105deg,#f5f1e7 120deg 225deg,#d92732 240deg 315deg,#07834b 330deg 360deg);filter:blur(5px);animation:algerian-wick-spin 2.4s linear infinite}
-.voice-trigger::after{inset:-7px;background:conic-gradient(from 15deg,transparent 0deg 12deg,#0b8e50 18deg 76deg,transparent 84deg 112deg,#fff8e9 120deg 183deg,transparent 190deg 218deg,#ed2939 226deg 286deg,transparent 294deg 360deg);mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));filter:drop-shadow(0 0 5px #fff3c4) drop-shadow(0 0 9px #07834b);animation:algerian-wick-spin 3.2s linear infinite}
+.voice-trigger::before,.voice-trigger::after{content:"";position:absolute;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s ease}
+.voice-trigger::before{inset:-5px;background:conic-gradient(from 0deg,#07834b 0deg 112deg,#f5f1e7 125deg 232deg,#d92732 245deg 318deg,#07834b 332deg 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1px));filter:blur(3px);animation:algerian-wick-spin 3s linear infinite}
+.voice-trigger::after{inset:-3px;background:conic-gradient(from 15deg,#07834b 0deg 105deg,#f8f5e9 120deg 225deg,#ed2939 240deg 315deg,#07834b 330deg 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 1.5px),#000 calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 1.5px),#000 calc(100% - 1px));filter:drop-shadow(0 0 3px #fff3c4) drop-shadow(0 0 5px #07834b);animation:algerian-wick-spin 4s linear infinite}
 .voice-trigger[aria-pressed="true"]::before,.voice-trigger[aria-pressed="true"]::after{opacity:1}
-.voice-trigger[aria-pressed="true"]::before{animation-duration:1.8s;filter:blur(6px) brightness(1.25)}
-.voice-trigger[aria-pressed="true"]::after{animation-duration:2.1s}
-.voice-trigger[aria-pressed="true"]{box-shadow:0 0 0 5px #0b4c49,0 0 0 8px #d7aa59,0 0 24px #07834b66}
+.voice-trigger[aria-pressed="true"]::before{animation-duration:1.8s;filter:blur(4px) brightness(1.2)}
+.voice-trigger[aria-pressed="true"]::after{animation-duration:2.4s}
 @keyframes algerian-wick-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.voice-trigger[aria-pressed="true"]::before,.voice-trigger[aria-pressed="true"]::after{animation:none}}
