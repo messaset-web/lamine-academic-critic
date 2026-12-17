@@ -65,6 +65,20 @@
           <div id="dictionaryResult" class="tool-result" aria-live="polite"></div>
         </section>
         <section class="tool-card">
+          <span class="tool-kicker">المختبر العروضي المستقل</span>
+          <h3>تقطيع الأبيات وكشف البحر</h3>
+          <label for="prosodyMode">طريقة إدخال الأبيات</label>
+          <select id="prosodyMode">
+            <option value="auto">كل بيت في سطر واحد (يشطّره المحرك)</option>
+            <option value="hemistichs">كل شطر في سطر مستقل (الصدر ثم العجز)</option>
+          </select>
+          <label for="prosodyText">القصيدة</label>
+          <textarea id="prosodyText" class="tool-prosody" maxlength="24000" placeholder="أدخل القصيدة كما هي. الأفضل ضبط الكلمات بالحركات، ويمكن وضع فاصل بين الصدر والعجز..."></textarea>
+          <p class="tool-note">يحلّل محركاً عروضياً مستقلاً البحور الستة عشر والتفعيلات والزحافات والعلل، ويعرض مواضع التشطير المقترحة. النص غير المشكول قد يحتاج إلى ضبط يدوي.</p>
+          <button id="prosodyButton" type="button">ابدأ التقطيع العروضي</button>
+          <div id="prosodyResult" class="tool-result" aria-live="polite"></div>
+        </section>
+        <section class="tool-card">
           <span class="tool-kicker">المُعرِب النحوي الذكي</span>
           <h3>إعراب تفصيلي مع مراجعة ثانية</h3>
           <label for="grammarText">الجملة أو النص</label>
