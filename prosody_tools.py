@@ -14,7 +14,7 @@ prosody_bp = Blueprint("prosody_tools", __name__)
 register_api_rate_limits(prosody_bp)
 
 _PROCESSOR = ArudProcessor()
-_EXPLICIT_SEPARATORS = (" * ", " ... ", "...", " | ", " — ", " – ", " # ", "\\t")
+_EXPLICIT_SEPARATORS = (" * ", " ... ", "...", " | ", " — ", " – ", " # ")
 
 
 def _meter_key(analysis):
@@ -71,8 +71,8 @@ def prosody_analysis():
     if len(raw_text) > 24000:
         return jsonify({"error": "القصيدة طويلة جداً؛ الحد الأقصى 24 ألف حرف."}), 400
 
-    lines = [re.sub(r"\\s+", " ", line).strip() for line in raw_text.splitlines()]
-    lines = [line for line in lines if line and not re.fullmatch(r"[-_=*ـ•\\s]+", line)]
+    lines = [line.strip() for line in raw_text.splitlines()]
+    lines = [line for line in lines if line and not re.fullmatch(r"[-_=*ـ•]+", line)]
     if not lines:
         return jsonify({"error": "لم أعثر على أبيات قابلة للتحليل."}), 400
 
@@ -179,7 +179,7 @@ def prosody_analysis():
             split_lines.extend(f"- {warning}" for warning in warnings)
 
         return jsonify({
-            "report": report + "\\n" + "\\n".join(split_lines),
+            "report": report + "\n" + "\n".join(split_lines),
             "meter": poem.meter_name_ar,
             "valid_verses": poem.valid_verses_count,
             "total_verses": poem.total_verses,
