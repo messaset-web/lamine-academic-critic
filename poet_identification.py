@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 import requests
 from flask import Blueprint, jsonify, request
+from http_safety import reject_redirect
 
 poet_identification_bp = Blueprint("poet_identification", __name__)
 QAFIYAH_API = "https://api.qafiyah.com/v1"
@@ -35,10 +36,10 @@ def _qaf_get(path, params=None):
     api_key = os.getenv("QAFIYAH_API_KEY", "").strip()
     if api_key:
         headers["x-api-key"] = api_key
-    response = requests.get(
+    response = reject_redirect(requests.get(
         QAFIYAH_API + path, params=params or {}, headers=headers,
-        timeout=REQUEST_TIMEOUT
-    )
+        timeout=REQUEST_TIMEOUT, allow_redirects=False
+    ))
     response.raise_for_status()
     return response.json()
 
@@ -139,7 +140,7 @@ def _aldiwan_get(path, params=None):
     api_key = os.getenv("ALDIWAN_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("ALDIWAN_API_KEY is not configured")
-    response = requests.get(
+    response = reject_redirect(requests.get(
         ALDIWAN_API + path,
         params=params or {},
         headers={
@@ -148,7 +149,8 @@ def _aldiwan_get(path, params=None):
             "User-Agent": "LamineAcademicCritic/1.0",
         },
         timeout=REQUEST_TIMEOUT,
-    )
+        allow_redirects=False,
+    ))
     response.raise_for_status()
     return response.json()
 

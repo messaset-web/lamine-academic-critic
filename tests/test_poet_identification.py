@@ -9,6 +9,21 @@ class PoetIdentificationTests(unittest.TestCase):
     def test_normalize_arabic_ignores_diacritics_and_common_alef_forms(self):
         self.assertEqual(module.normalize_arabic("أَلا يا صَبا نَجْدٍ"), module.normalize_arabic("الا يا صبا نجد"))
 
+    @patch("poet_identification.requests.get")
+    def test_qafiyah_client_rejects_redirects_without_following_them(self, get):
+        get.return_value.status_code = 302
+        with self.assertRaises(module.requests.HTTPError):
+            module._qaf_get("/search", {"q": "اختبار"})
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": "test-server-key"})
+    @patch("poet_identification.requests.get")
+    def test_aldiwan_client_rejects_redirects_without_following_them(self, get):
+        get.return_value.status_code = 302
+        with self.assertRaises(module.requests.HTTPError):
+            module._aldiwan_get("/search", {"q": "اختبار"})
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+
     def test_requires_distinctive_excerpt(self):
         self.assertEqual(
             module.identify_poet("هذا نص قصير"),

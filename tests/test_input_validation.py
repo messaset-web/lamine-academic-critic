@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import app as app_module
 import rate_limit
@@ -7,6 +8,17 @@ import rate_limit
 class ApiInputValidationTests(unittest.TestCase):
     def setUp(self):
         self.client = app_module.app.test_client()
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
+    @patch("app.requests.post")
+    def test_critique_client_does_not_follow_redirects(self, post):
+        post.return_value.status_code = 302
+        response = self.client.post(
+            "/api/critique",
+            json={"text": "هذا نص طويل بما يكفي لاختبار منع التحويل.", "kind": "تحديد النوع تلقائياً", "depth": "شامل"},
+        )
+        self.assertEqual(response.status_code, 502)
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
 
     def test_critique_rejects_non_object_json(self):
         response = self.client.post("/api/critique", json=["not", "an", "object"])

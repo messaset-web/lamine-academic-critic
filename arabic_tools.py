@@ -5,6 +5,7 @@ from urllib.parse import quote
 import requests
 from flask import Blueprint, jsonify, request
 from rate_limit import register_api_rate_limits
+from http_safety import reject_redirect
 
 arabic_tools_bp = Blueprint("arabic_tools", __name__)
 register_api_rate_limits(arabic_tools_bp)
@@ -37,12 +38,13 @@ def _call_gemini(prompt, system_instruction, model_override=None, max_output_tok
             "store": False
         }
         try:
-            response = requests.post(
+            response = reject_redirect(requests.post(
                 GEMINI_API,
                 headers={"x-goog-api-key": api_key},
                 json=payload,
-                timeout=120
-            )
+                timeout=120,
+                allow_redirects=False
+            ))
         except requests.Timeout:
             return None, candidate, {
                 "status": 504,
@@ -144,7 +146,7 @@ def _grammar_context_checks(text):
 def _lookup_wiktionary(term):
     """Return an exact Arabic Wiktionary entry when one is available."""
     try:
-        search = requests.get(
+        search = reject_redirect(requests.get(
             WIKTIONARY_API,
             params={
                 "action": "query",
@@ -155,8 +157,9 @@ def _lookup_wiktionary(term):
                 "format": "json"
             },
             headers={"User-Agent": "LamineAcademicCritic/1.0 (Arabic dictionary lookup)"},
-            timeout=10
-        )
+            timeout=10,
+            allow_redirects=False
+        ))
         search.raise_for_status()
         results = search.json().get("query", {}).get("search", [])
         exact = next(
@@ -168,7 +171,7 @@ def _lookup_wiktionary(term):
             return None
 
         title = exact["title"]
-        page_response = requests.get(
+        page_response = reject_redirect(requests.get(
             WIKTIONARY_API,
             params={
                 "action": "query",
@@ -179,8 +182,9 @@ def _lookup_wiktionary(term):
                 "format": "json"
             },
             headers={"User-Agent": "LamineAcademicCritic/1.0 (Arabic dictionary lookup)"},
-            timeout=10
-        )
+            timeout=10,
+            allow_redirects=False
+        ))
         page_response.raise_for_status()
         pages = page_response.json().get("query", {}).get("pages", {})
         page = next(iter(pages.values()), {})

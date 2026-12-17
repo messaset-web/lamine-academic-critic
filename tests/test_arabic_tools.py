@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import app as app_module
+import arabic_tools
 
 
 class ArabicToolsTests(unittest.TestCase):
@@ -12,6 +13,24 @@ class ArabicToolsTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json().get("status"), "ok")
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
+    @patch("arabic_tools.requests.post")
+    def test_gemini_client_does_not_follow_redirects(self, post):
+        post.return_value.status_code = 302
+        result, model, error = arabic_tools._call_gemini(
+            "prompt", "system", model_override="test-model"
+        )
+        self.assertIsNone(result)
+        self.assertEqual(model, "test-model")
+        self.assertEqual(error["status"], 502)
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
+
+    @patch("arabic_tools.requests.get")
+    def test_wiktionary_client_does_not_follow_redirects(self, get):
+        get.return_value.status_code = 302
+        self.assertIsNone(arabic_tools._lookup_wiktionary("لفظة"))
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
 
     def test_dictionary_requires_a_word(self):
         response = self.client.post("/api/dictionary", json={"word": " "})
