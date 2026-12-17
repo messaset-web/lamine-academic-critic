@@ -37,7 +37,7 @@ def _explicit_split(line):
 def _candidate_splits(line):
     explicit = _explicit_split(line)
     if explicit:
-        return [(explicit[0], explicit[1], _PROCESSOR.analyze_verse(*explicit), False)]
+        return [(explicit[0], explicit[1], _PROCESSOR.analyze_verse(*explicit), "explicit_separator")]
 
     words = line.split()
     candidates = []
@@ -45,7 +45,7 @@ def _candidate_splits(line):
         left = " ".join(words[:boundary])
         right = " ".join(words[boundary:])
         analysis = _PROCESSOR.analyze_verse(left, right)
-        candidates.append((left, right, analysis, True))
+        candidates.append((left, right, analysis, "meter_scored_auto_split"))
     return candidates
 
 
@@ -92,14 +92,46 @@ def prosody_analysis():
                 for i, pair in enumerate(chosen_pairs)
             ]
         else:
+            # Preserve blank-line stanza boundaries. A stanza may contain two
+            # hemistich lines, or three display lines when one hemistich wrapped.
+            paragraphs = [
+                [part.strip() for part in block.splitlines() if part.strip()]
+                for block in re.split(r"\\n\\s*\\n", raw_text)
+            ]
+            paragraphs = [part for part in paragraphs if part]
             all_candidates = []
-            for index, line in enumerate(lines):
-                candidates = _candidate_splits(line)
-                if not candidates:
+            verse_number = 0
+
+            for paragraph in paragraphs:
+                groups = []
+                if len(paragraph) == 1:
+                    groups = [_candidate_splits(paragraph[0])]
+                elif len(paragraph) == 2:
+                    left, right = paragraph
+                    groups = [[(left, right, _PROCESSOR.analyze_verse(left, right), "paired_lines")]]
+                elif len(paragraph) == 3:
+                    # Test both possible joins; never decide by line length alone.
+                    a, b, c = paragraph
+                    groups = [[
+                        (a + " " + b, c, _PROCESSOR.analyze_verse(a + " " + b, c), "joined_wrapped_lines"),
+                        (a, b + " " + c, _PROCESSOR.analyze_verse(a, b + " " + c), "joined_wrapped_lines"),
+                    ]]
+                elif len(paragraph) % 2 == 0:
+                    for offset in range(0, len(paragraph), 2):
+                        left, right = paragraph[offset:offset + 2]
+                        groups.append([(left, right, _PROCESSOR.analyze_verse(left, right), "paired_lines")])
+                else:
                     return jsonify({
-                        "error": f"تعذر اقتراح موضع تشطير للبيت رقم {index + 1}. أضف فاصلاً بين الصدر والعجز أو أدخل كل شطر في سطر مستقل."
+                        "error": "تعذر فهم توزيع الأسطر في إحدى الفقرات. افصل كل بيت بسطرين واضحين، أو ضع علامة * بين الصدر والعجز."
                     }), 422
-                all_candidates.append(candidates)
+
+                for candidates in groups:
+                    verse_number += 1
+                    if not candidates:
+                        return jsonify({
+                            "error": f"تعذر اقتراح موضع تشطير للبيت رقم {verse_number}. أضف فاصلاً بين الصدر والعجز أو أدخل كل شطر في سطر مستقل."
+                        }), 422
+                    all_candidates.append(candidates)
 
             # Vote by the strongest candidate for each meter in each verse.
             meter_totals = defaultdict(lambda: [0, 0, 0.0])
@@ -147,7 +179,7 @@ def prosody_analysis():
                     "verse": index + 1,
                     "sadr": selected[0],
                     "ajuz": selected[1],
-                    "method": "explicit_separator" if not selected[3] else "meter_scored_auto_split"
+                    "method": selected[3]
                 })
 
         poem = _PROCESSOR.analyze_poem(chosen_pairs)
