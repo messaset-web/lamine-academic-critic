@@ -24,8 +24,9 @@ API_LIMITS = {
 class SlidingWindowRateLimiter:
     """Thread-safe sliding-window counter with atomic multi-window checks."""
 
-    def __init__(self, rules=None):
+    def __init__(self, rules=None, max_tracked_buckets=20000):
         self.rules = rules or API_LIMITS
+        self.max_tracked_buckets = max(2, int(max_tracked_buckets))
         self._events = {}
         self._lock = Lock()
         self._checks = 0
@@ -39,6 +40,18 @@ class SlidingWindowRateLimiter:
         keys = [(endpoint, client_id, window) for window, _ in windows]
 
         with self._lock:
+            # Keep per-client isolation. If the bounded table is full, prune
+            # expired entries before refusing only the previously unseen client.
+            if not all(key in self._events for key in keys):
+                if len(self._events) + len(keys) > self.max_tracked_buckets:
+                    self._prune(current)
+                if len(self._events) + len(keys) > self.max_tracked_buckets:
+                    return {
+                        "retry_after": 60,
+                        "limit": min(limit for _, limit in windows),
+                        "capacity_limited": True,
+                    }
+
             buckets = []
             blocked_waits = []
             for key, (window, limit) in zip(keys, windows):

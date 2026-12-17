@@ -367,8 +367,10 @@ def identify_poet(text):
 
 @poet_identification_bp.post("/api/poet-identification")
 def poet_identification():
-    data = request.get_json(silent=True) or {}
-    text = str(data.get("text") or "").strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        return jsonify({"error": "أرسل النص في حقل نصي صحيح بصيغة JSON."}), 400
+    text = data["text"].strip()
     if len(text) < 20:
         return jsonify({"error": "أدخل نصاً لا يقل عن 20 حرفاً."}), 400
     if len(text) > MAX_TEXT_LENGTH:

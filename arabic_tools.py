@@ -198,9 +198,14 @@ def _lookup_wiktionary(term):
 
 @arabic_tools_bp.post("/api/dictionary")
 def dictionary_lookup():
-    data = request.get_json(silent=True) or {}
-    word = str(data.get("word") or "").strip()
-    context = str(data.get("context") or "").strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "صيغة الطلب غير صحيحة؛ أرسل بيانات JSON."}), 400
+    word = data.get("word", "")
+    context = data.get("context", "")
+    if not isinstance(word, str) or not isinstance(context, str):
+        return jsonify({"error": "الكلمة والسياق يجب أن يكونا نصين."}), 400
+    word, context = word.strip(), context.strip()
 
     if not word:
         return jsonify({"error": "اكتب الكلمة التي تريد شرحها."}), 400
@@ -259,8 +264,10 @@ def dictionary_lookup():
 
 @arabic_tools_bp.post("/api/grammar")
 def grammar_analysis():
-    data = request.get_json(silent=True) or {}
-    text = str(data.get("text") or "").strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+        return jsonify({"error": "أرسل النص في حقل نصي صحيح بصيغة JSON."}), 400
+    text = data["text"].strip()
 
     if len(text) < 5:
         return jsonify({"error": "أدخل جملة أو نصاً لا يقل عن خمسة أحرف."}), 400

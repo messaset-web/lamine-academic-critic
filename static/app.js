@@ -16,6 +16,26 @@ textArea.addEventListener("input", () => {
 function escapeHtml(s) {
   return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
+function safeSourceUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    const allowedHosts = new Set([
+      "ar.wiktionary.org",
+      "aldiwan.net", "www.aldiwan.net",
+      "api.qafiyah.com", "qafiyah.com", "www.qafiyah.com"
+    ]);
+    if (
+      url.protocol !== "https:" ||
+      url.username || url.password ||
+      (url.port && url.port !== "443") ||
+      !allowedHosts.has(url.hostname.toLowerCase())
+    ) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function markdownLite(md) {
   let s = escapeHtml(md);
   s = s.replace(/^### (.*)$/gm, "<h3>$1</h3>")
@@ -131,8 +151,10 @@ async function lookupPoet(text, analysisId) {
     if (poem.title) facts.push(`<p><strong>النص المطابق:</strong> ${escapeHtml(String(poem.title))}</p>`);
     if (poem.meter) facts.push(`<p><strong>البحر:</strong> ${escapeHtml(String(poem.meter))}</p>`);
     const sources = [];
-    if (poet.source_url) sources.push(`<a href="${escapeHtml(poet.source_url)}" target="_blank" rel="noopener noreferrer">مصدر بيانات الشاعر</a>`);
-    if (poem.source_url) sources.push(`<a href="${escapeHtml(poem.source_url)}" target="_blank" rel="noopener noreferrer">مصدر مطابقة القصيدة</a>`);
+    const poetSourceUrl = safeSourceUrl(poet.source_url);
+    const poemSourceUrl = safeSourceUrl(poem.source_url);
+    if (poetSourceUrl) sources.push(`<a href="${escapeHtml(poetSourceUrl)}" target="_blank" rel="noopener noreferrer">مصدر بيانات الشاعر</a>`);
+    if (poemSourceUrl) sources.push(`<a href="${escapeHtml(poemSourceUrl)}" target="_blank" rel="noopener noreferrer">مصدر مطابقة القصيدة</a>`);
     poetResult.innerHTML = `<span class="tool-kicker">بطاقة التعريف الأدبي · نسبة موثقة بمطابقة نصية</span><h3>${escapeHtml(String(poet.name || "اسم غير متاح"))}</h3>${facts.join("")}<p class="source-note">تم العثور على المقطع في قاعدة ${escapeHtml(String(data.catalog || "الشعر"))} والتحقق من مطابقته النصية. لا يعني ذلك أن جميع تفاصيل السيرة أو التصنيف متاحة في المصدر.</p><p class="source-note">${sources.join(" · ")}</p>`;
   } catch (error) {
     if (analysisId !== activeAnalysisId) return;
@@ -170,10 +192,11 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
     if (url === "/api/dictionary") {
       const sourceLine = document.createElement("p");
       sourceLine.className = "source-note";
-      if (data.source_found && data.source_url) {
+      const dictionarySourceUrl = safeSourceUrl(data.source_url);
+      if (data.source_found && dictionarySourceUrl) {
         sourceLine.append("المادة المعجمية: ");
         const link = document.createElement("a");
-        link.href = data.source_url;
+        link.href = dictionarySourceUrl;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.textContent = data.source_title || "ويكاموس العربي";

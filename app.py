@@ -237,10 +237,25 @@ def index():
 
 @app.post("/api/critique")
 def critique():
-    data = request.get_json(silent=True) or {}
-    poem = (data.get("text") or "").strip()
-    kind = (data.get("kind") or "تحديد النوع تلقائياً").strip()
-    depth = (data.get("depth") or "شامل").strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "صيغة الطلب غير صحيحة؛ أرسل بيانات نصية بصيغة JSON."}), 400
+
+    poem = data.get("text", "")
+    kind = data.get("kind", "تحديد النوع تلقائياً")
+    depth = data.get("depth", "شامل")
+    if not all(isinstance(value, str) for value in (poem, kind, depth)):
+        return jsonify({"error": "حقول النص ونوعه ومستوى التفصيل يجب أن تكون نصوصاً."}), 400
+
+    poem, kind, depth = poem.strip(), kind.strip(), depth.strip()
+    allowed_kinds = {
+        "تحديد النوع تلقائياً", "قصيدة عمودية", "قصيدة تفعيلة",
+        "قصيدة نثر", "نص نثري / أدبي", "نص فلسفي",
+        "قصة قصيرة", "مقطع روائي"
+    }
+    allowed_depths = {"شامل", "مكثف", "بحثي موسع"}
+    if kind not in allowed_kinds or depth not in allowed_depths:
+        return jsonify({"error": "نوع النص أو مستوى التفصيل غير معتمد."}), 400
 
     if len(poem) < 20:
         return jsonify({"error": "أدخل نصاً لا يقل عن 20 حرفاً حتى يكون التحليل ذا معنى."}), 400
