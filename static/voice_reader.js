@@ -41,12 +41,12 @@
   }
 
   function splitForSpeech(text) {
-    const clean = String(text || "").replace(/\\s+/g, " ").trim();
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
     if (!clean) return [];
     const sentences = clean.match(/[^.!؟؛。]+[.!؟؛。]?/gu) || [clean];
     const result = [];
     for (const sentence of sentences) {
-      const words = sentence.trim().split(/\\s+/);
+      const words = sentence.trim().split(/\s+/);
       let part = "";
       for (const word of words) {
         const candidate = part ? part + " " + word : word;
