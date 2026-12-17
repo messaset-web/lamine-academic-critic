@@ -4,6 +4,7 @@ import requests
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from arabic_tools import arabic_tools_bp
 from poet_identification import poet_identification_bp
+from http_safety import reject_redirect
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
@@ -313,12 +314,13 @@ def critique():
         for model_index, candidate_model in enumerate(models_to_try):
             request_payload["model"] = candidate_model
             for attempt in range(2):
-                response = requests.post(
+                response = reject_redirect(requests.post(
                     url,
                     headers={"x-goog-api-key": api_key},
                     json=request_payload,
-                    timeout=180
-                )
+                    timeout=180,
+                    allow_redirects=False
+                ))
                 if response.status_code not in (429, 503) or attempt == 1:
                     break
                 time.sleep(2 * (attempt + 1))
