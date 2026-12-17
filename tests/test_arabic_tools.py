@@ -55,6 +55,10 @@ class ArabicToolsTests(unittest.TestCase):
         data = response.get_json()
         self.assertTrue(data["reviewed"])
         self.assertEqual(data["report"], "الإعراب بعد المراجعة.")
+        final_prompt = gemini.call_args_list[1].args[0]
+        self.assertIn("أخرج للمستخدم الإعراب النهائي الصحيح فقط", final_prompt)
+        self.assertIn("جدولاً واحداً", final_prompt)
+        self.assertIn("لا تكتب مسودة أو مراجعة أو اعتراضات", final_prompt)
 
 
     @patch("arabic_tools._call_gemini")
