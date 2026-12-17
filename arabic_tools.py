@@ -4,8 +4,10 @@ from urllib.parse import quote
 
 import requests
 from flask import Blueprint, jsonify, request
+from rate_limit import register_api_rate_limits
 
 arabic_tools_bp = Blueprint("arabic_tools", __name__)
+register_api_rate_limits(arabic_tools_bp)
 
 WIKTIONARY_API = "https://ar.wiktionary.org/w/api.php"
 GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/interactions"
