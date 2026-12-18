@@ -78,3 +78,15 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .file-upload-row .hint {
   font-size: .88rem;
 }
+
+
+/* المرصد الأدبي والفكري */
+.research-lab{margin:54px auto 0;max-width:920px;padding:clamp(20px,4vw,36px);border:1px solid #d4a956;border-radius:22px;background:linear-gradient(145deg,#103f43,#082f35 62%,#05262b);box-shadow:0 8px 0 #06302d,0 12px 0 #8d602c,0 22px 42px #00191888,inset 0 1px 0 #fff8c8}
+.research-heading{text-align:center;margin-bottom:24px}.research-heading h2{font-family:Amiri,serif;color:#fff0cf;font-size:32px;margin:5px 0}.research-heading p{max-width:650px;margin:0 auto;color:#d9d1bd;font-size:13px;line-height:1.9}
+.research-form{padding:clamp(16px,3vw,26px);border:1px solid #d4a95666;border-radius:15px;background:#062d30aa}
+.research-form textarea{min-height:110px;font-size:18px;line-height:1.9}
+.research-actions{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+.research-loading{display:flex;align-items:center;gap:16px;margin:22px 0;padding:18px;background:#0b4544;border:1px solid var(--line);border-radius:14px}.research-loading p{margin:0;color:#d7c9a9;font-size:12px}
+.research-result{margin-top:26px}.research-result-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.research-result-head h3,.research-sources h3{font-family:Amiri,serif;color:#f4dfb1;font-size:23px;margin:0}
+.research-sources{margin-top:16px;padding:18px;border:1px solid #d4a95666;border-radius:12px;background:#082e30;color:#f5e7c9}.research-sources ol{padding-right:22px;line-height:2}.research-sources a{color:#f4d48c;text-decoration:underline;overflow-wrap:anywhere}.research-query-note{color:#d6c9a8;font-size:11px;line-height:1.8;margin-top:12px;overflow-wrap:anywhere}
+@media(max-width:600px){.research-lab{margin:38px 13px 0;padding:18px 14px}.research-actions button{width:100%}.research-heading h2{font-size:28px}}
