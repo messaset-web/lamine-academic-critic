@@ -9,7 +9,46 @@ const poetResult = document.getElementById("poetResult");
 let lastReport = "";
 let activeAnalysisId = 0;
 
-textArea.addEventListener("input", () => {
+
+const documentFile = document.getElementById("documentFile");
+const chooseDocument = document.getElementById("chooseDocument");
+const fileStatus = document.getElementById("fileStatus");
+
+if (documentFile && chooseDocument) {
+  chooseDocument.addEventListener("click", () => documentFile.click());
+  documentFile.addEventListener("change", async () => {
+    const file = documentFile.files && documentFile.files[0];
+    if (!file) return;
+    errorBox.textContent = "";
+    const originalLabel = chooseDocument.textContent;
+    chooseDocument.disabled = true;
+    chooseDocument.textContent = "جارٍ استخراج الكتاب...";
+    fileStatus.textContent = file.name;
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const response = await fetch("/api/extract-document", {method: "POST", body: form});
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error("تعذر قراءة رد الخادم أثناء استخراج الملف."); }
+      if (!response.ok) throw new Error(data.error || "تعذر استخراج نص الملف.");
+      // Only replace the input after extraction has completed successfully.
+      textArea.value = data.text;
+      count.textContent = `${data.text.length.toLocaleString("ar")} حرف`;
+      fileStatus.textContent = `تم استخراج ${data.characters.toLocaleString("ar")} حرفاً من الملف`;
+      button.click();
+    } catch (error) {
+      errorBox.textContent = error.message || "تعذر استخراج الملف.";
+      fileStatus.textContent = "لم يتغير النص الموجود في مربع الكتابة.";
+    } finally {
+      chooseDocument.disabled = false;
+      chooseDocument.textContent = originalLabel;
+      documentFile.value = "";
+    }
+  });
+}
+\ntextArea.addEventListener("input", () => {
   count.textContent = `${textArea.value.length.toLocaleString("ar")} حرف`;
 });
 
