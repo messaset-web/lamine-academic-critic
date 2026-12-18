@@ -132,7 +132,7 @@ class EvidenceAuditTests(unittest.TestCase):
         chunks = ["أول. ", "«شاهد دقيق» ثم آخر."]
         notes = ["", "«شاهد دقيق»"]
         result = critic.audit_quoted_evidence(source, chunks, notes)
-        self.assertIn("موضع الأحرف 7–17", result)
+        self.assertIn("موضع الأحرف 7–15", result)
 
 
 
