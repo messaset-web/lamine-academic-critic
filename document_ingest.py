@@ -1,5 +1,6 @@
 """Safe extraction of text from DOCX and text-based PDF files."""
 from io import BytesIO
+from zipfile import BadZipFile, ZipFile
 
 from docx import Document
 from docx.oxml.table import CT_Tbl
@@ -11,6 +12,8 @@ from pypdf import PdfReader
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_EXTRACTED_CHARS = 450_000
 MAX_PDF_PAGES = 600
+MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_DOCX_ENTRIES = 10_000
 
 
 class DocumentExtractionError(ValueError):
@@ -28,8 +31,16 @@ def _docx_blocks(document):
 
 def _extract_docx(data):
     try:
+        with ZipFile(BytesIO(data)) as archive:
+            entries = archive.infolist()
+            if len(entries) > MAX_DOCX_ENTRIES:
+                raise DocumentExtractionError("ملف Word يحتوي عدداً غير آمن من العناصر الداخلية.")
+            if sum(item.file_size for item in entries) > MAX_DOCX_UNCOMPRESSED_BYTES:
+                raise DocumentExtractionError("محتوى ملف Word المضغوط يتجاوز حد المعالجة الآمن.")
         document = Document(BytesIO(data))
-    except Exception as exc:
+    except DocumentExtractionError:
+        raise
+    except (BadZipFile, Exception) as exc:
         raise DocumentExtractionError("تعذر فتح ملف Word. تأكد أنه ملف DOCX سليم وغير تالف.") from exc
     blocks = []
     for block in _docx_blocks(document):
