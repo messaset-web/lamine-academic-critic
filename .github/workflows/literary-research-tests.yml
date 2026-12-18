@@ -1,0 +1,30 @@
+name: Literary research engine tests
+
+on:
+  push:
+    branches:
+      - feature/literary-research-observatory
+  pull_request:
+    paths:
+      - "research_engine.py"
+      - "tests/test_research_engine.py"
+      - "app.py"
+      - "templates/index.html"
+      - "static/app.js"
+      - "static/style.css"
+      - ".github/workflows/literary-research-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install application and test dependencies
+        run: python -m pip install -r requirements.txt reportlab
+      - name: Run complete regression suite
+        run: python -m unittest discover -s tests -v

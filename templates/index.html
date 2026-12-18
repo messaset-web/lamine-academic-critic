@@ -50,6 +50,33 @@
     </section>
   </main>
 
+
+  <section class="research-lab" id="researchLab">
+    <div class="research-heading">
+      <span class="number">04 / البحث والمعرفة الحية</span>
+      <h2>المرصد الأدبي والفكري</h2>
+      <p>بحث مباشر في أخبار الأدب والفلسفة والفكر والكتب والدراسات والإصدارات، مع إحالات إلى المصادر.</p>
+    </div>
+    <form id="researchForm" class="research-form">
+      <label for="researchQuery">ما الذي تريد البحث عنه؟</label>
+      <textarea id="researchQuery" rows="3" maxlength="1200" placeholder="مثال: أحدث الروايات الجزائرية الصادرة هذا العام، مع أسماء دور النشر وتواريخ الإصدار..."></textarea>
+      <div class="research-actions">
+        <span class="hint">اختصاصه حصراً الأدب والفلسفة والفكر والثقافة الإنسانية.</span>
+        <button id="researchButton" type="submit">ابدأ البحث المعرفي <b>←</b></button>
+      </div>
+    </form>
+    <section id="researchLoading" class="research-loading hidden" aria-live="polite">
+      <div class="spinner"></div><div><strong>يجري البحث في المصادر...</strong><p>تُفحص حداثة المعلومات وتُجمع الإحالات قبل عرض النتيجة.</p></div>
+    </section>
+    <div id="researchError" class="error" role="alert"></div>
+    <section id="researchResult" class="research-result hidden" aria-live="polite">
+      <div class="research-result-head"><h3>نتيجة البحث</h3><button id="copyResearch" class="secondary" type="button">نسخ النتيجة</button></div>
+      <article id="researchAnswer" class="report"></article>
+      <div id="researchSources" class="research-sources"></div>
+      <p id="researchQueries" class="research-query-note"></p>
+    </section>
+  </section>
+
     <section class="language-tools" id="languageTools">
       <div class="section-head">
         <div><span class="number">03 / المختبر اللغوي</span><h2>أدوات اللغة العربية</h2></div>
@@ -77,7 +104,7 @@
     </section>
 
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=8"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=9"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
