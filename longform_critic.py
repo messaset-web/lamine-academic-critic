@@ -168,7 +168,7 @@ def audit_quoted_evidence(source_text, chunks, notes):
     # Never report absolute offsets unless the supplied chunks reconstruct the
     # exact source and each note maps to exactly one chunk.
     if len(chunks) != len(notes) or "".join(chunks) != source_text:
-        return "\\n".join([
+        return "\n".join([
             "سجل التحقق الآلي من الشواهد:",
             "تعذر التحقق من مواضع الشواهد لأن الأجزاء لا تطابق النص الأصلي أو لا تقابل المذكرات واحداً بواحد.",
             "لم تُصدر مواضع أحرف مطلقة؛ يلزم إعادة بناء خريطة الأجزاء قبل اعتماد الشواهد."
