@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from source_recovery import enrich_sources_with_recovery, SourceRecoveryError
+from source_recovery import enrich_sources_with_recovery, SourceRecoveryError, _safe_source_url
 
 
 def response(payload, status=200):
@@ -13,6 +13,19 @@ def response(payload, status=200):
 
 
 class SourceRecoveryTests(unittest.TestCase):
+    def test_rejects_nonpublic_hosts_and_ip_literals(self):
+        for url in (
+            "https://127.0.0.1/private",
+            "https://10.0.0.8/paper",
+            "https://[::1]/paper",
+            "https://service.internal/paper",
+            "https://host.localhost/paper",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(_safe_source_url(url), "")
+        self.assertEqual(_safe_source_url("https://journal.example/paper"), "https://journal.example/paper")
+
+
     @patch("source_recovery.requests.post")
     def test_marks_original_page_accessible_when_extract_returns_content(self, post):
         post.return_value = response({
