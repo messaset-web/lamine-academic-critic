@@ -1,5 +1,6 @@
 """Live, source-grounded literary research using Tavily search and Gemini analysis."""
 import os
+import math
 import ipaddress
 import re
 import time
@@ -244,8 +245,8 @@ def _research_phrase(value):
     )
 
 
-def _source_relevance_score(query, source):
-    """Score term coverage plus ordered phrase evidence; never treat relevance as credibility."""
+def _source_relevance_score(query, source, term_weights=None):
+    """Score weighted query coverage plus phrase evidence; relevance is not credibility."""
     terms = _research_tokens(query)
     if not terms:
         return 0
@@ -253,8 +254,10 @@ def _source_relevance_score(query, source):
     content_text = _research_phrase(source.get("content"))
     title = _research_tokens(source.get("title"))
     content = _research_tokens(source.get("content"))
-    title_coverage = len(terms & title) / len(terms)
-    content_coverage = len(terms & content) / len(terms)
+    weights = {term: max(0.0, float((term_weights or {}).get(term, 1.0))) for term in terms}
+    total_weight = sum(weights.values()) or float(len(terms))
+    title_coverage = sum(weights[term] for term in terms & title) / total_weight
+    content_coverage = sum(weights[term] for term in terms & content) / total_weight
     score = round(100 * (0.7 * title_coverage + 0.3 * content_coverage))
 
     phrase = _research_phrase(query)
@@ -269,11 +272,24 @@ def _source_relevance_score(query, source):
 
 
 def _rank_sources_by_relevance(query, sources):
-    """Stable local ranking; it adds no provider calls or claims about source authority."""
+    """Stable local ranking with query-specific IDF; no provider calls or authority claims."""
+    terms = _research_tokens(query)
+    document_terms = [
+        _research_tokens(source.get("title")) | _research_tokens(source.get("content"))
+        for source in sources
+    ]
+    document_count = len(document_terms)
+    term_weights = {
+        term: math.log((document_count + 1) / (
+            1 + sum(term in terms_in_document for terms_in_document in document_terms)
+        )) + 1.0
+        for term in terms
+    }
+
     ranked = []
     for index, source in enumerate(sources):
         item = dict(source)
-        item["_relevance_score"] = _source_relevance_score(query, item)
+        item["_relevance_score"] = _source_relevance_score(query, item, term_weights)
         ranked.append((index, item))
     ranked.sort(key=lambda pair: (-pair[1]["_relevance_score"], pair[0]))
     return [item for _, item in ranked]
