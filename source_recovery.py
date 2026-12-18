@@ -123,8 +123,11 @@ def _extract_pages(urls, api_key):
         api_key,
         {"urls": urls, "extract_depth": "basic", "format": "markdown"},
     )
+    results = payload.get("results")
+    if not isinstance(results, list):
+        return {}
     extracted = {}
-    for item in payload.get("results") or []:
+    for item in results:
         if not isinstance(item, dict):
             continue
         key = _url_key(item.get("url"))
