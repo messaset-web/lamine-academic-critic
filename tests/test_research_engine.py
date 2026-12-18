@@ -53,7 +53,6 @@ class LiteraryResearchTests(unittest.TestCase):
     @patch("research_engine.requests.post")
     def test_searches_with_tavily_then_uses_gemini_for_analysis(self, post):
         post.side_effect = [
-            gemini_response("IN_SCOPE"),
             tavily_response(),
             gemini_response("توضح الدراسة [1] أن البنية السردية..."),
         ]
@@ -68,17 +67,14 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertIn("[1]", result["answer"])
         self.assertEqual(result["sources"][0]["title"], "دراسة أدبية")
         self.assertEqual(result["sources"][0]["published_date"], "2026-12-10")
-        self.assertEqual(post.call_count, 3)
+        self.assertEqual(post.call_count, 2)
 
-        scope_payload = post.call_args_list[0].kwargs["json"]
-        tavily_call = post.call_args_list[1]
-        analysis_payload = post.call_args_list[2].kwargs["json"]
+        tavily_call = post.call_args_list[0]
+        analysis_payload = post.call_args_list[1].kwargs["json"]
 
-        self.assertEqual(scope_payload["model"], "gemini-3.5-flash-lite")
-        self.assertNotIn("tools", scope_payload)
         self.assertEqual(tavily_call.args[0], "https://api.tavily.com/search")
         self.assertEqual(tavily_call.kwargs["headers"]["Authorization"], "Bearer tvly-test")
-        self.assertEqual(tavily_call.kwargs["json"]["max_results"], 8)
+        self.assertEqual(tavily_call.kwargs["json"]["max_results"], 6)
         self.assertTrue(tavily_call.kwargs["json"]["include_published_date"])
         self.assertNotIn("tools", analysis_payload)
         self.assertFalse(analysis_payload["store"])
@@ -116,11 +112,10 @@ class LiteraryResearchTests(unittest.TestCase):
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
     def test_out_of_scope_question_is_rejected_before_web_search(self, post):
-        post.return_value = gemini_response("OUT_OF_SCOPE")
         with self.assertRaises(LiteraryResearchError) as caught:
             run_literary_research("ما نتيجة مباراة كرة القدم؟", "gemini-test")
         self.assertEqual(caught.exception.status_code, 422)
-        self.assertEqual(post.call_count, 1)
+        post.assert_not_called()
 
     @patch.dict(os.environ, {}, clear=True)
     @patch("research_engine.requests.post")
@@ -136,19 +131,18 @@ class LiteraryResearchTests(unittest.TestCase):
     def test_tavily_quota_error_does_not_fall_back_to_google_search(self, post):
         quota = tavily_response(status=429)
         quota.json.return_value = {"detail": "monthly limit reached"}
-        post.side_effect = [gemini_response("IN_SCOPE"), quota]
+        post.side_effect = [quota]
 
         with self.assertRaises(LiteraryResearchError) as caught:
             run_literary_research("تحليل نقدي للرواية الجزائرية", "gemini-test")
         self.assertEqual(caught.exception.status_code, 429)
-        self.assertEqual(post.call_count, 2)
-        self.assertEqual(post.call_args_list[1].args[0], "https://api.tavily.com/search")
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(post.call_args_list[0].args[0], "https://api.tavily.com/search")
 
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
     def test_refuses_to_generate_answer_without_verified_sources(self, post):
         post.side_effect = [
-            gemini_response("IN_SCOPE"),
             tavily_response(results=[
                 {"title": "مصدر غير آمن", "url": "http://bad.example", "content": "محتوى"}
             ]),
@@ -156,7 +150,21 @@ class LiteraryResearchTests(unittest.TestCase):
         with self.assertRaises(LiteraryResearchError) as caught:
             run_literary_research("بحث في النقد الأدبي العربي", "gemini-test")
         self.assertEqual(caught.exception.status_code, 503)
-        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_count, 1)
+
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_repeated_query_uses_cache_without_provider_calls(self, post):
+        from research_engine import _CACHE
+        _CACHE.clear()
+        post.side_effect = [tavily_response(), gemini_response("تقرير محفوظ [1]")]
+        first = run_literary_research("تحليل أدبي للرواية الجزائرية", "gemini-test")
+        self.assertFalse(first["cached"])
+        post.reset_mock()
+        second = run_literary_research("تحليل أدبي للرواية الجزائرية", "gemini-test")
+        self.assertTrue(second["cached"])
+        self.assertEqual(second["answer"], first["answer"])
+        post.assert_not_called()
 
     def test_validates_query_before_any_api_call(self):
         with patch("research_engine.requests.post") as post:
