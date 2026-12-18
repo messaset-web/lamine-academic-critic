@@ -229,7 +229,7 @@ def _research_tokens(value):
 def _research_phrase(value):
     """Return ordered, normalized meaningful terms for conservative phrase matching."""
     value = str(value or "").casefold()
-    value = re.sub(r"[\\u064b-\\u065f\\u0670\\u0640]", "", value)
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
     value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه",
     }))
@@ -239,7 +239,7 @@ def _research_phrase(value):
         "هي", "the", "and", "for", "with", "from", "into", "about",
     }
     return " ".join(
-        token for token in re.findall(r"[\\w]+", value, flags=re.UNICODE)
+        token for token in re.findall(r"[\w]+", value, flags=re.UNICODE)
         if len(token) >= 2 and token not in stop_words
     )
 
