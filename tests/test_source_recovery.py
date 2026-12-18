@@ -38,6 +38,45 @@ class SourceRecoveryTests(unittest.TestCase):
 
 
     @patch("source_recovery.requests.post")
+    def test_ignores_non_text_extraction_content(self, post):
+        post.return_value = response({
+            "results": [{
+                "url": "https://journal.example/paper",
+                "raw_content": {"unexpected": "object"},
+                "content": ["not", "plain", "text"],
+            }]
+        })
+        result = enrich_sources_with_recovery([{
+            "title": "",
+            "url": "https://journal.example/paper",
+            "author": "",
+            "published_date": "",
+        }], "tvly-test")
+        self.assertEqual(result[0]["page_status"], "unavailable")
+        self.assertEqual(result[0]["page_content"], "")
+        self.assertEqual(post.call_count, 1)
+
+    @patch("source_recovery.requests.post")
+    def test_falls_back_to_plain_text_content_when_raw_content_is_not_text(self, post):
+        content = "محتوى نصي بديل مستخرج من الصفحة. " * 12
+        post.return_value = response({
+            "results": [{
+                "url": "https://journal.example/paper",
+                "raw_content": {"unexpected": "object"},
+                "content": content,
+            }]
+        })
+        result = enrich_sources_with_recovery([{
+            "title": "دراسة أدبية",
+            "url": "https://journal.example/paper",
+            "author": "",
+            "published_date": "",
+        }], "tvly-test")
+        self.assertEqual(result[0]["page_status"], "accessible")
+        self.assertIn("محتوى نصي بديل", result[0]["page_content"])
+        self.assertEqual(post.call_count, 1)
+
+    @patch("source_recovery.requests.post")
     def test_marks_original_page_accessible_when_extract_returns_content(self, post):
         post.return_value = response({
             "results": [{
