@@ -342,8 +342,8 @@ if (grammarButton) {
         : "وقت الجمع غير متاح";
       metaBox.textContent = (data.cached ? "نتيجة محفوظة من بحث سابق" : "بحث مباشر جديد")
         + " · جُمعت المصادر: " + retrievedLabel
-        + " · تاريخ النشر كما أعاده محرك البحث، وليس تحققاً مستقلاً من صفحة الناشر."
-        + " · بيانات الفهرسة لا تثبت وحدها أن المادة محكّمة أو أن الرابط ما زال متاحاً؛ راجع صفحة الناشر قبل الاقتباس النهائي.";
+        + " · حاول المرصد قراءة صفحات المصادر والعثور على نسخ بديلة عند تعذّر الأصل."
+        + " · الوصول إلى الصفحة لا يعني التحقق المستقل من كل ادعاء أو إثبات التحكيم الأكاديمي.";
 
       const sources = Array.isArray(data.sources) ? data.sources : [];
       if (sources.length) {
@@ -353,12 +353,13 @@ if (grammarButton) {
         const list = document.createElement("ol");
         sources.forEach((source, index) => {
           const url = safeResearchUrl(source.url);
+          const alternateUrl = safeResearchUrl(source.alternate_url);
           if (!url) return;
           const item = document.createElement("li");
           item.className = "research-source-item";
           const reference = document.createElement("span");
           reference.className = "research-source-reference";
-          reference.textContent = "[" + (index + 1) + "] ";
+          reference.textContent = source.citation_number ? "[" + source.citation_number + "] " : "[غير مستشهد به] ";
           const link = document.createElement("a");
           link.href = url;
           // Open source links in the current webview/tab. Android WebViews commonly
@@ -369,12 +370,30 @@ if (grammarButton) {
           const details = document.createElement("p");
           details.className = "research-source-meta";
           const fields = [];
-          if (source.author) fields.push("المؤلف: " + source.author);
+          if (source.page_status === "accessible") fields.push("الحالة: أمكن قراءة الصفحة الأصلية");
+          else if (source.page_status === "recovered_alternative") fields.push("الحالة: الأصل متعذر؛ عُثر على نسخة بديلة أمكن قراءتها");
+          else fields.push("الحالة: تعذر الوصول إلى محتوى المصدر");
+          if (source.author) fields.push("المؤلف في فهرس البحث: " + source.author);
           if (source.domain) fields.push("النطاق: " + source.domain);
-          fields.push("تاريخ النشر/التحديث في نتيجة البحث: " + (source.published_date || "غير متاح"));
-          if (source.source_type) fields.push("طبيعة النطاق: " + source.source_type);
+          fields.push("تاريخ النشر في نتيجة البحث: " + (source.published_date || "غير متاح"));
           details.textContent = fields.join(" · ");
           item.append(reference, link, details);
+          if (alternateUrl) {
+            const alternate = document.createElement("p");
+            alternate.className = "research-source-meta";
+            const alternateLink = document.createElement("a");
+            alternateLink.href = alternateUrl;
+            alternateLink.target = "_self";
+            alternateLink.rel = "noopener";
+            alternateLink.textContent = "فتح النسخة البديلة التي أمكن قراءتها";
+            alternate.append(alternateLink);
+            item.append(alternate);
+          } else if (source.verification_note) {
+            const note = document.createElement("p");
+            note.className = "research-source-meta";
+            note.textContent = source.verification_note;
+            item.append(note);
+          }
           list.append(item);
         });
         sourcesBox.append(list);
