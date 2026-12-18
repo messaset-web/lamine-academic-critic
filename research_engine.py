@@ -112,6 +112,8 @@ def parse_interaction(payload):
         )
     if not answer:
         raise LiteraryResearchError("لم يصل رد بحثي مكتمل من خدمة البحث. حاول مرة أخرى.", 502)
+    if not sources:
+        raise LiteraryResearchError("تم تنفيذ البحث، لكن لم تصل إحالات مصدرية قابلة للتحقق. لم أعرض الإجابة حتى لا أقدم معلومات بلا توثيق.", 503)
 
     return {"answer": answer, "sources": sources, "search_queries": queries, "searched": True}
 
