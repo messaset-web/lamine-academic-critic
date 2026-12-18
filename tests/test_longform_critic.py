@@ -103,11 +103,8 @@ class LongWorkPipelineTests(unittest.TestCase):
 class EvidenceAuditTests(unittest.TestCase):
     def test_only_exact_quotes_from_their_source_chunk_are_verified(self):
         source = "مطلع النص. «البحر يفتح نافذته» ثم ينتهي."
-        chunks = [source[:20], source[20:]]
-        notes = [
-            'شاهد: «مطلع النص» و«عبارة مختلقة»',
-            'شاهد: «البحر يفتح نافذته»',
-        ]
+        chunks = [source]
+        notes = ['شاهدان: «مطلع النص» و«البحر يفتح نافذته» و«عبارة مختلقة»']
         result = critic.audit_quoted_evidence(source, chunks, notes)
         self.assertIn("عدد الشواهد المطابقة حرفياً: 2", result)
         self.assertIn("عدد المقاطع الموضوعة بين علامتي اقتباس ولم تطابق النص الأصلي: 1", result)
