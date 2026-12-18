@@ -5,6 +5,7 @@ import re
 import time
 import threading
 from datetime import datetime, timezone
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from collections import OrderedDict
 import requests
 
@@ -62,7 +63,6 @@ def _safe_https_url(value):
     if not value.startswith("https://"):
         return ""
     try:
-        from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
         parsed = urlsplit(value)
         host = (parsed.hostname or "").rstrip(".").casefold()
         if not host or parsed.username or parsed.password:
@@ -169,7 +169,6 @@ def _source_identity_url(value):
 
 def _normalize_tavily_sources(payload):
     """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
-    from urllib.parse import urlsplit
 
     if not isinstance(payload, dict):
         return []
