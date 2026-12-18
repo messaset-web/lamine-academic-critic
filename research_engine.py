@@ -192,7 +192,7 @@ def _normalize_tavily_sources(payload):
 def _research_tokens(value):
     """Normalize Arabic/Latin query terms for lightweight, deterministic ranking."""
     value = str(value or "").casefold()
-    value = re.sub(r"[\\u064b-\\u065f\\u0670\\u0640]", "", value)
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
     value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه",
     }))
@@ -202,7 +202,7 @@ def _research_tokens(value):
         "هي", "the", "and", "for", "with", "from", "into", "about",
     }
     return {
-        token for token in re.findall(r"[\\w]+", value, flags=re.UNICODE)
+        token for token in re.findall(r"[\w]+", value, flags=re.UNICODE)
         if len(token) >= 2 and token not in stop_words
     }
 
