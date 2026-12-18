@@ -114,6 +114,33 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 errorView.setVisibility(android.view.View.GONE);
             }
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (url == null || !url.startsWith(HOME)) return;
+                String nativeVoiceScript =
+                    "(function(){"
+                    + "var p=document.getElementById('voicePortrait'),h=document.getElementById('voiceHint');"
+                    + "if(!p||p.dataset.nativeVoiceBound==='1')return;"
+                    + "p.dataset.nativeVoiceBound='1';"
+                    + "if(h)h.textContent='اضغط على الصورة للاستماع إلى التقرير النقدي';"
+                    + "var chunks=[],i=0,active=false;"
+                    + "function state(on,msg){active=on;p.setAttribute('aria-pressed',on?'true':'false');if(h)h.textContent=msg;}"
+                    + "function next(){if(!active)return;if(i>=chunks.length){state(false,'انتهت قراءة التقرير. اضغط على الصورة لإعادتها.');return;}"
+                    + "if(!window.AndroidTTS||!window.AndroidTTS.isReady()){state(false,'الصوت العربي غير جاهز. ثبّت صوتاً عربياً من إعدادات تحويل النص إلى كلام في الهاتف.');return;}"
+                    + "if(!window.AndroidTTS.speak(chunks[i++]))state(false,'تعذر تشغيل الصوت. تحقق من إعدادات تحويل النص إلى كلام.');}"
+                    + "window.onNativeTtsDone=next;"
+                    + "window.onNativeTtsError=function(){state(false,'تعذر النطق. تحقق من توفر صوت عربي على الهاتف.');};"
+                    + "p.addEventListener('click',function(){"
+                    + "if(active){window.AndroidTTS.stop();chunks=[];i=0;state(false,'توقفت القراءة. اضغط على الصورة لإعادة القراءة.');return;}"
+                    + "var r=document.getElementById('report'),t=r?(r.innerText||r.textContent||'').trim():'';"
+                    + "if(!t){if(h)h.textContent='اعرض تقريراً نقدياً أولاً، ثم اضغط على الصورة.';return;}"
+                    + "if(!window.AndroidTTS||!window.AndroidTTS.isReady()){if(h)h.textContent='الصوت العربي غير جاهز. ثبّت صوتاً عربياً من إعدادات الهاتف.';return;}"
+                    + "t=t.replace(/\\\\s+/g,' ');chunks=[];while(t.length){var cut=Math.min(650,t.length);if(cut<t.length){var part=t.slice(0,cut),k=Math.max(part.lastIndexOf('。'),part.lastIndexOf('.'),part.lastIndexOf('؛'),part.lastIndexOf('،'),part.lastIndexOf(' '));if(k>180)cut=k+1;}chunks.push(t.slice(0,cut).trim());t=t.slice(cut).trim();}"
+                    + "i=0;state(true,'يجري قراءة التقرير… اضغط على الصورة للإيقاف.');next();"
+                    + "});"
+                    + "})();";
+                view.evaluateJavascript(nativeVoiceScript, null);
+            }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) errorView.setVisibility(android.view.View.VISIBLE);
             }
