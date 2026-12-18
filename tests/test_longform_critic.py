@@ -69,6 +69,29 @@ class LongWorkPipelineTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(sum("هذا الجزء رقم" in c.args[3] for c in call.call_args_list), 4)
 
+    def test_hierarchical_reduction_retains_every_group(self):
+        source = "ج" * 60
+        with patch.object(critic, "CHUNK_TARGET", 10), \
+             patch.object(critic, "MAX_PARALLEL_CHUNKS", 2), \
+             patch.object(critic, "MAX_REDUCE_GROUP", 2), \
+             patch.object(critic, "_call_gemini") as call:
+            def fake_call(_key, _model, _system, prompt, _tokens):
+                if "هذا الجزء رقم" in prompt:
+                    import re
+                    index = int(re.search(r"هذا الجزء رقم (\\d+)", prompt).group(1))
+                    return f"NOTE-{index}"
+                return "REDUCED[" + prompt.split("هذه مجموعة ", 1)[-1].split(" في عملية", 1)[0] + "]"
+            call.side_effect = fake_call
+            result = critic.analyze_long_work(source, **self.common)
+
+        self.assertIsInstance(result, str)
+        self.assertIn("REDUCED", result)
+        # Six chunk analyses + three first-level reductions + two second-level reductions.
+        self.assertEqual(call.call_count, 11)
+        all_prompts = [entry.args[3] for entry in call.call_args_list]
+        for index in range(1, 7):
+            self.assertTrue(any(f"NOTE-{index}" in prompt for prompt in all_prompts))
+
     def test_failure_in_any_chunk_prevents_partial_report(self):
         source = "ب" * 40
         with patch.object(critic, "CHUNK_TARGET", 10), \
@@ -76,6 +99,62 @@ class LongWorkPipelineTests(unittest.TestCase):
              patch.object(critic, "_call_gemini", side_effect=critic.LongFormAnalysisError("rate limit")):
             with self.assertRaises(critic.LongFormAnalysisError):
                 critic.analyze_long_work(source, **self.common)
+
+
+class GeminiResponseTests(unittest.TestCase):
+    def test_extracts_text_from_model_output_steps(self):
+        payload = {
+            "steps": [
+                {"type": "other", "content": [{"type": "text", "text": "ignore"}]},
+                {"type": "model_output", "content": [
+                    {"type": "text", "text": "مذكرة أولى"},
+                    {"type": "image", "text": "ignore"},
+                    {"type": "text", "text": "مذكرة ثانية"},
+                ]},
+            ]
+        }
+        self.assertEqual(
+            critic._extract_text(payload),
+            "مذكرة أولى\\n\\nمذكرة ثانية"
+        )
+
+    def test_uses_output_text_fallback(self):
+        self.assertEqual(
+            critic._extract_text({"output_text": "نتيجة بديلة"}),
+            "نتيجة بديلة"
+        )
+
+    @patch.object(critic.requests, "post")
+    def test_retries_rate_limit_then_returns_success(self, post):
+        first = unittest.mock.Mock(status_code=429)
+        second = unittest.mock.Mock(status_code=200)
+        second.json.return_value = {"output_text": "نجاح"}
+        post.side_effect = [first, second]
+        with patch.object(critic.time, "sleep"):
+            result = critic._call_gemini("key", "gemini-test", "system", "prompt")
+        self.assertEqual(result, "نجاح")
+        self.assertEqual(post.call_count, 2)
+
+    @patch.object(critic.requests, "post")
+    def test_falls_back_after_service_unavailable(self, post):
+        unavailable = unittest.mock.Mock(status_code=503)
+        unavailable.json.return_value = {"error": {"message": "busy"}}
+        success = unittest.mock.Mock(status_code=200)
+        success.json.return_value = {"output_text": "fallback result"}
+        post.side_effect = [unavailable, unavailable, success]
+        with patch.object(critic.time, "sleep"):
+            result = critic._call_gemini("key", "gemini-test", "system", "prompt")
+        self.assertEqual(result, "fallback result")
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "gemini-3.1-flash-lite")
+
+    @patch.object(critic.requests, "post")
+    def test_empty_model_response_is_rejected(self, post):
+        response = unittest.mock.Mock(status_code=200)
+        response.json.return_value = {"steps": []}
+        post.return_value = response
+        with self.assertRaises(critic.LongFormAnalysisError):
+            critic._call_gemini("key", "gemini-test", "system", "prompt")
 
 
 if __name__ == "__main__":
