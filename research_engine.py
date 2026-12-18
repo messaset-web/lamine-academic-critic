@@ -245,7 +245,7 @@ def _local_scope_decision(query):
 
 def _validate_citations(answer, source_count):
     """Fail closed when the generated report has missing or out-of-range references."""
-    raw_numbers = re.findall(r"\\[([0-9٠-٩]+)\\]", answer or "")
+    raw_numbers = re.findall(r"\[([0-9٠-٩]+)\]", answer or "")
     if not raw_numbers:
         raise LiteraryResearchError(
             "لم يلتزم التقرير بإرفاق إحالات مرقمة إلى المصادر. لم نعرضه كتقرير موثق؛ أعد المحاولة.",
