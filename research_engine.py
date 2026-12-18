@@ -152,6 +152,8 @@ def _normalize_tavily_sources(payload):
     """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
     from urllib.parse import urlsplit
 
+    if not isinstance(payload, dict):
+        return []
     sources = []
     seen = set()
     for item in payload.get("results") or []:
