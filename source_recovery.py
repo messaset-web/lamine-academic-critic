@@ -128,7 +128,12 @@ def _extract_pages(urls, api_key):
         if not isinstance(item, dict):
             continue
         key = _url_key(item.get("url"))
-        content = str(item.get("raw_content") or item.get("content") or "").strip()
+        content_value = item.get("raw_content")
+        if not isinstance(content_value, str) or not content_value.strip():
+            content_value = item.get("content")
+        if not isinstance(content_value, str):
+            continue
+        content = content_value.strip()
         if key and len(content) >= 120:
             extracted[key] = content[:7000]
     return extracted
