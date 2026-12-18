@@ -48,7 +48,8 @@ if (documentFile && chooseDocument) {
     }
   });
 }
-\ntextArea.addEventListener("input", () => {
+
+textArea.addEventListener("input", () => {
   count.textContent = `${textArea.value.length.toLocaleString("ar")} حرف`;
 });
 
