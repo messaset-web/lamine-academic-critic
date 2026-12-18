@@ -346,8 +346,10 @@ if (grammarButton) {
           const item = document.createElement("li");
           const link = document.createElement("a");
           link.href = url;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
+          // Open source links in the current webview/tab. Android WebViews commonly
+          // do not handle target="_blank" unless a separate-window handler is installed.
+          link.target = "_self";
+          link.rel = "noopener";
           link.textContent = String(source.title || url);
           item.append(link);
           list.append(item);
