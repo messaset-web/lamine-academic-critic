@@ -17,10 +17,12 @@ class LongFormAnalysisError(Exception):
     pass
 
 
-def split_text(text, target=CHUNK_TARGET):
+def split_text(text, target=None):
     """Split on paragraph/sentence boundaries while retaining every character."""
     if not text.strip():
         return []
+    if target is None:
+        target = CHUNK_TARGET
     chunks = []
     start = 0
     length = len(text)
@@ -42,7 +44,7 @@ def split_text(text, target=CHUNK_TARGET):
             if boundary >= floor:
                 end = boundary + (2 if text[boundary:boundary + 2] == "\n\n" else 1)
         piece = text[start:end]
-        if piece.strip():
+        if piece:
             chunks.append(piece)
         start = end
     return chunks
