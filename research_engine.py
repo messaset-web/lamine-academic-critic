@@ -62,7 +62,7 @@ def _safe_https_url(value):
     if not value.startswith("https://"):
         return ""
     try:
-        from urllib.parse import urlsplit
+        from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
         parsed = urlsplit(value)
         host = (parsed.hostname or "").rstrip(".").casefold()
         if not host or parsed.username or parsed.password:
@@ -148,6 +148,25 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
     return text
 
 
+def _source_identity_url(value):
+    """Build a conservative identity key to collapse tracking/fragment URL variants."""
+    safe_url = _safe_https_url(value)
+    if not safe_url:
+        return ""
+    parsed = urlsplit(safe_url)
+    host = (parsed.hostname or "").casefold()
+    if host.startswith("www."):
+        host = host[4:]
+    path = parsed.path.rstrip("/") or "/"
+    tracking_keys = {"gclid", "fbclid", "msclkid", "mc_cid", "mc_eid", "igshid"}
+    query = [
+        (key, val) for key, val in parse_qsl(parsed.query, keep_blank_values=True)
+        if not key.casefold().startswith("utm_") and key.casefold() not in tracking_keys
+    ]
+    query.sort()
+    return urlunsplit(("https", host, path, urlencode(query, doseq=True), ""))
+
+
 def _normalize_tavily_sources(payload):
     """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
     from urllib.parse import urlsplit
@@ -161,9 +180,10 @@ def _normalize_tavily_sources(payload):
             continue
         url = _safe_https_url(item.get("url"))
         content = str(item.get("content") or "").strip()
-        if not url or url in seen or not content:
+        identity = _source_identity_url(url)
+        if not url or not identity or identity in seen or not content:
             continue
-        seen.add(url)
+        seen.add(identity)
         host = (urlsplit(url).hostname or "").lower()
         domain = host[4:] if host.startswith("www.") else host
         author_value = item.get("author")
