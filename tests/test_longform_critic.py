@@ -119,6 +119,21 @@ class EvidenceAuditTests(unittest.TestCase):
         self.assertIn("عدد الشواهد المطابقة حرفياً: 0", result)
         self.assertIn("عدد المقاطع الموضوعة بين علامتي اقتباس ولم تطابق النص الأصلي: 1", result)
 
+    def test_refuses_absolute_offsets_when_chunks_do_not_reconstruct_source(self):
+        source = "مقطع أول. مقطع ثانٍ."
+        chunks = ["مقطع أول.", "مقطع ثانٍ."]
+        notes = ['«مقطع أول»', '«مقطع ثانٍ»']
+        result = critic.audit_quoted_evidence(source, chunks, notes)
+        self.assertIn("تعذر التحقق من مواضع الشواهد", result)
+        self.assertNotIn("موضع الأحرف", result)
+
+    def test_reports_absolute_offsets_from_exact_source_chunks(self):
+        source = "أول. «شاهد دقيق» ثم آخر."
+        chunks = ["أول. ", "«شاهد دقيق» ثم آخر."]
+        notes = ["", "«شاهد دقيق»"]
+        result = critic.audit_quoted_evidence(source, chunks, notes)
+        self.assertIn("موضع الأحرف 7–17", result)
+
 
 
 class GeminiResponseTests(unittest.TestCase):
