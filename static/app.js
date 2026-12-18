@@ -282,6 +282,112 @@ if (grammarButton) {
 }
 
 
+
+
+// المرصد الأدبي والفكري: بحث ويب مستقل عن مسار النقد وأدوات اللغة.
+(() => {
+  const form = document.getElementById("researchForm");
+  if (!form) return;
+  const queryInput = document.getElementById("researchQuery");
+  const searchButton = document.getElementById("researchButton");
+  const loadingBox = document.getElementById("researchLoading");
+  const errorBox = document.getElementById("researchError");
+  const resultBox = document.getElementById("researchResult");
+  const answerBox = document.getElementById("researchAnswer");
+  const sourcesBox = document.getElementById("researchSources");
+  const queriesBox = document.getElementById("researchQueries");
+  let lastResearchText = "";
+
+  function safeResearchUrl(value) {
+    try {
+      const url = new URL(String(value || ""));
+      if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return null;
+      return url.href;
+    } catch { return null; }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const query = queryInput.value.trim();
+    errorBox.textContent = "";
+    if (query.length < 4) {
+      errorBox.textContent = "اكتب سؤالاً أو موضوعاً واضحاً للبحث.";
+      return;
+    }
+    searchButton.disabled = true;
+    searchButton.textContent = "جارٍ البحث...";
+    loadingBox.classList.remove("hidden");
+    resultBox.classList.add("hidden");
+    sourcesBox.replaceChildren();
+    queriesBox.textContent = "";
+    try {
+      const response = await fetch("/api/literary-research", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({query})
+      });
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error("وصل رد غير مفهوم من خدمة البحث."); }
+      if (!response.ok) throw new Error(data.error || "تعذر إكمال البحث.");
+      if (!data.searched || !data.answer) throw new Error("لم يثبت تنفيذ بحث مباشر؛ لم نعرض نتيجة غير موثقة.");
+      lastResearchText = String(data.answer);
+      answerBox.innerHTML = markdownLite(lastResearchText);
+      const sources = Array.isArray(data.sources) ? data.sources : [];
+      if (sources.length) {
+        const heading = document.createElement("h3");
+        heading.textContent = "المصادر والإحالات";
+        sourcesBox.append(heading);
+        const list = document.createElement("ol");
+        for (const source of sources) {
+          const url = safeResearchUrl(source.url);
+          if (!url) continue;
+          const item = document.createElement("li");
+          const link = document.createElement("a");
+          link.href = url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = String(source.title || url);
+          item.append(link);
+          list.append(item);
+        }
+        sourcesBox.append(list);
+      } else {
+        const note = document.createElement("p");
+        note.className = "source-note";
+        note.textContent = "نفّذ البحث، لكن لم تُرفق الخدمة إحالات مصدرية قابلة للعرض في هذه الإجابة. تعامل مع التفاصيل بحذر.";
+        sourcesBox.append(note);
+      }
+      const queries = Array.isArray(data.search_queries) ? data.search_queries : [];
+      if (queries.length) queriesBox.textContent = "استعلامات البحث: " + queries.join(" · ");
+      resultBox.classList.remove("hidden");
+      resultBox.scrollIntoView({behavior: "smooth", block: "start"});
+    } catch (error) {
+      errorBox.textContent = error.message || "حدث خطأ أثناء البحث.";
+    } finally {
+      loadingBox.classList.add("hidden");
+      searchButton.disabled = false;
+      searchButton.textContent = "ابدأ البحث المعرفي ←";
+    }
+  });
+
+  const copyButton = document.getElementById("copyResearch");
+  if (copyButton) {
+    copyButton.addEventListener("click", async () => {
+      if (!lastResearchText) return;
+      try {
+        const sourceText = Array.from(sourcesBox.querySelectorAll("a"))
+          .map(link => link.textContent + " — " + link.href).join("\\n");
+        await navigator.clipboard.writeText(lastResearchText + (sourceText ? "\\n\\nالمصادر:\\n" + sourceText : ""));
+        copyButton.textContent = "تم النسخ";
+        setTimeout(() => copyButton.textContent = "نسخ النتيجة", 1600);
+      } catch { copyButton.textContent = "تعذر النسخ"; }
+    });
+  }
+})();
+
+
 // قراءة النتائج عند الضغط على صورة صاحب المختبر، باستخدام محرك النطق الموجود في المتصفح.
 (() => {
   const portrait = document.getElementById("voicePortrait");
