@@ -1,0 +1,92 @@
+"""Safe extraction of text from DOCX and text-based PDF files."""
+from io import BytesIO
+
+from docx import Document
+from docx.oxml.table import CT_Tbl
+from docx.oxml.text.paragraph import CT_P
+from docx.table import Table
+from docx.text.paragraph import Paragraph
+from pypdf import PdfReader
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_EXTRACTED_CHARS = 450_000
+MAX_PDF_PAGES = 600
+
+
+class DocumentExtractionError(ValueError):
+    """A document cannot be safely or completely extracted."""
+
+
+def _docx_blocks(document):
+    body = document.element.body
+    for child in body.iterchildren():
+        if isinstance(child, CT_P):
+            yield Paragraph(child, document)
+        elif isinstance(child, CT_Tbl):
+            yield Table(child, document)
+
+
+def _extract_docx(data):
+    try:
+        document = Document(BytesIO(data))
+    except Exception as exc:
+        raise DocumentExtractionError("تعذر فتح ملف Word. تأكد أنه ملف DOCX سليم وغير تالف.") from exc
+    blocks = []
+    for block in _docx_blocks(document):
+        if isinstance(block, Paragraph):
+            value = (block.text or "").strip()
+            if value:
+                blocks.append(value)
+        else:
+            for row in block.rows:
+                cells = [cell.text.strip().replace("\\n", " / ") for cell in row.cells]
+                if any(cells):
+                    blocks.append(" | ".join(cells))
+    return "\\n\\n".join(blocks)
+
+
+def _extract_pdf(data):
+    try:
+        reader = PdfReader(BytesIO(data), strict=True)
+        if reader.is_encrypted:
+            try:
+                unlocked = reader.decrypt("")
+            except Exception:
+                unlocked = 0
+            if not unlocked:
+                raise DocumentExtractionError("ملف PDF محمي بكلمة مرور؛ أزل الحماية ثم أعد رفعه.")
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise DocumentExtractionError(f"الملف يتجاوز الحد المسموح ({MAX_PDF_PAGES} صفحة).")
+        pages = []
+        for index, page in enumerate(reader.pages, 1):
+            page_text = (page.extract_text() or "").strip()
+            if page_text:
+                pages.append(f"[الصفحة {index}]\\n{page_text}")
+    except DocumentExtractionError:
+        raise
+    except Exception as exc:
+        raise DocumentExtractionError("تعذر قراءة ملف PDF. قد يكون تالفاً أو بصيغة غير مدعومة.") from exc
+    text = "\\n\\n".join(pages)
+    if len(text.strip()) < 20:
+        raise DocumentExtractionError("لم يُعثر على نص قابل للاستخراج في PDF. قد يكون الملف صوراً ممسوحة ضوئياً؛ هذه النسخة لا تدّعي قراءة الصور.")
+    return text
+
+
+def extract_document(filename, data):
+    """Return extracted text; never save the uploaded document to disk."""
+    if not filename or not isinstance(filename, str):
+        raise DocumentExtractionError("لم يُحدَّد اسم الملف.")
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if extension not in {"docx", "pdf"}:
+        raise DocumentExtractionError("الصيغ المدعومة حالياً هي Word بصيغة DOCX وPDF.")
+    if not data:
+        raise DocumentExtractionError("الملف فارغ.")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise DocumentExtractionError("حجم الملف يتجاوز 20 ميغابايت.")
+    text = _extract_docx(data) if extension == "docx" else _extract_pdf(data)
+    text = text.strip()
+    if len(text) < 20:
+        raise DocumentExtractionError("النص المستخرج قصير جداً أو لا يحتوي مادة كافية للتحليل.")
+    if len(text) > MAX_EXTRACTED_CHARS:
+        raise DocumentExtractionError("يتجاوز النص المستخرج حد القراءة الكاملة (450 ألف حرف). لم نحلل عينة ناقصة؛ استخدم نسخة أقصر من الكتاب.")
+    return text
