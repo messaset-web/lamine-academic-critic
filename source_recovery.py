@@ -4,6 +4,7 @@ The application never fetches arbitrary publisher URLs itself. Tavily performs e
 which avoids turning the app server into an open URL-fetching/SSRF endpoint.
 """
 import re
+import ipaddress
 from difflib import SequenceMatcher
 from urllib.parse import urlsplit
 
@@ -26,13 +27,22 @@ def _safe_source_url(value):
         return ""
     try:
         parsed = urlsplit(value.strip())
+        host = (parsed.hostname or "").rstrip(".").casefold()
         if (
             parsed.scheme != "https"
-            or not parsed.hostname
+            or not host
             or parsed.username
             or parsed.password
             or parsed.port not in (None, 443)
+            or host == "localhost"
+            or host.endswith((".localhost", ".local", ".internal", ".test"))
         ):
+            return ""
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
             return ""
         return value.strip()
     except ValueError:
