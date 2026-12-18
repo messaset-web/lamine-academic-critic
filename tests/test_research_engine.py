@@ -79,6 +79,38 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual([item["title"] for item in result], ["public"])
 
 
+    def test_collapses_tracking_and_fragment_variants_of_same_source(self):
+        result = _normalize_tavily_sources({"results": [
+            {
+                "title": "المصدر الأصلي",
+                "url": "https://www.journal.example/paper/?utm_source=mail&id=7#section",
+                "content": "المحتوى الأول",
+            },
+            {
+                "title": "نسخة مكررة",
+                "url": "https://journal.example/paper?id=7&fbclid=tracking",
+                "content": "محتوى مكرر",
+            },
+        ]})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["title"], "المصدر الأصلي")
+
+    def test_preserves_distinct_semantic_query_parameters(self):
+        result = _normalize_tavily_sources({"results": [
+            {
+                "title": "العدد الأول",
+                "url": "https://journal.example/archive?issue=1",
+                "content": "محتوى",
+            },
+            {
+                "title": "العدد الثاني",
+                "url": "https://journal.example/archive?issue=2",
+                "content": "محتوى",
+            },
+        ]})
+        self.assertEqual(len(result), 2)
+
+
 class LiteraryResearchTests(unittest.TestCase):
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
