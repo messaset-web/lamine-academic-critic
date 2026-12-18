@@ -152,6 +152,8 @@ def _normalize_tavily_sources(payload):
     """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
     from urllib.parse import urlsplit
 
+    if not isinstance(payload, dict):
+        return []
     sources = []
     seen = set()
     for item in payload.get("results") or []:
@@ -185,6 +187,52 @@ def _normalize_tavily_sources(payload):
             "published_date": published_date,
         })
     return sources
+
+
+def _research_tokens(value):
+    """Normalize Arabic/Latin query terms for lightweight, deterministic ranking."""
+    value = str(value or "").casefold()
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
+    value = value.translate(str.maketrans({
+        "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه",
+    }))
+    stop_words = {
+        "من", "في", "عن", "على", "الى", "إلى", "مع", "هذا", "هذه",
+        "ذلك", "تلك", "حول", "بين", "بعد", "قبل", "ما", "هل", "هو",
+        "هي", "the", "and", "for", "with", "from", "into", "about",
+    }
+    return {
+        token for token in re.findall(r"[\w]+", value, flags=re.UNICODE)
+        if len(token) >= 2 and token not in stop_words
+    }
+
+
+def _source_relevance_score(query, source):
+    """Score query coverage in title and content; this is relevance, not credibility."""
+    terms = _research_tokens(query)
+    if not terms:
+        return 0
+    title = _research_tokens(source.get("title"))
+    content = _research_tokens(source.get("content"))
+    title_coverage = len(terms & title) / len(terms)
+    content_coverage = len(terms & content) / len(terms)
+    score = round(100 * (0.7 * title_coverage + 0.3 * content_coverage))
+    normalized_query = " ".join(sorted(terms))
+    normalized_title = " ".join(sorted(title))
+    if normalized_query and normalized_query == normalized_title:
+        score = min(100, score + 5)
+    return score
+
+
+def _rank_sources_by_relevance(query, sources):
+    """Stable local ranking; it adds no provider calls or claims about source authority."""
+    ranked = []
+    for index, source in enumerate(sources):
+        item = dict(source)
+        item["_relevance_score"] = _source_relevance_score(query, item)
+        ranked.append((index, item))
+    ranked.sort(key=lambda pair: (-pair[1]["_relevance_score"], pair[0]))
+    return [item for _, item in ranked]
 
 
 
@@ -364,6 +412,7 @@ def run_literary_research(query, api_key, model=None):
         raise LiteraryResearchError("وصل رد غير مفهوم من محرك Tavily.", 502) from exc
 
     sources = _normalize_tavily_sources(search_payload)
+    sources = _rank_sources_by_relevance(query, sources)
     if not sources:
         raise LiteraryResearchError("لم يعثر Tavily على مصادر ويب صالحة وذات محتوى يمكن التحقق منه. جرّب صياغة أخرى.", 503)
 

@@ -65,6 +65,10 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(result[0]["author"], "")
         self.assertEqual(result[0]["source_type"], "موقع أو منصة ويب")
 
+    def test_non_object_payload_is_ignored_safely(self):
+        self.assertEqual(_normalize_tavily_sources([]), [])
+        self.assertEqual(_normalize_tavily_sources(None), [])
+
     def test_rejects_nonpublic_hosts_and_ip_literals(self):
         result = _normalize_tavily_sources({"results": [
             {"title": "loopback", "url": "https://127.0.0.1/private", "content": "text"},
@@ -219,6 +223,29 @@ class LiteraryResearchTests(unittest.TestCase):
                 run_literary_research("x", "gemini-test")
         self.assertEqual(caught.exception.status_code, 400)
         post.assert_not_called()
+
+
+    def test_ranks_sources_by_query_relevance_without_changing_source_order_on_ties(self):
+        from research_engine import _rank_sources_by_relevance
+        sources = [
+            {"title": "موضوع بعيد", "content": "محتوى عام"},
+            {"title": "الرواية الجزائرية وتحليل السرد", "content": "دراسة نقدية"},
+            {"title": "الرواية الجزائرية", "content": "بحث حول السرد"},
+        ]
+        ranked = _rank_sources_by_relevance("الرواية الجزائرية", sources)
+        self.assertEqual(ranked[0]["title"], "الرواية الجزائرية")
+        self.assertEqual(ranked[1]["title"], "الرواية الجزائرية وتحليل السرد")
+        self.assertEqual(ranked[2]["title"], "موضوع بعيد")
+        self.assertGreater(ranked[0]["_relevance_score"], ranked[2]["_relevance_score"])
+
+    def test_relevance_ranking_is_arabic_diacritic_insensitive(self):
+        from research_engine import _source_relevance_score
+        plain = {"title": "الرواية الجزائرية", "content": ""}
+        vocalized = {"title": "الرِّوايَةُ الجَزائِرِيَّةُ", "content": ""}
+        self.assertEqual(
+            _source_relevance_score("الرواية الجزائرية", plain),
+            _source_relevance_score("الرواية الجزائرية", vocalized),
+        )
 
 
 if __name__ == "__main__":

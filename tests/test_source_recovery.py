@@ -13,6 +13,17 @@ def response(payload, status=200):
 
 
 class SourceRecoveryTests(unittest.TestCase):
+    @patch("source_recovery.requests.post")
+    def test_rejects_non_object_provider_payload(self, post):
+        post.return_value = response(["unexpected", "list"])
+        with self.assertRaises(SourceRecoveryError) as caught:
+            enrich_sources_with_recovery([{
+                "title": "دراسة أدبية",
+                "url": "https://journal.example/paper",
+            }], "tvly-test")
+        self.assertIn("بنية بيانات غير متوقعة", str(caught.exception))
+        self.assertEqual(post.call_count, 1)
+
     def test_rejects_nonpublic_hosts_and_ip_literals(self):
         for url in (
             "https://127.0.0.1/private",
