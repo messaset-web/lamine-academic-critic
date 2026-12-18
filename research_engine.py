@@ -3,6 +3,7 @@ import os
 import re
 import time
 import threading
+from datetime import datetime, timezone
 from collections import OrderedDict
 import requests
 
@@ -135,6 +136,9 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
 
 
 def _normalize_tavily_sources(payload):
+    """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
+    from urllib.parse import urlsplit
+
     sources = []
     seen = set()
     for item in payload.get("results") or []:
@@ -145,11 +149,27 @@ def _normalize_tavily_sources(payload):
         if not url or url in seen or not content:
             continue
         seen.add(url)
+        host = (urlsplit(url).hostname or "").lower()
+        domain = host[4:] if host.startswith("www.") else host
+        author_value = item.get("author")
+        if isinstance(author_value, (list, tuple)):
+            author_value = "، ".join(str(value).strip() for value in author_value if str(value).strip())
+        author = str(author_value or "").strip()[:240]
+        academic_markers = (".edu", ".ac.", "univ", "university", "asjp", "dspace", "repository", "journals")
+        source_type = (
+            "نطاق جامعي أو منصة أكاديمية محتملة"
+            if any(marker in domain for marker in academic_markers)
+            else "موقع أو منصة ويب"
+        )
+        published_date = str(item.get("published_date") or "").strip()[:80]
         sources.append({
-            "title": str(item.get("title") or url.split("/")[2]).strip()[:240],
+            "title": str(item.get("title") or domain).strip()[:240],
             "url": url,
+            "domain": domain[:180],
+            "author": author,
+            "source_type": source_type,
             "content": content[:5000],
-            "published_date": str(item.get("published_date") or "").strip()[:80],
+            "published_date": published_date,
         })
     return sources
 
@@ -196,6 +216,7 @@ def _get_cached_result(key):
             "answer": value["answer"],
             "sources": [dict(source) for source in value["sources"]],
             "search_queries": list(value["search_queries"]),
+            "retrieved_at": value["retrieved_at"],
             "searched": True,
             "cached": True,
         }
@@ -207,6 +228,7 @@ def _store_cached_result(key, value):
             "answer": value["answer"],
             "sources": [dict(source) for source in value["sources"]],
             "search_queries": list(value["search_queries"]),
+            "retrieved_at": value["retrieved_at"],
         })
         _CACHE.move_to_end(key)
         while len(_CACHE) > _CACHE_LIMIT:
@@ -220,6 +242,29 @@ def _local_scope_decision(query):
     if any(term in lowered for term in _IN_SCOPE_TERMS):
         return "IN_SCOPE"
     return "UNCERTAIN"
+
+def _validate_citations(answer, source_count):
+    """Fail closed when the generated report has missing or out-of-range references."""
+    raw_numbers = re.findall(r"\\[([0-9٠-٩]+)\\]", answer or "")
+    if not raw_numbers:
+        raise LiteraryResearchError(
+            "لم يلتزم التقرير بإرفاق إحالات مرقمة إلى المصادر. لم نعرضه كتقرير موثق؛ أعد المحاولة.",
+            502,
+        )
+    arabic_digits = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+    numbers = [int(value.translate(arabic_digits)) for value in raw_numbers]
+    invalid = sorted({number for number in numbers if number < 1 or number > source_count})
+    if invalid:
+        invalid_text = "، ".join(str(number) for number in invalid)
+        raise LiteraryResearchError(
+            "أحال التقرير إلى أرقام مصادر غير موجودة (" + invalid_text + "). أوقف المرصد عرض النتيجة لتجنب توثيق مضلل؛ أعد المحاولة.",
+            502,
+        )
+
+
+def _utc_timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
 
 def run_literary_research(query, api_key, model=None):
     query = str(query or "").strip()
@@ -311,10 +356,13 @@ def run_literary_research(query, api_key, model=None):
 
     source_context = []
     for index, source in enumerate(sources, 1):
-        date = source["published_date"] or "غير متاح"
+        date = source["published_date"] or "غير متاح في نتيجة البحث"
+        author = source["author"] or "لم يذكر محرك البحث مؤلفاً"
         source_context.append(
             f"[{index}] العنوان: {source['title']}\n"
-            f"تاريخ النشر/التحديث كما أعاده محرك البحث: {date}\n"
+            f"المؤلف كما ورد في بيانات البحث: {author}\n"
+            f"النطاق: {source['domain']} ({source['source_type']})\n"
+            f"تاريخ النشر/التحديث كما أعاده محرك البحث، وليس تحققاً مستقلاً: {date}\n"
             f"الرابط: {source['url']}\n"
             f"المقتطف: {source['content']}"
         )
@@ -330,15 +378,26 @@ def run_literary_research(query, api_key, model=None):
     if answer.strip() == "LITERARY_SCOPE_OUT" or "LITERARY_SCOPE_OUT" in answer:
         raise LiteraryResearchError("هذا السؤال خارج اختصاص المرصد.", 422)
 
-    # واجهة التطبيق تعرض العنوان والرابط فقط؛ لا نرسل مقتطفات المصدر للمتصفح.
+    # لا نعرض تقريراً موثقاً إذا كانت إحالاته غائبة أو تشير إلى مصادر غير موجودة.
+    _validate_citations(answer, len(sources))
+
+    # لا نرسل مقتطفات البحث الخام إلى المتصفح؛ نعرض بيانات التوثيق المتاحة فقط.
     public_sources = [
-        {"title": item["title"], "url": item["url"], "published_date": item["published_date"]}
+        {
+            "title": item["title"],
+            "url": item["url"],
+            "domain": item["domain"],
+            "author": item["author"],
+            "source_type": item["source_type"],
+            "published_date": item["published_date"],
+        }
         for item in sources
     ]
     result = {
         "answer": answer,
         "sources": public_sources,
         "search_queries": [query],
+        "retrieved_at": _utc_timestamp(),
         "searched": True,
         "cached": False,
     }
