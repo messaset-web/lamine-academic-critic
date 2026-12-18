@@ -50,6 +50,10 @@ class DocumentIngestTests(unittest.TestCase):
         with self.assertRaises(DocumentExtractionError):
             extract_document("book.pdf", b"")
 
+    def test_rejects_corrupt_docx(self):
+        with self.assertRaises(DocumentExtractionError):
+            extract_document("broken.docx", b"not a valid office document")
+
     def test_rejects_oversized_file_before_parsing(self):
         from document_ingest import MAX_UPLOAD_BYTES
         with self.assertRaises(DocumentExtractionError):
