@@ -242,101 +242,100 @@ if (grammarButton) {
 }
 
 
-// قراءة النتائج عند الضغط على صورة صاحب المختبر، باستخدام محرك النطق الموجود في المتصفح.
+// القراءة الصوتية: تستخدم محرك Android الأصلي داخل APK، وتعود إلى SpeechSynthesis في المتصفح.
 (() => {
   const portrait = document.getElementById("voicePortrait");
   const hint = document.getElementById("voiceHint");
-  if (!portrait || !("speechSynthesis" in window)) {
-    if (hint) hint.textContent = "ميزة القراءة الصوتية غير مدعومة في هذا المتصفح.";
+  if (!portrait) return;
+  const nativeTTS = !!(window.AndroidTTS && typeof window.AndroidTTS.speak === "function");
+  const browserTTS = "speechSynthesis" in window;
+  if (!nativeTTS && !browserTTS) {
+    if (hint) hint.textContent = "ميزة القراءة الصوتية غير متاحة على هذا الجهاز.";
     return;
   }
-
   let speaking = false;
-  let utteranceQueue = [];
+  let queue = [];
   let queueIndex = 0;
 
   function collectReadableResults() {
-    // اقرأ تقرير النقد الرئيسي فقط؛ لا تقرأ بطاقة الشاعر أو نتائج الأدوات أو عناوين الأزرار والخانات.
     return String(lastReport || "").trim();
   }
-
   function splitForSpeech(text) {
     const chunks = [];
-    let remaining = text.replace(/\s+/g, " ").trim();
-    while (remaining.length > 0) {
-      if (remaining.length <= 850) {
-        chunks.push(remaining);
-        break;
-      }
-      let cut = remaining.lastIndexOf("。", 850);
-      if (cut < 350) cut = remaining.lastIndexOf(".", 850);
-      if (cut < 350) cut = remaining.lastIndexOf("؛", 850);
-      if (cut < 350) cut = remaining.lastIndexOf("،", 850);
-      if (cut < 350) cut = remaining.lastIndexOf(" ", 850);
-      if (cut < 1) cut = 850;
+    let remaining = text.replace(/\\s+/g, " ").trim();
+    while (remaining.length) {
+      if (remaining.length <= 700) { chunks.push(remaining); break; }
+      let cut = Math.max(remaining.lastIndexOf("。", 700), remaining.lastIndexOf(".", 700),
+        remaining.lastIndexOf("؛", 700), remaining.lastIndexOf("،", 700));
+      if (cut < 250) cut = remaining.lastIndexOf(" ", 700);
+      if (cut < 1) cut = 700;
       chunks.push(remaining.slice(0, cut + 1).trim());
       remaining = remaining.slice(cut + 1).trim();
     }
     return chunks;
   }
-
-  function stopReading() {
-    window.speechSynthesis.cancel();
-    speaking = false;
-    utteranceQueue = [];
-    queueIndex = 0;
-    portrait.setAttribute("aria-pressed", "false");
-    if (hint) hint.textContent = "توقفت القراءة. اضغط على الصورة للاستئناف من البداية.";
+  function setState(active, message) {
+    speaking = active;
+    portrait.setAttribute("aria-pressed", active ? "true" : "false");
+    if (hint) hint.textContent = message;
   }
-
+  function stopReading() {
+    if (nativeTTS) window.AndroidTTS.stop();
+    else window.speechSynthesis.cancel();
+    queue = [];
+    queueIndex = 0;
+    setState(false, "توقفت القراءة. اضغط على الصورة لإعادة القراءة.");
+  }
   function speakNext() {
-    if (!speaking || queueIndex >= utteranceQueue.length) {
-      speaking = false;
-      portrait.setAttribute("aria-pressed", "false");
-      if (hint) hint.textContent = "انتهت قراءة النتيجة. اضغط على الصورة لإعادتها.";
+    if (!speaking || queueIndex >= queue.length) {
+      setState(false, "انتهت قراءة التقرير. اضغط على الصورة لإعادتها.");
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(utteranceQueue[queueIndex++]);
+    const chunk = queue[queueIndex++];
+    if (nativeTTS) {
+      if (!window.AndroidTTS.isReady()) {
+        setState(false, "محرك الصوت العربي غير جاهز. تحقق من تثبيت صوت عربي في إعدادات الهاتف.");
+        return;
+      }
+      if (!window.AndroidTTS.speak(chunk)) {
+        setState(false, "تعذر تشغيل محرك الصوت. تحقق من إعدادات تحويل النص إلى كلام.");
+      }
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(chunk);
     utterance.lang = "ar";
     utterance.rate = 0.92;
-    utterance.pitch = 1;
-    const voices = window.speechSynthesis.getVoices();
-    const arabicVoice = voices.find((voice) => /^ar([_-]|$)/i.test(voice.lang));
-    if (arabicVoice) utterance.voice = arabicVoice;
+    const voice = window.speechSynthesis.getVoices().find(v => /^ar([_-]|$)/i.test(v.lang));
+    if (voice) utterance.voice = voice;
     utterance.onend = speakNext;
-    utterance.onerror = () => {
-      speaking = false;
-      portrait.setAttribute("aria-pressed", "false");
-      if (hint) hint.textContent = "تعذرت متابعة القراءة الصوتية في هذا المتصفح.";
-    };
+    utterance.onerror = () => setState(false, "تعذرت متابعة القراءة الصوتية.");
     window.speechSynthesis.speak(utterance);
   }
-
+  window.onNativeTtsDone = () => { if (speaking) speakNext(); };
+  window.onNativeTtsError = () => setState(false, "تعذر النطق. تحقق من توفر صوت عربي على الهاتف.");
   function toggleReading() {
-    if (speaking) {
-      stopReading();
-      return;
-    }
+    if (speaking) { stopReading(); return; }
     const text = collectReadableResults();
     if (!text) {
-      if (hint) hint.textContent = "اعرض تقريرًا أو نتيجة أولًا، ثم اضغط على الصورة.";
+      if (hint) hint.textContent = "اعرض تقريرًا نقديًا أولًا، ثم اضغط على الصورة.";
       return;
     }
-    window.speechSynthesis.cancel();
-    utteranceQueue = splitForSpeech(text);
+    if (nativeTTS && !window.AndroidTTS.isReady()) {
+      if (hint) hint.textContent = "الصوت العربي غير جاهز. افتح إعدادات الهاتف ثم تحويل النص إلى كلام وثبّت صوتًا عربيًا.";
+      return;
+    }
+    if (!nativeTTS) window.speechSynthesis.cancel();
+    queue = splitForSpeech(text);
     queueIndex = 0;
-    speaking = true;
-    portrait.setAttribute("aria-pressed", "true");
-    if (hint) hint.textContent = "يجري قراءة النتيجة… اضغط على الصورة للإيقاف.";
+    setState(true, "يجري قراءة التقرير… اضغط على الصورة للإيقاف.");
     speakNext();
   }
-
   portrait.addEventListener("click", toggleReading);
-  portrait.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      toggleReading();
-    }
+  portrait.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggleReading(); }
   });
-  window.addEventListener("beforeunload", () => window.speechSynthesis.cancel());
+  window.addEventListener("beforeunload", () => {
+    if (nativeTTS) window.AndroidTTS.stop();
+    else window.speechSynthesis.cancel();
+  });
 })();
