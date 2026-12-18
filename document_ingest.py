@@ -39,10 +39,10 @@ def _extract_docx(data):
                 blocks.append(value)
         else:
             for row in block.rows:
-                cells = [cell.text.strip().replace("\\n", " / ") for cell in row.cells]
+                cells = [cell.text.strip().replace("\n", " / ") for cell in row.cells]
                 if any(cells):
                     blocks.append(" | ".join(cells))
-    return "\\n\\n".join(blocks)
+    return "\n\n".join(blocks)
 
 
 def _extract_pdf(data):
@@ -61,12 +61,12 @@ def _extract_pdf(data):
         for index, page in enumerate(reader.pages, 1):
             page_text = (page.extract_text() or "").strip()
             if page_text:
-                pages.append(f"[الصفحة {index}]\\n{page_text}")
+                pages.append(f"[الصفحة {index}]\n{page_text}")
     except DocumentExtractionError:
         raise
     except Exception as exc:
         raise DocumentExtractionError("تعذر قراءة ملف PDF. قد يكون تالفاً أو بصيغة غير مدعومة.") from exc
-    text = "\\n\\n".join(pages)
+    text = "\n\n".join(pages)
     if len(text.strip()) < 20:
         raise DocumentExtractionError("لم يُعثر على نص قابل للاستخراج في PDF. قد يكون الملف صوراً ممسوحة ضوئياً؛ هذه النسخة لا تدّعي قراءة الصور.")
     return text
