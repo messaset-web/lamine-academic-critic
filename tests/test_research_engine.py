@@ -77,6 +77,36 @@ class ResearchRequestTests(unittest.TestCase):
         self.assertFalse(payload["store"])
         self.assertEqual(payload["model"], "gemini-3.5-flash-lite")
 
+    @patch("research_engine.requests.post")
+    def test_default_25_model_uses_free_grounding_and_parses_sources(self, post):
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {
+            "candidates": [{
+                "content": {"parts": [{"text": "بحث حي موثق"}]},
+                "groundingMetadata": {
+                    "webSearchQueries": ["أحدث الروايات الجزائرية"],
+                    "groundingChunks": [{"web": {"uri": "https://publisher.example/title", "title": "دار نشر"}}],
+                },
+            }]
+        }
+        post.return_value = response
+        result = run_literary_research("أحدث الروايات الجزائرية", "test-key")
+        self.assertTrue(result["searched"])
+        self.assertEqual(result["sources"][0]["title"], "دار نشر")
+        self.assertIn("/models/gemini-2.5-flash-lite:generateContent", post.call_args.args[0])
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["tools"], [{"google_search_retrieval": {}}])
+
+    def test_rejects_generate_content_without_grounding(self):
+        from research_engine import _parse_generate_content
+        with self.assertRaises(LiteraryResearchError) as caught:
+            _parse_generate_content({"candidates": [{
+                "content": {"parts": [{"text": "معلومة من الذاكرة"}]},
+                "groundingMetadata": {},
+            }]})
+        self.assertEqual(caught.exception.status_code, 503)
+
     def test_validates_query_before_call(self):
         with self.assertRaises(LiteraryResearchError) as caught:
             run_literary_research("x", "test-key")
