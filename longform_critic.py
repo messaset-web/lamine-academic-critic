@@ -235,6 +235,9 @@ def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
                 future.cancel()
             raise
 
+    # Audit raw chunk notes before reduction changes their one-to-one mapping.
+    evidence_audit = audit_quoted_evidence(text, chunks, notes)
+
     # Hierarchical synthesis keeps the final prompt bounded without discarding
     # distinct evidence from earlier sections.
     while len(notes) > MAX_REDUCE_GROUP:
@@ -252,5 +255,4 @@ def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
         notes = reduced
 
     synthesis = _reduce_prompt(kind, depth, notes, 1, 1)
-    evidence_audit = audit_quoted_evidence(text, chunks, notes)
     return synthesis + "\n\n" + evidence_audit
