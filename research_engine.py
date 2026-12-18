@@ -1,6 +1,9 @@
 """Live, source-grounded literary research using Tavily search and Gemini analysis."""
 import os
+import re
 import time
+import threading
+from collections import OrderedDict
 import requests
 
 from http_safety import reject_redirect
@@ -151,12 +154,85 @@ def _normalize_tavily_sources(payload):
     return sources
 
 
+
+# Process-local cache: repeated research requests do not consume provider quota again.
+# Render Free can restart processes, so this is best-effort rather than permanent storage.
+_CACHE_TTL = 6 * 60 * 60
+_CACHE_LIMIT = 128
+_CACHE = OrderedDict()
+_CACHE_LOCK = threading.RLock()
+
+_IN_SCOPE_TERMS = (
+    "أدب", "أدبي", "شعر", "شاعر", "قصيدة", "رواية", "روائي", "قصة", "مسرح",
+    "نقد", "بلاغة", "سرد", "فلسفة", "فيلسوف", "فكر", "ثقافة", "كتاب", "كتب",
+    "مؤلف", "مؤلفات", "إصدار", "إصدارات", "نشر", "ناشر", "دار النشر", "باحث",
+    "دراسة", "أبحاث", "معرض الكتاب", "جائزة أدبية", "literature", "literary",
+    "poetry", "poem", "novel", "fiction", "philosophy", "criticism", "book",
+    "publishing", "humanities", "cultural"
+)
+_OUT_OF_SCOPE_TERMS = (
+    "مباراة", "كرة القدم", "الطقس", "سعر الدولار", "أسعار العملات", "مرض",
+    "دواء", "تشخيص طبي", "انتخابات", "سوق الأسهم", "العملات الرقمية", "برمجة",
+    "هاتف", "سيارة", "sports", "football match", "weather", "medical diagnosis"
+)
+
+
+def _cache_key(query):
+    normalized = re.sub(r"[^\w\s]", " ", query.casefold(), flags=re.UNICODE)
+    return " ".join(normalized.split())
+
+
+def _get_cached_result(key):
+    with _CACHE_LOCK:
+        item = _CACHE.get(key)
+        if item is None:
+            return None
+        created, value = item
+        if time.time() - created > _CACHE_TTL:
+            _CACHE.pop(key, None)
+            return None
+        _CACHE.move_to_end(key)
+        return {
+            "answer": value["answer"],
+            "sources": [dict(source) for source in value["sources"]],
+            "search_queries": list(value["search_queries"]),
+            "searched": True,
+            "cached": True,
+        }
+
+
+def _store_cached_result(key, value):
+    with _CACHE_LOCK:
+        _CACHE[key] = (time.time(), {
+            "answer": value["answer"],
+            "sources": [dict(source) for source in value["sources"]],
+            "search_queries": list(value["search_queries"]),
+        })
+        _CACHE.move_to_end(key)
+        while len(_CACHE) > _CACHE_LIMIT:
+            _CACHE.popitem(last=False)
+
+
+def _local_scope_decision(query):
+    lowered = query.casefold()
+    if any(term in lowered for term in _OUT_OF_SCOPE_TERMS):
+        return "OUT_OF_SCOPE"
+    if any(term in lowered for term in _IN_SCOPE_TERMS):
+        return "IN_SCOPE"
+    return "UNCERTAIN"
+
 def run_literary_research(query, api_key, model=None):
     query = str(query or "").strip()
     if len(query) < 4:
         raise LiteraryResearchError("اكتب سؤالاً أو موضوعاً أوضح للبحث.", 400)
     if len(query) > 1200:
         raise LiteraryResearchError("السؤال طويل جداً. اختصره إلى 1200 حرف كحد أقصى.", 413)
+
+    cache_key = _cache_key(query)
+    cached = _get_cached_result(cache_key)
+    if cached is not None:
+        return cached
+
     if not api_key:
         raise LiteraryResearchError("مفتاح Gemini غير مضبوط على الاستضافة.", 503)
 
@@ -169,19 +245,27 @@ def run_literary_research(query, api_key, model=None):
 
     selected_model = (model or os.getenv("GEMINI_RESEARCH_MODEL") or "gemini-3.5-flash-lite").strip()
 
-    # تصنيف النطاق أولاً، حتى لا يُرسل سؤال خارج اختصاص المرصد إلى محرك البحث.
-    scope = _call_gemini(
-        api_key, selected_model, SCOPE_PROMPT,
-        "صنّف هذا السؤال: " + query,
-        max_tokens=20,
-    ).strip().upper()
-    if scope == "OUT_OF_SCOPE" or "LITERARY_SCOPE_OUT" in scope:
+    # التصنيف المحلي يوفر استدعاء Gemini في الأسئلة الواضحة؛ الأسئلة الملتبسة فقط
+    # تُحال إلى المصنّف الذكي للحفاظ على حدود اختصاص المرصد.
+    scope = _local_scope_decision(query)
+    if scope == "OUT_OF_SCOPE":
         raise LiteraryResearchError(
             "هذا السؤال خارج اختصاص المرصد. يختص المرصد بالأدب والفلسفة والفكر والثقافة والكتب والدراسات والأخبار المرتبطة بها.",
             422,
         )
-    if scope != "IN_SCOPE":
-        raise LiteraryResearchError("تعذر التحقق من انتماء السؤال إلى اختصاص المرصد. أعد صياغته بصورة أوضح.", 503)
+    if scope == "UNCERTAIN":
+        scope = _call_gemini(
+            api_key, selected_model, SCOPE_PROMPT,
+            "صنّف هذا السؤال: " + query,
+            max_tokens=20,
+        ).strip().upper()
+        if scope == "OUT_OF_SCOPE" or "LITERARY_SCOPE_OUT" in scope:
+            raise LiteraryResearchError(
+                "هذا السؤال خارج اختصاص المرصد. يختص المرصد بالأدب والفلسفة والفكر والثقافة والكتب والدراسات والأخبار المرتبطة بها.",
+                422,
+            )
+        if scope != "IN_SCOPE":
+            raise LiteraryResearchError("تعذر التحقق من انتماء السؤال إلى اختصاص المرصد. أعد صياغته بصورة أوضح.", 503)
 
     try:
         search_response = reject_redirect(requests.post(
@@ -191,7 +275,7 @@ def run_literary_research(query, api_key, model=None):
                 "query": query,
                 "search_depth": "basic",
                 "topic": "general",
-                "max_results": 8,
+                "max_results": 6,
                 "include_answer": False,
                 "include_raw_content": False,
                 "include_published_date": True,
@@ -251,9 +335,12 @@ def run_literary_research(query, api_key, model=None):
         {"title": item["title"], "url": item["url"], "published_date": item["published_date"]}
         for item in sources
     ]
-    return {
+    result = {
         "answer": answer,
         "sources": public_sources,
         "search_queries": [query],
         "searched": True,
+        "cached": False,
     }
+    _store_cached_result(cache_key, result)
+    return result
