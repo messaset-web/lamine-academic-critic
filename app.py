@@ -8,6 +8,7 @@ from http_safety import reject_redirect
 from longform_critic import analyze_long_work, LongFormAnalysisError
 from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOAD_BYTES
 from research_engine import run_literary_research, LiteraryResearchError
+from self_monitor import start_self_monitor, get_monitor_status
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
@@ -469,7 +470,7 @@ def service_worker():
 
 @app.get("/health")
 def health():
-    return jsonify({"status": "ok"})
+    return jsonify({"status": "ok", "self_monitor": get_monitor_status()})
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "10000"))
