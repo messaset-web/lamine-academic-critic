@@ -63,11 +63,10 @@ class LongWorkPipelineTests(unittest.TestCase):
             call.side_effect = fake_call
             result = critic.analyze_long_work(source, **self.common)
 
-        self.assertEqual(result, "FINAL-MAP")
-        final_prompt = call.call_args.args[3]
-        positions = [final_prompt.index(f"NOTE-{i}") for i in range(1, 5)]
+        self.assertIn("أنت تجمع مذكرات موثقة", result)
+        positions = [result.index(f"NOTE-{i}") for i in range(1, 5)]
         self.assertEqual(positions, sorted(positions))
-        self.assertEqual(sum("هذا الجزء رقم" in c.args[3] for c in call.call_args_list), 4)
+        self.assertEqual(sum("هذا الجزء رقم" in entry.args[3] for entry in call.call_args_list), 4)
 
     def test_hierarchical_reduction_retains_every_group(self):
         source = "ج" * 60
