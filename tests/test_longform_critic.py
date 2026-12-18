@@ -78,7 +78,7 @@ class LongWorkPipelineTests(unittest.TestCase):
             def fake_call(_key, _model, _system, prompt, _tokens):
                 if "هذا الجزء رقم" in prompt:
                     import re
-                    index = int(re.search(r"هذا الجزء رقم (\\d+)", prompt).group(1))
+                    index = int(re.search(r"هذا الجزء رقم (\d+)", prompt).group(1))
                     return f"NOTE-{index}"
                 return "REDUCED[" + prompt.split("هذه مجموعة ", 1)[-1].split(" في عملية", 1)[0] + "]"
             call.side_effect = fake_call
@@ -115,7 +115,7 @@ class GeminiResponseTests(unittest.TestCase):
         }
         self.assertEqual(
             critic._extract_text(payload),
-            "مذكرة أولى\\n\\nمذكرة ثانية"
+            "مذكرة أولى\n\nمذكرة ثانية"
         )
 
     def test_uses_output_text_fallback(self):
