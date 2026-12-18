@@ -7,6 +7,7 @@ from poet_identification import poet_identification_bp
 from http_safety import reject_redirect
 from longform_critic import analyze_long_work, LongFormAnalysisError
 from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOAD_BYTES
+from research_engine import run_literary_research, LiteraryResearchError
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
@@ -420,6 +421,24 @@ def critique():
         return jsonify({"error": "استغرق التحليل وقتاً أطول من المتوقع. جرّب نصاً أقصر."}), 504
     except requests.RequestException:
         return jsonify({"error": "تعذر الوصول إلى خدمة Gemini. تحقق من الاتصال وحاول مجدداً."}), 502
+
+
+
+@app.post("/api/literary-research")
+def literary_research():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "صيغة الطلب غير صحيحة."}), 400
+    query = data.get("query", "")
+    if not isinstance(query, str):
+        return jsonify({"error": "اكتب سؤال البحث كنص."}), 400
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = os.getenv("GEMINI_RESEARCH_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
+    try:
+        result = run_literary_research(query, api_key, model)
+        return jsonify(result)
+    except LiteraryResearchError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
 
 
 @app.post("/api/extract-document")
