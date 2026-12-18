@@ -65,6 +65,10 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(result[0]["author"], "")
         self.assertEqual(result[0]["source_type"], "موقع أو منصة ويب")
 
+    def test_non_object_payload_is_ignored_safely(self):
+        self.assertEqual(_normalize_tavily_sources([]), [])
+        self.assertEqual(_normalize_tavily_sources(None), [])
+
     def test_rejects_nonpublic_hosts_and_ip_literals(self):
         result = _normalize_tavily_sources({"results": [
             {"title": "loopback", "url": "https://127.0.0.1/private", "content": "text"},
