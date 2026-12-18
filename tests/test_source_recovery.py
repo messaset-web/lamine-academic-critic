@@ -83,6 +83,25 @@ class SourceRecoveryTests(unittest.TestCase):
         self.assertEqual(post.call_count, 2)
 
     @patch("source_recovery.requests.post")
+    def test_does_not_accept_short_partial_title_as_same_work(self, post):
+        post.side_effect = [
+            response({"results": []}),
+            response({"results": [{
+                "title": "دراسة في الرواية",
+                "url": "https://other.example/short-title",
+            }]}),
+        ]
+        sources = [{
+            "title": "دراسة في الرواية الجزائرية الحديثة وتحولات السرد",
+            "url": "https://dead.example/paper",
+        }]
+
+        result = enrich_sources_with_recovery(sources, "tvly-test")
+
+        self.assertEqual(result[0]["page_status"], "unavailable")
+        self.assertEqual(result[0]["alternate_url"], "")
+
+    @patch("source_recovery.requests.post")
     def test_does_not_continue_when_tavily_quota_is_exhausted(self, post):
         post.return_value = response({"detail": "quota exceeded"}, status=429)
         with self.assertRaises(SourceRecoveryError) as caught:
