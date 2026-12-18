@@ -56,7 +56,22 @@ def _title_similarity(left, right):
         return 0.0
     a_words, b_words = set(a.split()), set(b.split())
     overlap = len(a_words & b_words) / max(1, max(len(a_words), len(b_words)))
-    return max(SequenceMatcher(None, a, b).ratio(), overlap)
+    containment = len(a_words & b_words) / max(1, len(a_words))
+    return max(SequenceMatcher(None, a, b).ratio(), overlap, containment)
+
+
+def _content_supports_title(title, content):
+    """Require meaningful title terms in the extracted alternative, not title similarity alone."""
+    title_words = {
+        word for word in _title_key(title).split()
+        if len(word) >= 4 and word not in {"حول", "دراسة", "قراءة", "بحث", "مقال"}
+    }
+    if not title_words:
+        return False
+    content_words = set(_title_key(content).split())
+    matched = len(title_words & content_words)
+    required = 2 if len(title_words) >= 3 else 1
+    return matched >= required and matched / len(title_words) >= 0.45
 
 
 def _api_post(url, api_key, payload, timeout=45):
@@ -126,7 +141,7 @@ def enrich_sources_with_recovery(sources, api_key):
 
     # Recovery is intentionally bounded to avoid burning the free search allowance.
     candidates = []
-    for source in failed[:2]:
+    for source in failed[:3]:
         title = str(source.get("title") or "").strip()
         if not title:
             continue
@@ -134,7 +149,7 @@ def enrich_sources_with_recovery(sources, api_key):
             TAVILY_SEARCH_URL,
             api_key,
             {
-                "query": '"' + title[:220] + '"',
+                "query": (title + (" " + str(source.get("author") or "") if source.get("author") else ""))[:320],
                 "search_depth": "basic",
                 "topic": "general",
                 "max_results": 4,
@@ -155,7 +170,7 @@ def enrich_sources_with_recovery(sources, api_key):
             score = _title_similarity(title, result.get("title"))
             if score > best_score:
                 best, best_score = result, score
-        if best and best_score >= 0.68:
+        if best and best_score >= 0.76:
             candidates.append({
                 "source": source,
                 "url": _safe_source_url(best.get("url")),
@@ -166,7 +181,7 @@ def enrich_sources_with_recovery(sources, api_key):
     alternate_pages = _extract_pages([item["url"] for item in candidates], api_key)
     for candidate in candidates:
         page = alternate_pages.get(_url_key(candidate["url"]))
-        if not page:
+        if not page or not _content_supports_title(candidate["source"].get("title"), page):
             continue
         source = candidate["source"]
         source["page_content"] = page
@@ -178,7 +193,7 @@ def enrich_sources_with_recovery(sources, api_key):
         if source["page_status"] == "accessible":
             source["verification_note"] = "أمكن فتح محتوى الصفحة الأصلية عبر خدمة استخراج المصادر."
         elif source["page_status"] == "recovered_alternative":
-            source["verification_note"] = "تعذر استخراج الصفحة الأصلية؛ عُثر على نسخة بديلة ذات عنوان مطابق وأمكن قراءة محتواها."
+            source["verification_note"] = "تعذر استخراج الأصل؛ عُثر على صفحة بديلة ذات عنوان شديد التقارب، وظهرت مصطلحات العنوان في محتواها. هذا تطابق نصي أولي وليس إثباتاً ببليوغرافياً مستقلاً."
         else:
             source["verification_note"] = "تعذر الوصول إلى محتوى الصفحة الأصلية ولم نعثر على نسخة بديلة أمكن قراءتها."
 
