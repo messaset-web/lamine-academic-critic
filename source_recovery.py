@@ -1,0 +1,185 @@
+"""Tavily-mediated source extraction and bounded recovery for unavailable pages.
+
+The application never fetches arbitrary publisher URLs itself. Tavily performs extraction,
+which avoids turning the app server into an open URL-fetching/SSRF endpoint.
+"""
+import re
+from difflib import SequenceMatcher
+from urllib.parse import urlsplit
+
+import requests
+
+from http_safety import reject_redirect
+
+TAVILY_EXTRACT_URL = "https://api.tavily.com/extract"
+TAVILY_SEARCH_URL = "https://api.tavily.com/search"
+
+
+class SourceRecoveryError(Exception):
+    def __init__(self, message, status_code=502):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def _safe_source_url(value):
+    if not isinstance(value, str):
+        return ""
+    try:
+        parsed = urlsplit(value.strip())
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.port not in (None, 443)
+        ):
+            return ""
+        return value.strip()
+    except ValueError:
+        return ""
+
+
+def _url_key(value):
+    return _safe_source_url(value).rstrip("/").casefold()
+
+
+def _title_key(value):
+    value = str(value or "").casefold()
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
+    value = value.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه"}))
+    return " ".join(re.findall(r"[\w]+", value, flags=re.UNICODE))
+
+
+def _title_similarity(left, right):
+    a, b = _title_key(left), _title_key(right)
+    if not a or not b:
+        return 0.0
+    a_words, b_words = set(a.split()), set(b.split())
+    overlap = len(a_words & b_words) / max(1, min(len(a_words), len(b_words)))
+    return max(SequenceMatcher(None, a, b).ratio(), overlap)
+
+
+def _api_post(url, api_key, payload, timeout=45):
+    try:
+        response = reject_redirect(requests.post(
+            url,
+            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+            json=payload,
+            timeout=timeout,
+            allow_redirects=False,
+        ))
+    except requests.RequestException as exc:
+        raise SourceRecoveryError("تعذر الاتصال بخدمة التحقق من صفحات المصادر عبر Tavily.") from exc
+
+    if response.status_code == 429:
+        raise SourceRecoveryError(
+            "وصل حساب Tavily إلى حد الاستخدام أثناء فحص صفحات المصادر. لم تُفعّل أي فوترة؛ أعد المحاولة بعد تجدد الرصيد.",
+            429,
+        )
+    if response.status_code in (401, 403):
+        raise SourceRecoveryError("رفض Tavily طلب فحص صفحات المصادر؛ تحقق من صلاحية المفتاح.", 503)
+    if response.status_code >= 400:
+        raise SourceRecoveryError("تعذر فحص صفحات المصادر عبر Tavily حالياً.")
+    try:
+        return response.json()
+    except (ValueError, AttributeError) as exc:
+        raise SourceRecoveryError("وصل رد غير مفهوم من خدمة فحص المصادر.") from exc
+
+
+def _extract_pages(urls, api_key):
+    urls = list(dict.fromkeys(url for url in (_safe_source_url(item) for item in urls) if url))
+    if not urls:
+        return {}
+    payload = _api_post(
+        TAVILY_EXTRACT_URL,
+        api_key,
+        {"urls": urls, "extract_depth": "basic", "format": "markdown"},
+    )
+    extracted = {}
+    for item in payload.get("results") or []:
+        if not isinstance(item, dict):
+            continue
+        key = _url_key(item.get("url"))
+        content = str(item.get("raw_content") or item.get("content") or "").strip()
+        if key and len(content) >= 120:
+            extracted[key] = content[:7000]
+    return extracted
+
+
+def enrich_sources_with_recovery(sources, api_key):
+    """Attach readable page content; try at most two exact-title alternatives."""
+    enriched = [dict(source) for source in sources]
+    original_pages = _extract_pages([item.get("url") for item in enriched], api_key)
+
+    failed = []
+    for source in enriched:
+        page = original_pages.get(_url_key(source.get("url")))
+        if page:
+            source["page_content"] = page
+            source["page_status"] = "accessible"
+            source["alternate_url"] = ""
+        else:
+            source["page_content"] = ""
+            source["page_status"] = "unavailable"
+            source["alternate_url"] = ""
+            failed.append(source)
+
+    # Recovery is intentionally bounded to avoid burning the free search allowance.
+    candidates = []
+    for source in failed[:2]:
+        title = str(source.get("title") or "").strip()
+        if not title:
+            continue
+        search_payload = _api_post(
+            TAVILY_SEARCH_URL,
+            api_key,
+            {
+                "query": '"' + title[:220] + '"',
+                "search_depth": "basic",
+                "topic": "general",
+                "max_results": 4,
+                "include_answer": False,
+                "include_raw_content": False,
+                "include_published_date": True,
+                "include_images": False,
+            },
+        )
+        best = None
+        best_score = 0.0
+        for result in search_payload.get("results") or []:
+            if not isinstance(result, dict):
+                continue
+            candidate_url = _safe_source_url(result.get("url"))
+            if not candidate_url or _url_key(candidate_url) == _url_key(source.get("url")):
+                continue
+            score = _title_similarity(title, result.get("title"))
+            if score > best_score:
+                best, best_score = result, score
+        if best and best_score >= 0.68:
+            candidates.append({
+                "source": source,
+                "url": _safe_source_url(best.get("url")),
+                "title": str(best.get("title") or "").strip()[:240],
+                "score": best_score,
+            })
+
+    alternate_pages = _extract_pages([item["url"] for item in candidates], api_key)
+    for candidate in candidates:
+        page = alternate_pages.get(_url_key(candidate["url"]))
+        if not page:
+            continue
+        source = candidate["source"]
+        source["page_content"] = page
+        source["page_status"] = "recovered_alternative"
+        source["alternate_url"] = candidate["url"]
+        source["alternate_title"] = candidate["title"]
+
+    for source in enriched:
+        if source["page_status"] == "accessible":
+            source["verification_note"] = "أمكن فتح محتوى الصفحة الأصلية عبر خدمة استخراج المصادر."
+        elif source["page_status"] == "recovered_alternative":
+            source["verification_note"] = "تعذر استخراج الصفحة الأصلية؛ عُثر على نسخة بديلة ذات عنوان مطابق وأمكن قراءة محتواها."
+        else:
+            source["verification_note"] = "تعذر الوصول إلى محتوى الصفحة الأصلية ولم نعثر على نسخة بديلة أمكن قراءتها."
+
+    return enriched
