@@ -1,114 +1,141 @@
+import os
 import unittest
 from unittest.mock import Mock, patch
 
 from research_engine import (
     LiteraryResearchError,
-    parse_interaction,
+    _normalize_tavily_sources,
     run_literary_research,
 )
 
 
-class ResearchParsingTests(unittest.TestCase):
-    def test_extracts_search_answer_citations_and_queries(self):
-        payload = {
-            "steps": [
-                {"type": "google_search_call", "arguments": {"queries": ["new Arabic novels 2026"]}},
-                {"type": "model_output", "content": [{
-                    "type": "text",
-                    "text": "صدرت رواية جديدة وفق المصدر.",
-                    "annotations": [{
-                        "type": "url_citation",
-                        "url": "https://publisher.example/books/new-novel",
-                        "title": "دار النشر",
-                        "start_index": 0,
-                        "end_index": 20,
-                    }],
-                }]},
-            ]
-        }
-        result = parse_interaction(payload)
-        self.assertEqual(result["answer"], "صدرت رواية جديدة وفق المصدر.")
+def gemini_response(text):
+    response = Mock()
+    response.status_code = 200
+    response.json.return_value = {
+        "steps": [{
+            "type": "model_output",
+            "content": [{"type": "text", "text": text}],
+        }]
+    }
+    return response
+
+
+def tavily_response(results=None, status=200):
+    response = Mock()
+    response.status_code = status
+    response.json.return_value = {
+        "results": results if results is not None else [{
+            "title": "دراسة أدبية",
+            "url": "https://journal.example/article",
+            "content": "مقتطف موثوق من الدراسة الأدبية.",
+            "published_date": "2026-12-10",
+        }]
+    }
+    response.text = ""
+    return response
+
+
+class TavilyParsingTests(unittest.TestCase):
+    def test_normalizes_sources_and_rejects_unsafe_or_duplicate_urls(self):
+        result = _normalize_tavily_sources({"results": [
+            {"title": "مصدر آمن", "url": "https://safe.example/a", "content": "نص"},
+            {"title": "مكرر", "url": "https://safe.example/a", "content": "نص آخر"},
+            {"title": "غير آمن", "url": "http://unsafe.example/a", "content": "نص"},
+            {"title": "بلا محتوى", "url": "https://empty.example/a", "content": ""},
+        ]})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["title"], "مصدر آمن")
+
+
+class LiteraryResearchTests(unittest.TestCase):
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_searches_with_tavily_then_uses_gemini_for_analysis(self, post):
+        post.side_effect = [
+            gemini_response("IN_SCOPE"),
+            tavily_response(),
+            gemini_response("توضح الدراسة [1] أن البنية السردية..."),
+        ]
+
+        result = run_literary_research(
+            "دراسات حديثة حول الرواية الجزائرية",
+            "gemini-test",
+            "gemini-3.5-flash-lite",
+        )
+
         self.assertTrue(result["searched"])
-        self.assertEqual(result["search_queries"], ["new Arabic novels 2026"])
-        self.assertEqual(result["sources"][0]["title"], "دار النشر")
+        self.assertIn("[1]", result["answer"])
+        self.assertEqual(result["sources"][0]["title"], "دراسة أدبية")
+        self.assertEqual(result["sources"][0]["published_date"], "2026-12-10")
+        self.assertEqual(post.call_count, 3)
 
-    def test_rejects_response_without_actual_search(self):
-        with self.assertRaises(LiteraryResearchError) as caught:
-            parse_interaction({"steps": [{"type": "model_output", "content": [{"type": "text", "text": "معلومة عامة"}]}]})
-        self.assertEqual(caught.exception.status_code, 503)
+        scope_payload = post.call_args_list[0].kwargs["json"]
+        tavily_call = post.call_args_list[1]
+        analysis_payload = post.call_args_list[2].kwargs["json"]
 
-    def test_rejects_out_of_scope_marker(self):
+        self.assertEqual(scope_payload["model"], "gemini-3.5-flash-lite")
+        self.assertNotIn("tools", scope_payload)
+        self.assertEqual(tavily_call.args[0], "https://api.tavily.com/search")
+        self.assertEqual(tavily_call.kwargs["headers"]["Authorization"], "Bearer tvly-test")
+        self.assertEqual(tavily_call.kwargs["json"]["max_results"], 8)
+        self.assertTrue(tavily_call.kwargs["json"]["include_published_date"])
+        self.assertNotIn("tools", analysis_payload)
+        self.assertFalse(analysis_payload["store"])
+        self.assertIn("https://journal.example/article", analysis_payload["input"])
+        self.assertIn("مقتطف موثوق", analysis_payload["input"])
+
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_out_of_scope_question_is_rejected_before_web_search(self, post):
+        post.return_value = gemini_response("OUT_OF_SCOPE")
         with self.assertRaises(LiteraryResearchError) as caught:
-            parse_interaction({"steps": [{"type": "model_output", "content": [{"type": "text", "text": "LITERARY_SCOPE_OUT"}]}]})
+            run_literary_research("ما نتيجة مباراة كرة القدم؟", "gemini-test")
         self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(post.call_count, 1)
 
-    def test_ignores_unsafe_citation_urls(self):
-        result = parse_interaction({
-            "steps": [
-                {"type": "google_search_call", "arguments": {"queries": ["x"]}},
-                {"type": "model_output", "content": [{
-                    "type": "text", "text": "نتيجة",
-                    "annotations": [
-                        {"type": "url_citation", "url": "http://bad.example", "title": "bad"},
-                        {"type": "url_citation", "url": "https://good.example/source", "title": "good"},
-                    ],
-                }]},
-            ]
-        })
-        self.assertEqual([item["title"] for item in result["sources"]], ["good"])
-
-
-class ResearchRequestTests(unittest.TestCase):
+    @patch.dict(os.environ, {}, clear=True)
     @patch("research_engine.requests.post")
-    def test_uses_google_search_tool_and_does_not_store(self, post):
-        response = Mock()
-        response.status_code = 200
-        response.json.return_value = {
-            "steps": [
-                {"type": "google_search_call", "arguments": {"queries": ["literary query"]}},
-                {"type": "model_output", "content": [{"type": "text", "text": "نتيجة موثقة", "annotations": [{"type": "url_citation", "url": "https://source.example/research", "title": "مصدر"}]}]},
-            ]
-        }
-        post.return_value = response
-        result = run_literary_research("آخر الإصدارات الروائية العربية", "test-key", "gemini-3.5-flash-lite")
-        self.assertTrue(result["searched"])
-        payload = post.call_args.kwargs["json"]
-        self.assertEqual(payload["tools"], [{"type": "google_search"}])
-        self.assertFalse(payload["store"])
-        self.assertEqual(payload["model"], "gemini-3.5-flash-lite")
-
-    @patch("research_engine.requests.post")
-    def test_default_model_uses_gemini_35_interactions_search(self, post):
-        response = Mock()
-        response.status_code = 200
-        response.json.return_value = {
-            "steps": [
-                {"type": "google_search_call", "arguments": {"queries": ["أحدث الروايات الجزائرية"]}},
-                {"type": "model_output", "content": [{
-                    "type": "text",
-                    "text": "بحث حي موثق",
-                    "annotations": [{
-                        "type": "url_citation",
-                        "url": "https://publisher.example/title",
-                        "title": "دار نشر",
-                    }],
-                }]},
-            ]
-        }
-        post.return_value = response
-        result = run_literary_research("أحدث الروايات الجزائرية", "test-key")
-        self.assertTrue(result["searched"])
-        self.assertEqual(result["sources"][0]["title"], "دار نشر")
-        self.assertEqual(post.call_args.args[0], "https://generativelanguage.googleapis.com/v1beta/interactions")
-        payload = post.call_args.kwargs["json"]
-        self.assertEqual(payload["model"], "gemini-3.5-flash-lite")
-        self.assertEqual(payload["tools"], [{"type": "google_search"}])
-        self.assertFalse(payload["store"])
-
-    def test_validates_query_before_call(self):
+    def test_missing_tavily_key_returns_clear_configuration_error(self, post):
         with self.assertRaises(LiteraryResearchError) as caught:
-            run_literary_research("x", "test-key")
+            run_literary_research("آخر الإصدارات الروائية", "gemini-test")
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertIn("TAVILY_API_KEY", str(caught.exception))
+        post.assert_not_called()
+
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_tavily_quota_error_does_not_fall_back_to_google_search(self, post):
+        quota = tavily_response(status=429)
+        quota.json.return_value = {"detail": "monthly limit reached"}
+        post.side_effect = [gemini_response("IN_SCOPE"), quota]
+
+        with self.assertRaises(LiteraryResearchError) as caught:
+            run_literary_research("تحليل نقدي للرواية الجزائرية", "gemini-test")
+        self.assertEqual(caught.exception.status_code, 429)
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args_list[1].args[0], "https://api.tavily.com/search")
+
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_refuses_to_generate_answer_without_verified_sources(self, post):
+        post.side_effect = [
+            gemini_response("IN_SCOPE"),
+            tavily_response(results=[
+                {"title": "مصدر غير آمن", "url": "http://bad.example", "content": "محتوى"}
+            ]),
+        ]
+        with self.assertRaises(LiteraryResearchError) as caught:
+            run_literary_research("بحث في النقد الأدبي العربي", "gemini-test")
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertEqual(post.call_count, 2)
+
+    def test_validates_query_before_any_api_call(self):
+        with patch("research_engine.requests.post") as post:
+            with self.assertRaises(LiteraryResearchError) as caught:
+                run_literary_research("x", "gemini-test")
         self.assertEqual(caught.exception.status_code, 400)
+        post.assert_not_called()
 
 
 if __name__ == "__main__":
