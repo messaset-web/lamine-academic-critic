@@ -183,7 +183,7 @@ class LiteraryResearchTests(unittest.TestCase):
     def test_repeated_query_uses_cache_without_provider_calls(self, post):
         from research_engine import _CACHE
         _CACHE.clear()
-        post.side_effect = [tavily_response(), gemini_response("تقرير محفوظ [1]")]
+        post.side_effect = [tavily_response(), extract_response(), gemini_response("تقرير محفوظ [1]")]
         first = run_literary_research("تحليل أدبي للرواية الجزائرية", "gemini-test")
         self.assertFalse(first["cached"])
         post.reset_mock()
