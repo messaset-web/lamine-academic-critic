@@ -433,7 +433,7 @@ def literary_research():
     if not isinstance(query, str):
         return jsonify({"error": "اكتب سؤال البحث كنص."}), 400
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_RESEARCH_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
+    model = os.getenv("GEMINI_RESEARCH_MODEL", "gemini-2.5-flash-lite").strip()
     try:
         result = run_literary_research(query, api_key, model)
         return jsonify(result)
