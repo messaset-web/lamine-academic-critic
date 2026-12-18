@@ -55,7 +55,7 @@ def _title_similarity(left, right):
     if not a or not b:
         return 0.0
     a_words, b_words = set(a.split()), set(b.split())
-    overlap = len(a_words & b_words) / max(1, min(len(a_words), len(b_words)))
+    overlap = len(a_words & b_words) / max(1, max(len(a_words), len(b_words)))
     return max(SequenceMatcher(None, a, b).ratio(), overlap)
 
 
