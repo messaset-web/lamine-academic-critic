@@ -14,6 +14,7 @@ app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
 app.register_blueprint(poet_identification_bp)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES + 1024 * 1024
+start_self_monitor()
 
 
 
