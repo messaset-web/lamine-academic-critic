@@ -106,9 +106,12 @@ def _api_post(url, api_key, payload, timeout=45):
     if response.status_code >= 400:
         raise SourceRecoveryError("تعذر فحص صفحات المصادر عبر Tavily حالياً.")
     try:
-        return response.json()
+        payload = response.json()
     except (ValueError, AttributeError) as exc:
         raise SourceRecoveryError("وصل رد غير مفهوم من خدمة فحص المصادر.") from exc
+    if not isinstance(payload, dict):
+        raise SourceRecoveryError("أعادت خدمة فحص المصادر بنية بيانات غير متوقعة.")
+    return payload
 
 
 def _extract_pages(urls, api_key):
