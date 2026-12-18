@@ -1,5 +1,6 @@
 """Live, source-grounded literary research using Tavily search and Gemini analysis."""
 import os
+import ipaddress
 import re
 import time
 import threading
@@ -63,9 +64,18 @@ def _safe_https_url(value):
     try:
         from urllib.parse import urlsplit
         parsed = urlsplit(value)
-        if not parsed.hostname or parsed.username or parsed.password:
+        host = (parsed.hostname or "").rstrip(".").casefold()
+        if not host or parsed.username or parsed.password:
             return ""
         if parsed.port not in (None, 443):
+            return ""
+        if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".test")):
+            return ""
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
             return ""
         return value
     except ValueError:

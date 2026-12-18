@@ -65,6 +65,15 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(result[0]["author"], "")
         self.assertEqual(result[0]["source_type"], "موقع أو منصة ويب")
 
+    def test_rejects_nonpublic_hosts_and_ip_literals(self):
+        result = _normalize_tavily_sources({"results": [
+            {"title": "loopback", "url": "https://127.0.0.1/private", "content": "text"},
+            {"title": "private", "url": "https://192.168.1.5/paper", "content": "text"},
+            {"title": "local name", "url": "https://service.internal/paper", "content": "text"},
+            {"title": "public", "url": "https://journal.example/paper", "content": "text"},
+        ]})
+        self.assertEqual([item["title"] for item in result], ["public"])
+
 
 class LiteraryResearchTests(unittest.TestCase):
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
