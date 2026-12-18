@@ -1,0 +1,26 @@
+name: Literary research engine tests
+
+on:
+  push:
+    branches:
+      - feature/literary-research-observatory
+  pull_request:
+    paths:
+      - "research_engine.py"
+      - "tests/test_research_engine.py"
+      - ".github/workflows/literary-research-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependency
+        run: python -m pip install requests
+      - name: Run literary research tests
+        run: python -m unittest discover -s tests -p "test_research_engine.py" -v
