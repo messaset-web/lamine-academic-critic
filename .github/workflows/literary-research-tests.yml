@@ -9,6 +9,7 @@ on:
       - "research_engine.py"
       - "source_recovery.py"
       - "tests/test_research_engine.py"
+      - "tests/test_research_ranking_benchmark.py"
       - "tests/test_source_recovery.py"
       - "app.py"
       - "templates/index.html"
