@@ -119,98 +119,6 @@ def parse_interaction(payload):
 
 
 
-def _parse_generate_content(payload):
-    candidates = payload.get("candidates") or []
-    if not candidates:
-        raise LiteraryResearchError("لم تُرجع خدمة البحث إجابة قابلة للاستخدام.", 502)
-    candidate = candidates[0]
-    parts = ((candidate.get("content") or {}).get("parts") or [])
-    answer = "\\n\\n".join(
-        part.get("text", "").strip()
-        for part in parts
-        if isinstance(part.get("text"), str) and part.get("text").strip()
-    ).strip()
-    if answer == "LITERARY_SCOPE_OUT" or "LITERARY_SCOPE_OUT" in answer:
-        raise LiteraryResearchError(
-            "هذا السؤال خارج اختصاص المرصد. يمكنه البحث في الأدب والفلسفة والفكر والثقافة والكتب والدراسات والأخبار المرتبطة بها.",
-            422,
-        )
-
-    grounding = candidate.get("groundingMetadata") or {}
-    queries = [
-        item.strip() for item in (grounding.get("webSearchQueries") or [])
-        if isinstance(item, str) and item.strip()
-    ]
-    sources = []
-    for chunk in grounding.get("groundingChunks") or []:
-        web = chunk.get("web") or {}
-        url = _safe_https_url(web.get("uri"))
-        if not url:
-            continue
-        title = str(web.get("title") or "").strip() or url.split("/")[2]
-        if not any(item["url"] == url for item in sources):
-            sources.append({"title": title, "url": url})
-
-    if not answer:
-        raise LiteraryResearchError("وصل رد بحثي فارغ. حاول مرة أخرى.", 502)
-    if not queries:
-        raise LiteraryResearchError(
-            "لم تنفّذ Google Search بحثاً مباشراً في هذه المحاولة؛ لم أعرض إجابة من الذاكرة وحدها.",
-            503,
-        )
-    if not sources:
-        raise LiteraryResearchError(
-            "تم تنفيذ البحث، لكن لم تصل إحالات مصدرية قابلة للتحقق. لم أعرض الإجابة حتى لا أقدم معلومات بلا توثيق.",
-            503,
-        )
-    return {"answer": answer, "sources": sources, "search_queries": queries, "searched": True}
-
-
-def _run_generate_content_research(prompt, api_key, model):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    request_payload = {
-        "systemInstruction": {"parts": [{"text": RESEARCH_SYSTEM_PROMPT}]},
-        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "tools": [{"google_search_retrieval": {}}],
-        "generationConfig": {"maxOutputTokens": 7000},
-    }
-    try:
-        response = reject_redirect(requests.post(
-            url,
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            json=request_payload,
-            timeout=150,
-            allow_redirects=False,
-        ))
-    except requests.Timeout as exc:
-        raise LiteraryResearchError("استغرق البحث وقتاً أطول من المتوقع. حاول مجدداً بسؤال أكثر تحديداً.", 504) from exc
-    except requests.RequestException as exc:
-        raise LiteraryResearchError("تعذر الاتصال بخدمة البحث حالياً. تحقق من الاتصال وحاول مجدداً.", 502) from exc
-
-    if response.status_code >= 400:
-        try:
-            error = response.json().get("error", {})
-            detail = str(error.get("message") or "لم ترسل Google تفاصيل إضافية.")[:450]
-        except Exception:
-            detail = (response.text or "لم ترسل Google تفاصيل إضافية.")[:450]
-        if response.status_code == 429:
-            raise LiteraryResearchError(
-                "بلغت حصة البحث المجانية أو حد الطلبات اليومي في Gemini. انتظر تجدد الحصة ثم أعد المحاولة. " + detail,
-                429,
-            )
-        if response.status_code in (401, 403):
-            raise LiteraryResearchError("مفتاح Gemini أو صلاحيات البحث غير كافية. راجع إعدادات المفتاح. " + detail, 503)
-        if response.status_code == 503:
-            raise LiteraryResearchError("خدمة البحث من Google مشغولة مؤقتاً. أعد المحاولة لاحقاً. " + detail, 503)
-        raise LiteraryResearchError("تعذر إكمال البحث المباشر من Google: " + detail, 502)
-
-    try:
-        return _parse_generate_content(response.json())
-    except ValueError as exc:
-        raise LiteraryResearchError("وصل رد غير مفهوم من خدمة البحث. حاول مرة أخرى.", 502) from exc
-
-
-
 def run_literary_research(query, api_key, model=None):
     query = str(query or "").strip()
     if len(query) < 4:
@@ -220,18 +128,14 @@ def run_literary_research(query, api_key, model=None):
     if not api_key:
         raise LiteraryResearchError("مفتاح Gemini غير مضبوط على الاستضافة.", 503)
 
-    selected_model = (model or os.getenv("GEMINI_RESEARCH_MODEL") or "gemini-2.5-flash-lite").strip()
+    selected_model = (model or os.getenv("GEMINI_RESEARCH_MODEL") or "gemini-3.5-flash-lite").strip()
     prompt = (
         "ابحث الآن في الويب عن السؤال التالي باستخدام Google Search. "
         "إذا كان خارج الاختصاص، أخرج LITERARY_SCOPE_OUT فقط. "
         "السؤال: " + query
     )
 
-    # Gemini 2.5 Flash-Lite supports Google Search grounding on the free tier.
-    # Its GenerateContent API uses google_search_retrieval; Gemini 3+ uses
-    # the Interactions API google_search tool.
-    if selected_model.startswith("gemini-2.5-"):
-        return _run_generate_content_research(prompt, api_key, selected_model)
+    # Gemini 3.5 Flash-Lite uses the Interactions API and google_search tool.
 
     request_payload = {
         "model": selected_model,
