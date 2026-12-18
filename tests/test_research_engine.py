@@ -66,7 +66,7 @@ class ResearchRequestTests(unittest.TestCase):
         response.json.return_value = {
             "steps": [
                 {"type": "google_search_call", "arguments": {"queries": ["literary query"]}},
-                {"type": "model_output", "content": [{"type": "text", "text": "نتيجة موثقة", "annotations": []}]},
+                {"type": "model_output", "content": [{"type": "text", "text": "نتيجة موثقة", "annotations": [{"type": "url_citation", "url": "https://source.example/research", "title": "مصدر"}]}]},
             ]
         }
         post.return_value = response
