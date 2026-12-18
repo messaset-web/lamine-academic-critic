@@ -37,6 +37,20 @@ def tavily_response(results=None, status=200):
     return response
 
 
+def extract_response(results=None):
+    response = Mock()
+    response.status_code = 200
+    response.json.return_value = {
+        "results": results if results is not None else [{
+            "url": "https://journal.example/article",
+            "raw_content": "نص الصفحة الأصلية المستخرج من الناشر. " * 20,
+        }],
+        "failed_results": [],
+    }
+    response.text = ""
+    return response
+
+
 class TavilyParsingTests(unittest.TestCase):
     def test_normalizes_sources_and_rejects_unsafe_or_duplicate_urls(self):
         result = _normalize_tavily_sources({"results": [
@@ -58,6 +72,7 @@ class LiteraryResearchTests(unittest.TestCase):
     def test_searches_with_tavily_then_uses_gemini_for_analysis(self, post):
         post.side_effect = [
             tavily_response(),
+            extract_response(),
             gemini_response("توضح الدراسة [1] أن البنية السردية..."),
         ]
 
@@ -73,20 +88,24 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["published_date"], "2026-12-10")
         self.assertEqual(result["sources"][0]["author"], "باحث أكاديمي")
         self.assertEqual(result["sources"][0]["domain"], "journal.example")
+        self.assertEqual(result["sources"][0]["page_status"], "accessible")
+        self.assertEqual(result["sources"][0]["citation_number"], 1)
         self.assertTrue(result["retrieved_at"])
-        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_count, 3)
 
         tavily_call = post.call_args_list[0]
-        analysis_payload = post.call_args_list[1].kwargs["json"]
+        extract_call = post.call_args_list[1]
+        analysis_payload = post.call_args_list[2].kwargs["json"]
 
         self.assertEqual(tavily_call.args[0], "https://api.tavily.com/search")
         self.assertEqual(tavily_call.kwargs["headers"]["Authorization"], "Bearer tvly-test")
         self.assertEqual(tavily_call.kwargs["json"]["max_results"], 6)
         self.assertTrue(tavily_call.kwargs["json"]["include_published_date"])
+        self.assertEqual(extract_call.args[0], "https://api.tavily.com/extract")
         self.assertNotIn("tools", analysis_payload)
         self.assertFalse(analysis_payload["store"])
         self.assertIn("https://journal.example/article", analysis_payload["input"])
-        self.assertIn("مقتطف موثوق", analysis_payload["input"])
+        self.assertIn("نص الصفحة الأصلية المستخرج", analysis_payload["input"])
 
     @patch("research_engine.time.sleep")
     @patch("research_engine.requests.post")
@@ -164,7 +183,7 @@ class LiteraryResearchTests(unittest.TestCase):
     def test_repeated_query_uses_cache_without_provider_calls(self, post):
         from research_engine import _CACHE
         _CACHE.clear()
-        post.side_effect = [tavily_response(), gemini_response("تقرير محفوظ [1]")]
+        post.side_effect = [tavily_response(), extract_response(), gemini_response("تقرير محفوظ [1]")]
         first = run_literary_research("تحليل أدبي للرواية الجزائرية", "gemini-test")
         self.assertFalse(first["cached"])
         post.reset_mock()
