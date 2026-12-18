@@ -1,10 +1,12 @@
 import io
 import unittest
+from unittest.mock import patch
 
 from docx import Document
 from reportlab.pdfgen import canvas
 
 from document_ingest import DocumentExtractionError, extract_document
+from app import app
 
 
 def make_docx():
@@ -61,6 +63,30 @@ class DocumentIngestTests(unittest.TestCase):
         writer.write(buffer)
         with self.assertRaises(DocumentExtractionError):
             extract_document("scan.pdf", buffer.getvalue())
+
+
+class DocumentUploadRouteTests(unittest.TestCase):
+    def setUp(self):
+        app.config["TESTING"] = True
+        self.client = app.test_client()
+
+    @patch("app.extract_document", return_value="هذا نص مستخرج صالح للاختبار ويحتوي أكثر من عشرين حرفاً.")
+    def test_upload_route_returns_extracted_text_without_calling_gemini(self, extractor):
+        response = self.client.post(
+            "/api/extract-document",
+            data={"file": (io.BytesIO(b"fake-docx-bytes"), "novel.docx")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertIn("نص مستخرج صالح", payload["text"])
+        self.assertEqual(payload["filename"], "novel.docx")
+        extractor.assert_called_once()
+
+    def test_upload_route_rejects_missing_file(self):
+        response = self.client.post("/api/extract-document", data={})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("اختر ملف", response.get_json()["error"])
 
 
 if __name__ == "__main__":
