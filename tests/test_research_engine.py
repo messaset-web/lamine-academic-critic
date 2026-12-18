@@ -72,6 +72,7 @@ class LiteraryResearchTests(unittest.TestCase):
     def test_searches_with_tavily_then_uses_gemini_for_analysis(self, post):
         post.side_effect = [
             tavily_response(),
+            extract_response(),
             gemini_response("توضح الدراسة [1] أن البنية السردية..."),
         ]
 
@@ -87,16 +88,20 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["published_date"], "2026-12-10")
         self.assertEqual(result["sources"][0]["author"], "باحث أكاديمي")
         self.assertEqual(result["sources"][0]["domain"], "journal.example")
+        self.assertEqual(result["sources"][0]["page_status"], "accessible")
+        self.assertEqual(result["sources"][0]["citation_number"], 1)
         self.assertTrue(result["retrieved_at"])
         self.assertEqual(post.call_count, 3)
 
         tavily_call = post.call_args_list[0]
-        extract_call = post.call_args_list[1]\n        analysis_payload = post.call_args_list[2].kwargs["json"]
+        extract_call = post.call_args_list[1]
+        analysis_payload = post.call_args_list[2].kwargs["json"]
 
         self.assertEqual(tavily_call.args[0], "https://api.tavily.com/search")
         self.assertEqual(tavily_call.kwargs["headers"]["Authorization"], "Bearer tvly-test")
-        self.assertEqual(tavily_call.kwargs["json"]["max_results"], 6)\n        self.assertEqual(extract_call.args[0], "https://api.tavily.com/extract")
+        self.assertEqual(tavily_call.kwargs["json"]["max_results"], 6)
         self.assertTrue(tavily_call.kwargs["json"]["include_published_date"])
+        self.assertEqual(extract_call.args[0], "https://api.tavily.com/extract")
         self.assertNotIn("tools", analysis_payload)
         self.assertFalse(analysis_payload["store"])
         self.assertIn("https://journal.example/article", analysis_payload["input"])
