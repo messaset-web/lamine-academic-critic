@@ -1,5 +1,6 @@
 """Live, source-grounded literary research using Tavily search and Gemini analysis."""
 import os
+import time
 import requests
 
 from http_safety import reject_redirect
@@ -87,18 +88,25 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
         "generation_config": {"max_output_tokens": max_tokens},
         "store": False,
     }
-    try:
-        response = reject_redirect(requests.post(
-            INTERACTIONS_URL,
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            json=request_payload,
-            timeout=120,
-            allow_redirects=False,
-        ))
-    except requests.Timeout as exc:
-        raise LiteraryResearchError("استغرق تحليل Gemini وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
-    except requests.RequestException as exc:
-        raise LiteraryResearchError("تعذر الاتصال بخدمة Gemini للتحليل حالياً.", 502) from exc
+    # Retry only transient overload responses (503), not quota/authentication errors.
+    response = None
+    for attempt in range(3):
+        try:
+            response = reject_redirect(requests.post(
+                INTERACTIONS_URL,
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=request_payload,
+                timeout=120,
+                allow_redirects=False,
+            ))
+        except requests.Timeout as exc:
+            raise LiteraryResearchError("استغرق تحليل Gemini وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
+        except requests.RequestException as exc:
+            raise LiteraryResearchError("تعذر الاتصال بخدمة Gemini للتحليل حالياً.", 502) from exc
+
+        if response.status_code != 503 or attempt == 2:
+            break
+        time.sleep(2 * (attempt + 1))
 
     if response.status_code >= 400:
         try:
