@@ -85,6 +85,34 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertIn("https://journal.example/article", analysis_payload["input"])
         self.assertIn("مقتطف موثوق", analysis_payload["input"])
 
+    @patch("research_engine.time.sleep")
+    @patch("research_engine.requests.post")
+    def test_gemini_503_is_retried_then_succeeds(self, post, sleep):
+        overloaded = gemini_response("busy")
+        overloaded.status_code = 503
+        post.side_effect = [overloaded, gemini_response("IN_SCOPE")]
+        from research_engine import _call_gemini
+
+        result = _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input", max_tokens=20)
+        self.assertEqual(result, "IN_SCOPE")
+        self.assertEqual(post.call_count, 2)
+        sleep.assert_called_once_with(2)
+
+    @patch("research_engine.time.sleep")
+    @patch("research_engine.requests.post")
+    def test_gemini_503_after_retries_returns_clear_temporary_error(self, post, sleep):
+        overloaded = gemini_response("busy")
+        overloaded.status_code = 503
+        post.side_effect = [overloaded, overloaded, overloaded]
+        from research_engine import _call_gemini
+
+        with self.assertRaises(LiteraryResearchError) as caught:
+            _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input", max_tokens=20)
+        self.assertEqual(caught.exception.status_code, 503)
+        self.assertIn("مشغول مؤقتاً", str(caught.exception))
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4])
+
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
     def test_out_of_scope_question_is_rejected_before_web_search(self, post):
