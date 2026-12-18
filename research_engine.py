@@ -173,9 +173,12 @@ def _normalize_tavily_sources(payload):
 
     if not isinstance(payload, dict):
         return []
+    results = payload.get("results")
+    if not isinstance(results, list):
+        return []
     sources = []
     seen = set()
-    for item in payload.get("results") or []:
+    for item in results:
         if not isinstance(item, dict):
             continue
         url = _safe_https_url(item.get("url"))
