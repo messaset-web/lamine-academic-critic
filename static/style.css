@@ -66,8 +66,8 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
   padding: 9px 16px;
   border: 1px solid rgba(7,59,59,.25);
   border-radius: 8px;
-  background: transparent;
-  color: #073b3b;
+  background: linear-gradient(180deg,#126a63,#06413f);
+  color: #f6dfaa;
   font: inherit;
   cursor: pointer;
 }
