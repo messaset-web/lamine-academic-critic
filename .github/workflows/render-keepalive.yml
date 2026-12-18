@@ -1,0 +1,36 @@
+name: Keep Render free service warm
+
+on:
+  schedule:
+    # Keep inbound traffic below Render's 15-minute idle threshold.
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-free-keepalive
+  cancel-in-progress: true
+
+jobs:
+  healthcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Wake and check the Render service
+        env:
+          HEALTH_URL: https://lamine-academic-critic.onrender.com/health
+        run: |
+          for attempt in 1 2 3 4 5; do
+            status="$(curl --silent --show-error --output /tmp/health.json --write-out '%{http_code}' --max-time 20 "$HEALTH_URL" || true)"
+            if [ "$status" = "200" ] && grep -q '"status"[[:space:]]*:[[:space:]]*"ok"' /tmp/health.json; then
+              echo "Render health check passed."
+              cat /tmp/health.json
+              exit 0
+            fi
+            echo "Health check attempt $attempt returned HTTP ${status:-no response}."
+            sleep 10
+          done
+          echo "Render service did not become healthy after retries."
+          exit 1
