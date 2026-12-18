@@ -59,7 +59,7 @@ class SourceRecoveryTests(unittest.TestCase):
 
         self.assertEqual(result[0]["page_status"], "recovered_alternative")
         self.assertEqual(result[0]["alternate_url"], "https://repository.example/handle/123")
-        self.assertIn("النسخة البديلة", result[0]["page_content"])
+        self.assertIn("النص الكامل", result[0]["page_content"])
         self.assertEqual(post.call_count, 3)
 
     @patch("source_recovery.requests.post")
