@@ -179,7 +179,10 @@ def _normalize_tavily_sources(payload):
         if not isinstance(item, dict):
             continue
         url = _safe_https_url(item.get("url"))
-        content = str(item.get("content") or "").strip()
+        content_value = item.get("content")
+        if not isinstance(content_value, str):
+            continue
+        content = content_value.strip()
         identity = _source_identity_url(url)
         if not url or not identity or identity in seen or not content:
             continue
