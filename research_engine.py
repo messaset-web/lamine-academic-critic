@@ -178,7 +178,7 @@ _OUT_OF_SCOPE_TERMS = (
 
 
 def _cache_key(query):
-    normalized = re.sub(r"[^\\w\\s]", " ", query.casefold(), flags=re.UNICODE)
+    normalized = re.sub(r"[^\w\s]", " ", query.casefold(), flags=re.UNICODE)
     return " ".join(normalized.split())
 
 
