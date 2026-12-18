@@ -180,9 +180,12 @@ def enrich_sources_with_recovery(sources, api_key):
                 "include_images": False,
             },
         )
+        search_results = search_payload.get("results")
+        if not isinstance(search_results, list):
+            continue
         best = None
         best_score = 0.0
-        for result in search_payload.get("results") or []:
+        for result in search_results:
             if not isinstance(result, dict):
                 continue
             candidate_url = _safe_source_url(result.get("url"))
