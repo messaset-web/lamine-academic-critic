@@ -296,6 +296,7 @@ if (grammarButton) {
   const answerBox = document.getElementById("researchAnswer");
   const sourcesBox = document.getElementById("researchSources");
   const queriesBox = document.getElementById("researchQueries");
+  const metaBox = document.getElementById("researchMeta");
   let lastResearchText = "";
 
   function safeResearchUrl(value) {
@@ -320,6 +321,7 @@ if (grammarButton) {
     resultBox.classList.add("hidden");
     sourcesBox.replaceChildren();
     queriesBox.textContent = "";
+    metaBox.textContent = "";
     try {
       const response = await fetch("/api/literary-research", {
         method: "POST",
@@ -334,16 +336,29 @@ if (grammarButton) {
       if (!data.searched || !data.answer) throw new Error("لم يثبت تنفيذ بحث مباشر؛ لم نعرض نتيجة غير موثقة.");
       lastResearchText = String(data.answer);
       answerBox.innerHTML = markdownLite(lastResearchText);
+      const retrievedAt = data.retrieved_at ? new Date(data.retrieved_at) : null;
+      const retrievedLabel = retrievedAt && !Number.isNaN(retrievedAt.getTime())
+        ? retrievedAt.toLocaleString("ar-DZ", {dateStyle: "medium", timeStyle: "short"})
+        : "وقت الجمع غير متاح";
+      metaBox.textContent = (data.cached ? "نتيجة محفوظة من بحث سابق" : "بحث مباشر جديد")
+        + " · جُمعت المصادر: " + retrievedLabel
+        + " · تاريخ النشر كما أعاده محرك البحث، وليس تحققاً مستقلاً من صفحة الناشر."
+        + " · بيانات الفهرسة لا تثبت وحدها أن المادة محكّمة أو أن الرابط ما زال متاحاً؛ راجع صفحة الناشر قبل الاقتباس النهائي.";
+
       const sources = Array.isArray(data.sources) ? data.sources : [];
       if (sources.length) {
         const heading = document.createElement("h3");
         heading.textContent = "المصادر والإحالات";
         sourcesBox.append(heading);
         const list = document.createElement("ol");
-        for (const source of sources) {
+        sources.forEach((source, index) => {
           const url = safeResearchUrl(source.url);
-          if (!url) continue;
+          if (!url) return;
           const item = document.createElement("li");
+          item.className = "research-source-item";
+          const reference = document.createElement("span");
+          reference.className = "research-source-reference";
+          reference.textContent = "[" + (index + 1) + "] ";
           const link = document.createElement("a");
           link.href = url;
           // Open source links in the current webview/tab. Android WebViews commonly
@@ -351,9 +366,17 @@ if (grammarButton) {
           link.target = "_self";
           link.rel = "noopener";
           link.textContent = String(source.title || url);
-          item.append(link);
+          const details = document.createElement("p");
+          details.className = "research-source-meta";
+          const fields = [];
+          if (source.author) fields.push("المؤلف: " + source.author);
+          if (source.domain) fields.push("النطاق: " + source.domain);
+          fields.push("تاريخ النشر/التحديث في نتيجة البحث: " + (source.published_date || "غير متاح"));
+          if (source.source_type) fields.push("طبيعة النطاق: " + source.source_type);
+          details.textContent = fields.join(" · ");
+          item.append(reference, link, details);
           list.append(item);
-        }
+        });
         sourcesBox.append(list);
       } else {
         const note = document.createElement("p");
@@ -380,8 +403,8 @@ if (grammarButton) {
       if (!lastResearchText) return;
       try {
         const sourceText = Array.from(sourcesBox.querySelectorAll("a"))
-          .map(link => link.textContent + " — " + link.href).join("\\n");
-        await navigator.clipboard.writeText(lastResearchText + (sourceText ? "\\n\\nالمصادر:\\n" + sourceText : ""));
+          .map(link => link.textContent + " — " + link.href).join("\n");
+        await navigator.clipboard.writeText(lastResearchText + (sourceText ? "\n\nالمصادر:\n" + sourceText : ""));
         copyButton.textContent = "تم النسخ";
         setTimeout(() => copyButton.textContent = "نسخ النتيجة", 1600);
       } catch { copyButton.textContent = "تعذر النسخ"; }

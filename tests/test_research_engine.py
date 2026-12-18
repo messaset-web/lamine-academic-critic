@@ -30,6 +30,7 @@ def tavily_response(results=None, status=200):
             "url": "https://journal.example/article",
             "content": "مقتطف موثوق من الدراسة الأدبية.",
             "published_date": "2026-12-10",
+            "author": "باحث أكاديمي",
         }]
     }
     response.text = ""
@@ -46,6 +47,9 @@ class TavilyParsingTests(unittest.TestCase):
         ]})
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["title"], "مصدر آمن")
+        self.assertEqual(result[0]["domain"], "safe.example")
+        self.assertEqual(result[0]["author"], "")
+        self.assertEqual(result[0]["source_type"], "موقع أو منصة ويب")
 
 
 class LiteraryResearchTests(unittest.TestCase):
@@ -67,6 +71,9 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertIn("[1]", result["answer"])
         self.assertEqual(result["sources"][0]["title"], "دراسة أدبية")
         self.assertEqual(result["sources"][0]["published_date"], "2026-12-10")
+        self.assertEqual(result["sources"][0]["author"], "باحث أكاديمي")
+        self.assertEqual(result["sources"][0]["domain"], "journal.example")
+        self.assertTrue(result["retrieved_at"])
         self.assertEqual(post.call_count, 2)
 
         tavily_call = post.call_args_list[0]
@@ -164,7 +171,19 @@ class LiteraryResearchTests(unittest.TestCase):
         second = run_literary_research("تحليل أدبي للرواية الجزائرية", "gemini-test")
         self.assertTrue(second["cached"])
         self.assertEqual(second["answer"], first["answer"])
+        self.assertEqual(second["retrieved_at"], first["retrieved_at"])
         post.assert_not_called()
+
+    def test_citation_validation_accepts_arabic_digits(self):
+        from research_engine import _validate_citations
+        _validate_citations("تؤكد الدراسة [١] ذلك، وتضيف دراسة أخرى [2].", 2)
+
+    def test_citation_validation_rejects_missing_or_unknown_references(self):
+        from research_engine import _validate_citations
+        with self.assertRaises(LiteraryResearchError):
+            _validate_citations("تقرير بلا إحالات.", 2)
+        with self.assertRaises(LiteraryResearchError):
+            _validate_citations("إحالة غير موجودة [3].", 2)
 
     def test_validates_query_before_any_api_call(self):
         with patch("research_engine.requests.post") as post:
