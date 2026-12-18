@@ -57,7 +57,7 @@ class LongWorkPipelineTests(unittest.TestCase):
             def fake_call(_key, _model, _system, prompt, _tokens):
                 if "هذا الجزء رقم" in prompt:
                     import re
-                    index = int(re.search(r"هذا الجزء رقم (\\d+)", prompt).group(1))
+                    index = int(re.search(r"هذا الجزء رقم (\d+)", prompt).group(1))
                     return f"NOTE-{index}"
                 return "FINAL-MAP"
             call.side_effect = fake_call
