@@ -69,6 +69,14 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(_normalize_tavily_sources([]), [])
         self.assertEqual(_normalize_tavily_sources(None), [])
 
+    def test_rejects_non_string_search_content(self):
+        result = _normalize_tavily_sources({"results": [
+            {"title": "قائمة وليست نصاً", "url": "https://bad.example/list", "content": ["word", "word"]},
+            {"title": "كائن وليس نصاً", "url": "https://bad.example/object", "content": {"text": "paragraph"}},
+            {"title": "مصدر نصي", "url": "https://good.example/paper", "content": "محتوى نصي صالح."},
+        ]})
+        self.assertEqual([item["title"] for item in result], ["مصدر نصي"])
+
     def test_rejects_nonpublic_hosts_and_ip_literals(self):
         result = _normalize_tavily_sources({"results": [
             {"title": "loopback", "url": "https://127.0.0.1/private", "content": "text"},
