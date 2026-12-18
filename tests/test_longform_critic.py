@@ -100,6 +100,27 @@ class LongWorkPipelineTests(unittest.TestCase):
                 critic.analyze_long_work(source, **self.common)
 
 
+class EvidenceAuditTests(unittest.TestCase):
+    def test_only_exact_quotes_from_their_source_chunk_are_verified(self):
+        source = "مطلع النص. «البحر يفتح نافذته» ثم ينتهي."
+        chunks = [source]
+        notes = ['شاهدان: «مطلع النص» و«البحر يفتح نافذته» و«عبارة مختلقة»']
+        result = critic.audit_quoted_evidence(source, chunks, notes)
+        self.assertIn("عدد الشواهد المطابقة حرفياً: 2", result)
+        self.assertIn("عدد المقاطع الموضوعة بين علامتي اقتباس ولم تطابق النص الأصلي: 1", result)
+        self.assertIn("«البحر يفتح نافذته»", result)
+        self.assertNotIn("«عبارة مختلقة»", result)
+
+    def test_quote_in_another_chunk_is_not_misattributed(self):
+        source = "مقطع أول. مقطع ثانٍ."
+        chunks = ["مقطع أول. ", "مقطع ثانٍ."]
+        notes = ['«مقطع ثانٍ»', ""]
+        result = critic.audit_quoted_evidence(source, chunks, notes)
+        self.assertIn("عدد الشواهد المطابقة حرفياً: 0", result)
+        self.assertIn("عدد المقاطع الموضوعة بين علامتي اقتباس ولم تطابق النص الأصلي: 1", result)
+
+
+
 class GeminiResponseTests(unittest.TestCase):
     def test_extracts_text_from_model_output_steps(self):
         payload = {

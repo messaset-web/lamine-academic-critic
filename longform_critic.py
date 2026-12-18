@@ -3,6 +3,7 @@
 The existing browser form and /api/critique contract remain unchanged.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import re
 import requests
 import time
 
@@ -153,6 +154,60 @@ def _reduce_prompt(kind, depth, notes, group_index, group_total):
 {joined}"""
 
 
+
+def audit_quoted_evidence(source_text, chunks, notes):
+    """Verify quoted spans in chunk notes against their exact source chunk."""
+    patterns = (
+        re.compile(r"«([^»]{3,300})»"),
+        re.compile(r"“([^”]{3,300})”"),
+        re.compile(r'"([^"\n]{3,300})"'),
+    )
+    verified = []
+    unverified = 0
+    offset = 0
+    for index, (chunk, note) in enumerate(zip(chunks, notes), 1):
+        seen = set()
+        for pattern in patterns:
+            for match in pattern.finditer(note or ""):
+                quote = match.group(1).strip()
+                if not quote or quote in seen:
+                    continue
+                seen.add(quote)
+                local_position = chunk.find(quote)
+                if local_position < 0:
+                    unverified += 1
+                    continue
+                absolute_position = offset + local_position
+                verified.append({
+                    "chunk": index,
+                    "start": absolute_position + 1,
+                    "end": absolute_position + len(quote),
+                    "quote": quote,
+                })
+        offset += len(chunk)
+
+    lines = [
+        "سجل التحقق الآلي من الشواهد:",
+        "لا يُعدّ الشاهد موثقاً إلا إذا طابق مقطعاً حرفياً داخل الجزء الأصلي نفسه.",
+        f"عدد الشواهد المطابقة حرفياً: {len(verified)}.",
+        f"عدد المقاطع الموضوعة بين علامتي اقتباس ولم تطابق النص الأصلي: {unverified}.",
+    ]
+    for item in verified:
+        lines.append(
+            f"- الجزء {item['chunk']}، موضع الأحرف {item['start']}–{item['end']}: "
+            f"«{item['quote']}»"
+        )
+    if not verified:
+        lines.append("- لم يُعثر على شاهد مقتبس يمكن توثيقه آلياً؛ لا تنسب اقتباسات حرفية إلى النص.")
+    lines.append(
+        "استخدم الشواهد المطابقة فقط بوصفها اقتباسات حرفية. "
+        "لا تعرض المقاطع غير المطابقة كشواهد، ولا تستنتج منها خللاً في النص؛ "
+        "قد تكون صياغة المذكرة غير دقيقة."
+    )
+    return "\n".join(lines)
+
+
+
 def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
     if len(text) > MAX_TEXT_CHARS:
         raise LongFormAnalysisError(
@@ -180,6 +235,9 @@ def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
                 future.cancel()
             raise
 
+    # Audit raw chunk notes before reduction changes their one-to-one mapping.
+    evidence_audit = audit_quoted_evidence(text, chunks, notes)
+
     # Hierarchical synthesis keeps the final prompt bounded without discarding
     # distinct evidence from earlier sections.
     while len(notes) > MAX_REDUCE_GROUP:
@@ -196,4 +254,5 @@ def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
             ))
         notes = reduced
 
-    return _reduce_prompt(kind, depth, notes, 1, 1)
+    synthesis = _reduce_prompt(kind, depth, notes, 1, 1)
+    return synthesis + "\n\n" + evidence_audit
