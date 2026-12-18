@@ -279,6 +279,29 @@ class LiteraryResearchTests(unittest.TestCase):
             _source_relevance_score("الرواية الجزائرية", vocalized),
         )
 
+    def test_phrase_match_in_title_beats_scattered_term_matches(self):
+        from research_engine import _source_relevance_score
+        phrase_match = {
+            "title": "دراسة عن الرواية الجزائرية المعاصرة",
+            "content": "تحليل نقدي",
+        }
+        scattered_match = {
+            "title": "الجزائر في الرواية",
+            "content": "موضوعات متفرقة عن السرد",
+        }
+        self.assertGreater(
+            _source_relevance_score("الرواية الجزائرية", phrase_match),
+            _source_relevance_score("الرواية الجزائرية", scattered_match),
+        )
+
+    def test_phrase_matching_ignores_diacritics_and_stop_words(self):
+        from research_engine import _source_relevance_score
+        source = {"title": "دراسة في الرِّوايَةِ الجَزائِرِيَّةِ", "content": ""}
+        self.assertGreater(
+            _source_relevance_score("دراسة عن الرواية الجزائرية", source),
+            80,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

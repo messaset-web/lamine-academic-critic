@@ -226,21 +226,46 @@ def _research_tokens(value):
     }
 
 
+def _research_phrase(value):
+    """Return ordered, normalized meaningful terms for conservative phrase matching."""
+    value = str(value or "").casefold()
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
+    value = value.translate(str.maketrans({
+        "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه",
+    }))
+    stop_words = {
+        "من", "في", "عن", "على", "الى", "إلى", "مع", "هذا", "هذه",
+        "ذلك", "تلك", "حول", "بين", "بعد", "قبل", "ما", "هل", "هو",
+        "هي", "the", "and", "for", "with", "from", "into", "about",
+    }
+    return " ".join(
+        token for token in re.findall(r"[\w]+", value, flags=re.UNICODE)
+        if len(token) >= 2 and token not in stop_words
+    )
+
+
 def _source_relevance_score(query, source):
-    """Score query coverage in title and content; this is relevance, not credibility."""
+    """Score term coverage plus ordered phrase evidence; never treat relevance as credibility."""
     terms = _research_tokens(query)
     if not terms:
         return 0
+    title_text = _research_phrase(source.get("title"))
+    content_text = _research_phrase(source.get("content"))
     title = _research_tokens(source.get("title"))
     content = _research_tokens(source.get("content"))
     title_coverage = len(terms & title) / len(terms)
     content_coverage = len(terms & content) / len(terms)
     score = round(100 * (0.7 * title_coverage + 0.3 * content_coverage))
-    normalized_query = " ".join(sorted(terms))
-    normalized_title = " ".join(sorted(title))
-    if normalized_query and normalized_query == normalized_title:
-        score = min(100, score + 5)
-    return score
+
+    phrase = _research_phrase(query)
+    if phrase:
+        if phrase in title_text:
+            score += 12
+        elif phrase in content_text:
+            score += 5
+    if phrase and title_text == phrase:
+        score += 5
+    return min(100, score)
 
 
 def _rank_sources_by_relevance(query, sources):
