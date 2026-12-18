@@ -1,0 +1,26 @@
+name: Long-form critic tests
+
+on:
+  push:
+    branches:
+      - feature/longform-critical-reading-2026-12-18
+  pull_request:
+    paths:
+      - "longform_critic.py"
+      - "tests/test_longform_critic.py"
+      - ".github/workflows/longform-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: python -m pip install requests
+      - name: Run long-form regression tests
+        run: python -m unittest discover -s tests -p "test_longform_critic.py" -v
