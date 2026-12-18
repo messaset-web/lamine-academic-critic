@@ -279,6 +279,27 @@ class LiteraryResearchTests(unittest.TestCase):
             _source_relevance_score("الرواية الجزائرية", vocalized),
         )
 
+    def test_query_rare_terms_receive_more_weight_than_common_terms(self):
+        from research_engine import _rank_sources_by_relevance
+        sources = [
+            {"id": "common", "title": "الرواية", "content": "الرواية"},
+            {"id": "rare", "title": "الجزائرية", "content": "دراسة"},
+            {"id": "common-2", "title": "الرواية العربية", "content": "النقد"},
+            {"id": "common-3", "title": "الرواية الحديثة", "content": "السرد"},
+        ]
+        ranked = _rank_sources_by_relevance("الرواية الجزائرية", sources)
+        self.assertEqual(ranked[0]["id"], "rare")
+        self.assertGreater(ranked[0]["_relevance_score"], ranked[1]["_relevance_score"])
+
+    def test_idf_ranking_is_stable_when_sources_have_equal_scores(self):
+        from research_engine import _rank_sources_by_relevance
+        sources = [
+            {"id": "first", "title": "الرواية", "content": ""},
+            {"id": "second", "title": "الرواية", "content": ""},
+        ]
+        ranked = _rank_sources_by_relevance("الرواية الجزائرية", sources)
+        self.assertEqual([item["id"] for item in ranked], ["first", "second"])
+
     def test_phrase_match_in_title_beats_scattered_term_matches(self):
         from research_engine import _source_relevance_score
         phrase_match = {
