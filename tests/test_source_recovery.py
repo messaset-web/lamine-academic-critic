@@ -45,7 +45,7 @@ class SourceRecoveryTests(unittest.TestCase):
             }]}),
             response({"results": [{
                 "url": "https://repository.example/handle/123",
-                "raw_content": "النص الكامل للنسخة البديلة من الدراسة. " * 12,
+                "raw_content": "النص الكامل لدراسة في الرواية الجزائرية الحديثة وتحليلها النقدي. " * 12,
             }]}),
         ]
         sources = [{
