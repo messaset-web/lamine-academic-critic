@@ -6,12 +6,18 @@ from arabic_tools import arabic_tools_bp
 from poet_identification import poet_identification_bp
 from http_safety import reject_redirect
 from longform_critic import analyze_long_work, LongFormAnalysisError
+from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOAD_BYTES
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
 app.register_blueprint(poet_identification_bp)
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES + 1024 * 1024
 
+
+
+@app.errorhandler(413)
+def request_entity_too_large(_error):
+    return jsonify({"error": "حجم الملف يتجاوز الحد المسموح (20 ميغابايت)."}), 413
 
 @app.after_request
 def add_security_headers(response):
@@ -414,6 +420,26 @@ def critique():
         return jsonify({"error": "استغرق التحليل وقتاً أطول من المتوقع. جرّب نصاً أقصر."}), 504
     except requests.RequestException:
         return jsonify({"error": "تعذر الوصول إلى خدمة Gemini. تحقق من الاتصال وحاول مجدداً."}), 502
+
+
+@app.post("/api/extract-document")
+def extract_uploaded_document():
+    uploaded = request.files.get("file")
+    if uploaded is None:
+        return jsonify({"error": "اختر ملف Word أو PDF أولاً."}), 400
+    try:
+        data = uploaded.read(MAX_UPLOAD_BYTES + 1)
+        extracted = extract_document(uploaded.filename or "", data)
+    except DocumentExtractionError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        app.logger.exception("Unexpected document extraction error")
+        return jsonify({"error": "تعذر استخراج النص من الملف. لم يُرسل أي تقرير نقدي."}), 400
+    return jsonify({
+        "text": extracted,
+        "filename": uploaded.filename,
+        "characters": len(extracted)
+    })
 
 @app.get("/service-worker.js")
 def service_worker():

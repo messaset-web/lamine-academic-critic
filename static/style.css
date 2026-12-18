@@ -52,3 +52,29 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .voice-trigger[aria-pressed="true"]::before{opacity:1;filter:blur(4px) drop-shadow(0 0 5px #fff1bd);animation-duration:1.7s}
 @keyframes algerian-edge-glow{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.voice-trigger[aria-pressed="true"]::before{animation:none}}
+
+
+.file-upload-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.file-upload-row .secondary {
+  min-height: 42px;
+  padding: 9px 16px;
+  border: 1px solid rgba(7,59,59,.25);
+  border-radius: 8px;
+  background: linear-gradient(180deg,#126a63,#06413f);
+  color: #f6dfaa;
+  font: inherit;
+  cursor: pointer;
+}
+.file-upload-row .secondary:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+.file-upload-row .hint {
+  font-size: .88rem;
+}
