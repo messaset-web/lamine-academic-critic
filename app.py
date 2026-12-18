@@ -14,6 +14,11 @@ app.register_blueprint(poet_identification_bp)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES + 1024 * 1024
 
 
+
+@app.errorhandler(413)
+def request_entity_too_large(_error):
+    return jsonify({"error": "حجم الملف يتجاوز الحد المسموح (20 ميغابايت)."}), 413
+
 @app.after_request
 def add_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
