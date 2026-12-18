@@ -8,7 +8,7 @@ import time
 
 API_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 MAX_TEXT_CHARS = 450_000
-CHUNK_TARGET = 18_000
+CHUNK_TARGET = 30_000
 MAX_PARALLEL_CHUNKS = 3
 MAX_REDUCE_GROUP = 5
 
@@ -19,8 +19,7 @@ class LongFormAnalysisError(Exception):
 
 def split_text(text, target=CHUNK_TARGET):
     """Split on paragraph/sentence boundaries while retaining every character."""
-    text = text.strip()
-    if not text:
+    if not text.strip():
         return []
     chunks = []
     start = 0
@@ -42,12 +41,10 @@ def split_text(text, target=CHUNK_TARGET):
             boundary = max(candidates)
             if boundary >= floor:
                 end = boundary + (2 if text[boundary:boundary + 2] == "\n\n" else 1)
-        piece = text[start:end].strip()
-        if piece:
+        piece = text[start:end]
+        if piece.strip():
             chunks.append(piece)
         start = end
-        while start < length and text[start].isspace():
-            start += 1
     return chunks
 
 
@@ -183,7 +180,6 @@ def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
 
     # Hierarchical synthesis keeps the final prompt bounded without discarding
     # distinct evidence from earlier sections.
-    round_no = 1
     while len(notes) > MAX_REDUCE_GROUP:
         groups = [
             notes[i:i + MAX_REDUCE_GROUP]
@@ -197,6 +193,5 @@ def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
                 5000
             ))
         notes = reduced
-        round_no += 1
 
     return _reduce_prompt(kind, depth, notes, 1, 1)
