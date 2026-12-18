@@ -340,3 +340,50 @@ if (grammarButton) {
   });
   window.addEventListener("beforeunload", () => window.speechSynthesis.cancel());
 })();
+
+
+// Pull to refresh: refresh the app from the top without leaving the installed app.
+(() => {
+  let startY = 0;
+  let startX = 0;
+  let tracking = false;
+  let shouldRefresh = false;
+  const threshold = 95;
+  const ignored = "input, textarea, select, button, a, [contenteditable='true']";
+
+  document.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 1 || window.scrollY > 0 || event.target.closest(ignored)) {
+      tracking = false;
+      return;
+    }
+    startY = event.touches[0].clientY;
+    startX = event.touches[0].clientX;
+    tracking = true;
+    shouldRefresh = false;
+  }, {passive: true});
+
+  document.addEventListener("touchmove", (event) => {
+    if (!tracking || event.touches.length !== 1) return;
+    const dy = event.touches[0].clientY - startY;
+    const dx = event.touches[0].clientX - startX;
+    if (Math.abs(dx) > Math.abs(dy) || dy < 0 || window.scrollY > 0) {
+      tracking = false;
+      return;
+    }
+    shouldRefresh = dy >= threshold;
+  }, {passive: true});
+
+  document.addEventListener("touchend", () => {
+    if (tracking && shouldRefresh && window.scrollY <= 0) {
+      tracking = false;
+      window.location.reload();
+      return;
+    }
+    tracking = false;
+    shouldRefresh = false;
+  }, {passive: true});
+  document.addEventListener("touchcancel", () => {
+    tracking = false;
+    shouldRefresh = false;
+  }, {passive: true});
+})();
