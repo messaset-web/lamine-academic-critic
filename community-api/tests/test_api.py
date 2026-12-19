@@ -107,3 +107,32 @@ def test_friends_only_posts_are_hidden_until_friend_request_is_accepted():
     assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=writer).status_code==200
     assert any(item["id"]==post_id for item in client.get("/v1/feed",headers=reader).json()["items"])
     assert all(item["id"]!=post_id for item in client.get("/v1/feed",headers=outsider).json()["items"])
+
+
+def test_notifications_are_private_and_can_be_marked_read():
+    actor_token=register("notifyactor@example.com","notifyactor")
+    owner_token=register("notifyowner@example.com","notifyowner")
+    outsider_token=register("notifyoutsider@example.com","notifyoutsider")
+    actor={"Authorization":f"Bearer {actor_token}"}
+    owner={"Authorization":f"Bearer {owner_token}"}
+    outsider={"Authorization":f"Bearer {outsider_token}"}
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    post=client.post("/v1/posts",headers=owner,json={"body":"notification target","visibility":"public"})
+    post_id=post.json()["id"]
+    assert client.post(f"/v1/users/{owner_id}/follow",headers=actor).status_code==204
+    assert client.post(f"/v1/posts/{post_id}/comments",headers=actor,json={"body":"A comment"}).status_code==201
+    assert client.post(f"/v1/posts/{post_id}/like",headers=actor).status_code==204
+
+    inbox=client.get("/v1/notifications",headers=owner)
+    assert inbox.status_code==200, inbox.text
+    kinds={item["kind"] for item in inbox.json()["items"]}
+    assert {"follow","comment","like"}.issubset(kinds)
+    assert inbox.json()["has_unread"] is True
+    notification_id=inbox.json()["items"][0]["id"]
+
+    assert client.get("/v1/notifications",headers=outsider).json()["items"]==[]
+    assert client.post(f"/v1/notifications/{notification_id}/read",headers=outsider).status_code==404
+    assert client.post("/v1/notifications/read-all",headers=owner).status_code==204
+    refreshed=client.get("/v1/notifications",headers=owner)
+    assert refreshed.json()["has_unread"] is False
+    assert all(item["is_read"] for item in refreshed.json()["items"])
