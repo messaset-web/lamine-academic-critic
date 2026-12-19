@@ -32,6 +32,7 @@ def test_lock_user_pair_serializes_independent_transactions():
     second_attempting = threading.Event()
     second_acquired = threading.Event()
     worker_errors = []
+    worker = None
 
     try:
         first = main.User(
@@ -78,8 +79,9 @@ def test_lock_user_pair_serializes_independent_transactions():
         assert not worker_errors, f"contending transaction failed: {worker_errors!r}"
         assert second_acquired.is_set(), "second transaction never acquired the released pair"
     finally:
-        # The transaction above exits immediately after this block; cleanup
-        # runs only after all lock holders have completed.
+        # Ensure the contender has stopped before deleting either test account.
+        if worker is not None:
+            worker.join(timeout=5)
         try:
             if first_id is not None and second_id is not None:
                 db.query(main.User).filter(main.User.id.in_([first_id, second_id])).delete(synchronize_session=False)
