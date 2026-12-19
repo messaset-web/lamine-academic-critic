@@ -311,7 +311,7 @@ class LiteraryResearchTests(unittest.TestCase):
     def test_citation_validation_rejects_out_of_range_grouped_and_ranged_references(self):
         from research_engine import _validate_citations
 
-        for answer in ("إحالات [1، 4].", "إحالات [1-4].", "إحالات [٠]."):
+        for answer in ("إحالات [1، 4].", "إحالات [1-4].", "إحالات [3-1].", "إحالات [٠]."):
             with self.subTest(answer=answer):
                 with self.assertRaises(LiteraryResearchError):
                     _validate_citations(answer, 3)
