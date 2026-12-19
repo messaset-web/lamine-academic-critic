@@ -258,6 +258,19 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
       reviewLine.textContent = "خضع التقطيع لمراجعة عروضية ثانية مستقلة. راجع مواضع التشكيل أو التشطير التي وصفها التقرير بأنها غير محسومة.";
       resultBox.append(reviewLine);
     }
+    if (url === "/api/prosody" && data.preflight) {
+      const auditLine = document.createElement("p");
+      auditLine.className = "source-note";
+      const audit = data.preflight;
+      const coverage = audit.all_fully_vocalized
+        ? "التشكيل ظاهر على الحروف وفق الفحص الأولي."
+        : "النص غير مشكول بالكامل؛ التقطيع الصوتي يحتاج إلى مراجعة الضبط.";
+      auditLine.textContent = "الفحص البنيوي: " + String(audit.bayt_count) + " بيتاً. " + coverage;
+      if (Array.isArray(audit.warnings) && audit.warnings.length) {
+        auditLine.textContent += " تنبيهات: " + audit.warnings.join(" ");
+      }
+      resultBox.append(auditLine);
+    }
   } catch (error) {
     resultBox.textContent = error.message || "حدث خطأ غير متوقع.";
   } finally {
