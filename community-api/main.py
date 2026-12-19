@@ -763,8 +763,38 @@ def apply_account_deletion(db:Session,user:User)->None:
     db.execute(delete(LoginAttempt).where(LoginAttempt.email_key==login_email_key))
 
     # Keep the user row as a tombstone so reports and moderator audit foreign keys survive.
-    user.email=f"deleted-{uid}@deleted.invalid"
-    user.username=f"deleted-{uid}"
+    # Older accounts may already occupy the deterministic placeholder before the
+    # reserved namespace was introduced; allocate a short random fallback only then.
+    placeholder_username=f"deleted-{uid}"
+    if placeholder_username==user.username or db.scalar(select(User.id).where(
+        User.username==placeholder_username,User.id!=uid
+    )) is not None:
+        for _ in range(8):
+            candidate=f"deleted-{uid}-{secrets.token_hex(2)}"
+            if len(candidate)<=32 and db.scalar(select(User.id).where(
+                User.username==candidate,User.id!=uid
+            )) is None:
+                placeholder_username=candidate
+                break
+        else:
+            raise RuntimeError("Unable to allocate a non-identifying tombstone username")
+
+    placeholder_email=f"deleted-{uid}@deleted.invalid"
+    if placeholder_email==original_email or db.scalar(select(User.id).where(
+        User.email==placeholder_email,User.id!=uid
+    )) is not None:
+        for _ in range(8):
+            candidate=f"deleted-{uid}-{secrets.token_hex(8)}@deleted.invalid"
+            if db.scalar(select(User.id).where(
+                User.email==candidate,User.id!=uid
+            )) is None:
+                placeholder_email=candidate
+                break
+        else:
+            raise RuntimeError("Unable to allocate a non-identifying tombstone email")
+
+    user.email=placeholder_email
+    user.username=placeholder_username
     user.display_name="حساب محذوف"
     user.bio=""
     user.profile_visibility="private"

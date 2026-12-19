@@ -2391,3 +2391,30 @@ def test_account_deletion_rolls_back_every_change_on_failure(monkeypatch):
         assert account.deleted_at is None and account.is_active is True
         assert db.get(Post,post_id) is not None
         assert db.get(DirectMessage,message_id).body=="must remain intact"
+
+
+def test_account_deletion_avoids_preexisting_tombstone_placeholder_collisions():
+    from main import SessionLocal, User
+    token=register("placeholder-collision@example.com","placeholderowner")
+    headers={"Authorization":f"Bearer {token}"}
+    user_id=client.get("/v1/me",headers=headers).json()["id"]
+    with SessionLocal() as db:
+        db.add(User(
+            email=f"deleted-{user_id}@deleted.invalid",
+            username=f"deleted-{user_id}",
+            display_name="Legacy Reserved Collision",
+            password_hash="test-only",
+        ))
+        db.commit()
+
+    response=client.request("DELETE","/v1/me",headers=headers,json={
+        "current_password":"strong-test-password-123"
+    })
+    assert response.status_code==204
+    with SessionLocal() as db:
+        tombstone=db.get(User,user_id)
+        assert tombstone.deleted_at is not None
+        assert tombstone.username.startswith(f"deleted-{user_id}-")
+        assert tombstone.email.startswith(f"deleted-{user_id}-")
+        assert tombstone.username!="deleted-"+str(user_id)
+        assert tombstone.email!=f"deleted-{user_id}@deleted.invalid"
