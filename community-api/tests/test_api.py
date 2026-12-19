@@ -314,3 +314,20 @@ def test_blocking_hides_profiles_posts_and_disables_social_interactions():
     assert client.get("/v1/me/blocks",headers=visitor).json()["items"][0]["id"]==owner_id
     assert client.delete(f"/v1/users/{owner_id}/block",headers=visitor).status_code==204
     assert client.get("/v1/users/blockowner",headers=visitor).status_code==200
+
+
+def test_block_is_mutual_in_visibility_and_blocks_reverse_direction_too():
+    first_token=register("mutualblockfirst@example.com","mutualblockfirst")
+    second_token=register("mutualblocksecond@example.com","mutualblocksecond")
+    first={"Authorization":f"Bearer {first_token}"}
+    second={"Authorization":f"Bearer {second_token}"}
+    first_id=client.get("/v1/me",headers=first).json()["id"]
+    second_id=client.get("/v1/me",headers=second).json()["id"]
+    second_post=client.post("/v1/posts",headers=second,json={"body":"Second writer text","visibility":"public"})
+    assert second_post.status_code==201
+    second_post_id=second_post.json()["id"]
+    assert client.post(f"/v1/users/{first_id}/block",headers=second).status_code==204
+    assert client.get("/v1/users/mutualblocksecond",headers=first).status_code==404
+    assert all(item["id"]!=second_post_id for item in client.get("/v1/feed",headers=first).json()["items"])
+    assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==404
+    assert client.post(f"/v1/friend-requests/{second_id}",headers=first).status_code==404
