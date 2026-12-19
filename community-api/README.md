@@ -16,12 +16,12 @@ This service is separate from the critic app and the browser-only demo. It is no
 - A bounded social-graph traversal endpoint (`GET /v1/graph/me`) returning user nodes and typed relationship edges (following, follower, friend), filtered through profile visibility rules.
 - A separate recommended feed (`GET /v1/feed/recommended`) ranking a bounded candidate set using relationship strength, engagement, and recency; it exposes score signals for testing and remains separate from the chronological feed.
 - Author-only post editing/deletion and comment-author-only editing/deletion, with ownership checks enforced by the API.
-- Bounded input validation, parameterized ORM queries, explicit CORS allowlist.
+- Bounded input validation, database-level relationship constraints, parameterized ORM queries, explicit CORS allowlist.
 - Separate community-prefixed database tables.
 
 ## Not implemented yet
 
-Email verification, password reset, rate limiting, moderation/reports, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+Email verification, password reset, rate limiting, moderation/reports and moderator workflows, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
 
 ## Configuration
 
