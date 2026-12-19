@@ -22,6 +22,10 @@ This service is separate from the critic app. The demo has an opt-in API mode (`
 - Authenticated API responses use private no-store cache directives and defensive browser headers (`nosniff`, frame denial, and no-referrer).
 - Separate community-prefixed database tables.
 
+## Public-launch gate
+
+The release blockers and required evidence are tracked in [the pre-launch checklist](../docs/community-prelaunch-checklist.md). A checklist item is complete only when its evidence is verified; this backend remains isolated and is not approved for public launch.
+
 ## Not implemented yet
 
 Email verification, password reset, global API rate limiting, trusted moderator account provisioning, media uploads, permanent account deletion, backups/restore drills, and hosted end-to-end verification remain unimplemented. Authenticated JSON export is implemented at `GET /v1/me/export`. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
