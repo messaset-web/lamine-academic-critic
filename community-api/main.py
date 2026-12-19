@@ -94,7 +94,24 @@ class User(Base):
     profile_visibility:Mapped[str]=mapped_column(String(16),default="public")
     is_active:Mapped[bool]=mapped_column(Boolean,default=True)
     token_version:Mapped[int]=mapped_column(Integer,default=0,nullable=False)
+    email_verified:Mapped[bool]=mapped_column(Boolean,default=False,server_default="false",nullable=False)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
+class AccountToken(Base):
+    """Digest-only, purpose-scoped one-time account token storage."""
+    __tablename__="community_account_tokens"
+    __table_args__=(
+        CheckConstraint("purpose IN ('verify_email','reset_password')",name="ck_community_account_tokens_purpose"),
+        Index("ix_community_account_tokens_user_purpose_created","user_id","purpose","created_at"),
+        Index("ix_community_account_tokens_expiry","expires_at"),
+    )
+    id:Mapped[int]=mapped_column(primary_key=True)
+    user_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),nullable=False,index=True)
+    purpose:Mapped[str]=mapped_column(String(24),nullable=False)
+    token_digest:Mapped[str]=mapped_column(String(64),nullable=False,unique=True,index=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),nullable=False)
+    expires_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
+    consumed_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
 class Post(Base):
     __tablename__="community_posts"
     __table_args__=(CheckConstraint("category IN ('poetry','criticism','prose','thought','other')",name="ck_community_posts_category"),CheckConstraint("visibility IN ('public','followers','friends','private')",name="ck_community_posts_visibility"),Index("ix_community_posts_created_id","created_at","id"))

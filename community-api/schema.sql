@@ -15,6 +15,21 @@ CREATE INDEX IF NOT EXISTS ix_community_login_attempts_created_at
 -- Apply only to a dedicated community database, never the critic application's database.
 CREATE TABLE IF NOT EXISTS community_users (id BIGSERIAL PRIMARY KEY,email VARCHAR(320) NOT NULL UNIQUE,username VARCHAR(32) NOT NULL UNIQUE,display_name VARCHAR(80) NOT NULL,password_hash VARCHAR(255) NOT NULL,bio VARCHAR(500) NOT NULL DEFAULT '',profile_visibility VARCHAR(16) NOT NULL DEFAULT 'public',is_active BOOLEAN NOT NULL DEFAULT TRUE,token_version INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 ALTER TABLE community_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+-- Existing accounts remain unverified until an explicit verification flow succeeds.
+ALTER TABLE community_users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE TABLE IF NOT EXISTS community_account_tokens (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
+  purpose VARCHAR(24) NOT NULL CHECK(purpose IN ('verify_email','reset_password')),
+  token_digest VARCHAR(64) NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  consumed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS ix_community_account_tokens_user_id ON community_account_tokens(user_id);
+CREATE INDEX IF NOT EXISTS ix_community_account_tokens_token_digest ON community_account_tokens(token_digest);
+CREATE INDEX IF NOT EXISTS ix_community_account_tokens_user_purpose_created ON community_account_tokens(user_id,purpose,created_at);
+CREATE INDEX IF NOT EXISTS ix_community_account_tokens_expiry ON community_account_tokens(expires_at);
 CREATE TABLE IF NOT EXISTS community_posts (id BIGSERIAL PRIMARY KEY,author_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,title VARCHAR(180) NOT NULL DEFAULT '',body TEXT NOT NULL,category VARCHAR(24) NOT NULL DEFAULT 'other',visibility VARCHAR(16) NOT NULL DEFAULT 'public',created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_community_posts_author ON community_posts(author_id);
 CREATE INDEX IF NOT EXISTS ix_community_posts_visibility ON community_posts(visibility);
