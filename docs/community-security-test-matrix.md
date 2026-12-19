@@ -99,6 +99,13 @@ These checks run against an isolated SQLite test database. They are not evidence
 - Do not enable real messaging or uploads in the first text-only release.
 - Do not connect a paid provider, provision a database, or change production without explicit owner approval.
 
+## Friend-request concurrency invariant (isolated branch)
+
+- A partial unique index enforces at most one pending request for each unordered user pair, including simultaneous requests sent in opposite directions.
+- The index is defined for both SQLite test metadata and PostgreSQL schema initialization; accepted and rejected history rows are retained, so a fresh request after rejection remains possible.
+- Sending a request maps a uniqueness race to HTTP 409 and rolls back the transaction, including its notification insert.
+- Accept and reject handlers lock the pending request row with `SELECT ... FOR UPDATE` before changing its terminal status. SQLite tests verify lifecycle behavior, but they do not establish PostgreSQL row-lock concurrency; a PostgreSQL integration test remains a release gate.
+
 ## Current known boundary
 
 The live demo is a single-browser localStorage simulation. Its JavaScript checks improve consistency and prevent accidental UI exposure, but a user can alter localStorage or call browser functions directly. It is not suitable for storing confidential work, real private messages, or multiple real users until server-side authentication and database-enforced authorization exist.
