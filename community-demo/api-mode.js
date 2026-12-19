@@ -444,9 +444,16 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     const graph = await state.api.socialGraph({ limit: 100 });
     if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error("The API returned an invalid social graph");
     const currentUserId = Number(state.profile.id);
-    const friendIds = new Set(graph.edges.filter(edge => edge.type === "friend").map(edge =>
-      Number(edge.source) === currentUserId ? Number(edge.target) : Number(edge.source)
-    ));
+    const friendIds = new Set(graph.edges
+      .filter(edge => edge?.type === "friend")
+      .map(edge => {
+        const sourceId = Number(edge.source);
+        const targetId = Number(edge.target);
+        if (sourceId === currentUserId) return targetId;
+        if (targetId === currentUserId) return sourceId;
+        return NaN;
+      })
+      .filter(id => Number.isSafeInteger(id) && id > 0 && id !== currentUserId));
     const select = $("api-message-peer");
     const selected = select.value;
     select.replaceChildren();
