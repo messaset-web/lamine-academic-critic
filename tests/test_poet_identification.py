@@ -220,6 +220,38 @@ class PoetIdentificationTests(unittest.TestCase):
         self.assertGreaterEqual(aldiwan_get.call_count, 1)
 
     @patch("poet_identification._qaf_get")
+    def test_reuses_catalogue_poem_details_across_repeated_search_results(self, qaf_get):
+        def response_for(path, params=None):
+            if path == "/search":
+                return {"data": {"poems": [{"slug": "same-poem", "title": "نتيجة متكررة"}]}}
+            if path == "/poems/same-poem":
+                return {"data": {
+                    "slug": "same-poem",
+                    "title": "نتيجة متكررة",
+                    "poet": {"name": "شاعر محتمل", "slug": "POET"},
+                    "verses": [["نص لا يطابق أي مقطع من النص المرسل"]]
+                }}
+            raise AssertionError("Unexpected catalogue request: " + path)
+
+        qaf_get.side_effect = response_for
+        result = module.identify_poet(
+            "مقطع أول مميز لاختبار نسبة القصيدة "
+            "مقطع ثان مميز لاختبار نسبة القصيدة "
+            "مقطع ثالث مميز لاختبار نسبة القصيدة "
+            "مقطع رابع مميز لاختبار نسبة القصيدة"
+        )
+        self.assertEqual(result["status"], "not_found")
+        detail_calls = [
+            call for call in qaf_get.call_args_list
+            if call.args and call.args[0] == "/poems/same-poem"
+        ]
+        self.assertEqual(len(detail_calls), 1)
+        self.assertEqual(
+            sum(1 for call in qaf_get.call_args_list if call.args and call.args[0] == "/search"),
+            4,
+        )
+
+    @patch("poet_identification._qaf_get")
     def test_returns_poet_only_after_verbatim_excerpt_is_confirmed(self, qaf_get):
         qaf_get.side_effect = [
             {"data": {"poems": [{"slug": "abcd", "title": "قصيدة معروفة"}]}},
