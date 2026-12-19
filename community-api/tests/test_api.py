@@ -1297,6 +1297,13 @@ def test_registration_stays_closed_when_email_verification_is_not_enabled(monkey
     assert response.status_code==503
     assert response.json()==expected
 
+    # A test-only opt-in must never override the production environment.
+    monkeypatch.setenv("COMMUNITY_ENV","production")
+    monkeypatch.setenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","true")
+    response=client.post("/v1/auth/register",json=payload)
+    assert response.status_code==503
+    assert response.json()==expected
+
 def test_registration_and_profile_update_reject_whitespace_only_display_names():
     rejected=client.post("/v1/auth/register",json={
         "email":"blankname@example.com",
