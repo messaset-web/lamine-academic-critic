@@ -149,3 +149,6 @@ The live demo is a single-browser localStorage simulation. Its JavaScript checks
 - `GET /healthz` is a lightweight liveness signal only; it does not claim the database is reachable.
 - `GET /readyz` executes a trivial database query and returns 503 when the configured database cannot be reached. Hosting health checks should use readiness when routing traffic requires database availability, while liveness should not restart a process solely because the database is temporarily unavailable.
 - Regression coverage verifies both probes against the isolated test database. Hosted PostgreSQL connectivity and deployment health remain unverified until an approved deployment exists.
+
+
+- PostgreSQL integration coverage includes concurrent moderator review of one report: one decision succeeds, the competing decision receives `409`, and exactly one audit row is written.

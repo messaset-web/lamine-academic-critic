@@ -221,6 +221,94 @@ def test_concurrent_report_submissions_cannot_exceed_account_hourly_quota():
             setup.close()
 
 
+
+def test_concurrent_moderator_reviews_apply_only_one_decision(monkeypatch):
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    moderator_id = reporter_id = report_id = None
+    worker_count = 2
+    try:
+        moderator = main.User(
+            email=f"moderator-race-{suffix}@example.test",
+            username=f"modrace{suffix}",
+            display_name="Moderator Race",
+            password_hash="test-only",
+        )
+        reporter = main.User(
+            email=f"moderator-reporter-{suffix}@example.test",
+            username=f"modreporter{suffix}",
+            display_name="Report Author",
+            password_hash="test-only",
+        )
+        setup.add_all([moderator, reporter])
+        setup.commit()
+        moderator_id, reporter_id = moderator.id, reporter.id
+        report = main.Report(
+            reporter_id=reporter_id,
+            target_type="post",
+            target_id=876543210,
+            reason="spam",
+            details="concurrent moderator review test",
+            status="pending",
+        )
+        setup.add(report)
+        setup.commit()
+        report_id = report.id
+        monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS", str(moderator_id))
+
+        barrier = threading.Barrier(worker_count)
+        outcomes = []
+
+        def review():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, moderator_id)
+                barrier.wait(timeout=10)
+                result = main.review_report(
+                    report_id,
+                    main.ReportReviewIn(status="reviewed", note="Concurrent review"),
+                    db,
+                    actor,
+                )
+                outcomes.append(("reviewed", result["status"]))
+            except main.HTTPException as exc:
+                db.rollback()
+                outcomes.append(("rejected", exc.status_code))
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(("unexpected", f"{type(exc).__name__}:{exc}"))
+            finally:
+                db.close()
+
+        threads = [threading.Thread(target=review, daemon=True) for _ in range(worker_count)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+
+        assert all(not thread.is_alive() for thread in threads), "moderator review transactions did not finish"
+        assert outcomes.count(("reviewed", "reviewed")) == 1
+        assert outcomes.count(("rejected", 409)) == 1
+        assert not any(item[0] == "unexpected" for item in outcomes)
+        assert setup.scalar(main.select(main.func.count(main.ReportAudit.id)).where(
+            main.ReportAudit.report_id == report_id
+        )) == 1
+        refreshed = setup.get(main.Report, report_id)
+        assert refreshed.status == "reviewed"
+    finally:
+        try:
+            if report_id is not None:
+                setup.query(main.ReportAudit).filter(main.ReportAudit.report_id == report_id).delete(synchronize_session=False)
+                setup.query(main.Report).filter(main.Report.id == report_id).delete(synchronize_session=False)
+            if moderator_id is not None:
+                setup.query(main.User).filter(main.User.id == moderator_id).delete(synchronize_session=False)
+            if reporter_id is not None:
+                setup.query(main.User).filter(main.User.id == reporter_id).delete(synchronize_session=False)
+            setup.commit()
+        finally:
+            setup.close()
+
+
 def test_block_waits_for_inflight_follow_and_revokes_it(monkeypatch):
     suffix = uuid.uuid4().hex[:12]
     setup = main.SessionLocal()
