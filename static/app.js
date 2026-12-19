@@ -251,55 +251,7 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
       reviewLine.textContent = "اجتاز التقرير مرحلة مراجعة نحوية ثانية. هذا لا يعني ضمان خلوّه من الخطأ.";
       resultBox.append(reviewLine);
     }
-    if (url === "/api/prosody" && data.reviewed) {
-      const reviewLine = document.createElement("p");
-      reviewLine.className = "source-note";
-      reviewLine.textContent = "خضع التقطيع لمراجعة عروضية ثانية مستقلة. راجع مواضع التشكيل أو التشطير التي وصفها التقرير بأنها غير محسومة.";
-      resultBox.append(reviewLine);
-    }
-    if (url === "/api/prosody" && data.preflight) {
-      const auditLine = document.createElement("p");
-      auditLine.className = "source-note";
-      const audit = data.preflight;
-      const coverage = audit.all_fully_vocalized
-        ? "التشكيل ظاهر على الحروف وفق الفحص الأولي."
-        : "النص غير مشكول بالكامل؛ التقطيع الصوتي يحتاج إلى مراجعة الضبط.";
-      auditLine.textContent = "الفحص البنيوي: " + String(audit.bayt_count) + " بيتاً. " + coverage;
-      if (Array.isArray(audit.warnings) && audit.warnings.length) {
-        auditLine.textContent += " تنبيهات: " + audit.warnings.join(" ");
-      }
-      resultBox.append(auditLine);
-      if (audit.pattern_consistency) {
-        const consistency = document.createElement("p");
-        consistency.className = "source-note";
-        const sides = ["sadr", "ajuz"].map((side) => {
-          const item = audit.pattern_consistency[side] || {};
-          const label = side === "sadr" ? "الصدور" : "الأعجاز";
-          return label + ": " + (item.comparable_count || 0) + " نمطاً قابلاً للمقارنة، "
-            + (item.distinct_patterns || 0) + " صورة مختلفة، انتظام الصورة الغالبة "
-            + (item.regularity_ratio == null ? "غير محسوب" : Math.round(item.regularity_ratio * 100) + "%")
-            + (Array.isArray(item.irregular_bayts) && item.irregular_bayts.length
-              ? "؛ أبيات تحتاج مراجعة: " + item.irregular_bayts.join("، ") : "");
-        });
-        consistency.textContent = "مقارنة انتظام الأشطر: " + sides.join(" | ") + ". "
-          + String(audit.pattern_consistency.interpretation || "");
-        resultBox.append(consistency);
-      }
-      if (Array.isArray(audit.audit) && audit.audit.length) {
-        const patterns = document.createElement("p");
-        patterns.className = "source-note";
-        patterns.textContent = "المقاطع الصوتية بحسب الحركات المكتوبة (⏑ قصير، – طويل؛ الوقف يحتاج فحصاً منفصلاً): "
-          + audit.audit.map((item) => {
-            const sadr = item.sadr && item.sadr.syllable_pattern
-              ? item.sadr.syllable_pattern : "الصدر غير محسوم";
-            const ajuz = item.ajuz && item.ajuz.syllable_pattern
-              ? item.ajuz.syllable_pattern : "العجز غير محسوم";
-            return "البيت " + String(item.bayt) + ": " + sadr + " / " + ajuz;
-          }).join("؛ ");
-        resultBox.append(patterns);
 
-      }
-    }
   } catch (error) {
     resultBox.textContent = error.message || "حدث خطأ غير متوقع.";
   } finally {
@@ -330,20 +282,6 @@ if (grammarButton) {
 }
 
 
-
-
-const prosodyButton = document.getElementById("prosodyButton");
-if (prosodyButton) {
-  prosodyButton.addEventListener("click", () => {
-    const text = document.getElementById("prosodyText").value.trim();
-    const resultBox = document.getElementById("prosodyResult");
-    if (text.length < 20) {
-      resultBox.textContent = "أدخل قصيدة أو مقطعاً لا يقل عن عشرين حرفاً.";
-      return;
-    }
-    postLanguageTool("/api/prosody", {text}, prosodyButton, resultBox, "قطّع القصيدة وحدّد البحر");
-  });
-}
 
 
 // المرصد الأدبي والفكري: بحث ويب مستقل عن مسار النقد وأدوات اللغة.
