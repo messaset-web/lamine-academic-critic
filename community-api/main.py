@@ -19,7 +19,7 @@ if not DATABASE_URL or not JWT_SECRET:
 else:
     if DATABASE_URL.startswith("postgres://"): DATABASE_URL=DATABASE_URL.replace("postgres://","postgresql+psycopg://",1)
     elif DATABASE_URL.startswith("postgresql://"): DATABASE_URL=DATABASE_URL.replace("postgresql://","postgresql+psycopg://",1)
-    engine=create_engine(DATABASE_URL,pool_pre_ping=True,pool_size=3,max_overflow=2)
+    engine=create_engine(DATABASE_URL,pool_pre_ping=True) if DATABASE_URL.startswith("sqlite") else create_engine(DATABASE_URL,pool_pre_ping=True,pool_size=3,max_overflow=2)
     SessionLocal=sessionmaker(bind=engine,expire_on_commit=False)
 password_hash=PasswordHash.recommended()
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
@@ -85,7 +85,7 @@ def db_session()->Generator[Session,None,None]:
     try: yield db
     finally: db.close()
 def token_for(uid:int)->str:
-    if not JWT_SECRET: raise HTTPException(503,"Authentication is not configured")
+    if len(JWT_SECRET) < 32: raise HTTPException(503,"Authentication secret must contain at least 32 characters")
     now=datetime.now(timezone.utc)
     return jwt.encode({"sub":str(uid),"iat":now,"exp":now+timedelta(hours=2)},JWT_SECRET,algorithm="HS256")
 def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User:
