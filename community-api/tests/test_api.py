@@ -651,3 +651,26 @@ def test_deleting_post_removes_notifications_for_its_likes_and_comments():
     assert all(not (n["kind"]=="like" and n["object_id"]==post_id) for n in after)
     assert all(not (n["kind"]=="comment" and n["object_id"]==post_id) for n in after)
     assert client.get(f"/v1/posts/{post_id}/comments",headers=reader).status_code==404
+
+def test_read_all_does_not_mark_blocked_actor_notifications_as_read():
+    actor_token=register("hiddenactivityactor@example.com","hiddenactivityactor")
+    recipient_token=register("hiddenactivityrecipient@example.com","hiddenactivityrecipient")
+    actor={"Authorization":f"Bearer {actor_token}"}
+    recipient={"Authorization":f"Bearer {recipient_token}"}
+    recipient_id=client.get("/v1/me",headers=recipient).json()["id"]
+
+    assert client.post(f"/v1/users/{recipient_id}/follow",headers=actor).status_code==204
+    visible=client.get("/v1/notifications",headers=recipient).json()["items"]
+    assert len(visible)==1 and visible[0]["kind"]=="follow"
+    notification_id=visible[0]["id"]
+
+    actor_id=client.get("/v1/me",headers=actor).json()["id"]
+    assert client.post(f"/v1/users/{actor_id}/block",headers=recipient).status_code==204
+    assert client.get("/v1/notifications",headers=recipient).json()["items"]==[]
+    assert client.post("/v1/notifications/read-all",headers=recipient).status_code==204
+
+    assert client.delete(f"/v1/users/{actor_id}/block",headers=recipient).status_code==204
+    restored=client.get("/v1/notifications",headers=recipient).json()["items"]
+    item=next((n for n in restored if n["id"]==notification_id),None)
+    assert item is not None
+    assert item["is_read"] is False
