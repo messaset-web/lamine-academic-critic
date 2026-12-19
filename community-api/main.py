@@ -965,11 +965,11 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
         for row in block_rows}
     like_query=select(Reaction.post_id,func.count(Reaction.id)).join(
         User,User.id==Reaction.user_id
-    ).where(Reaction.post_id.in_(post_ids),User.is_active==True)
+    ).where(Reaction.post_id.in_(post_ids),User.is_active==True,User.deleted_at.is_(None))
     comment_query=select(Comment.post_id,func.count(Comment.id)).join(
         User,User.id==Comment.author_id
     ).where(Comment.post_id.in_(post_ids),Comment.moderation_hidden==False,
-        User.is_active==True)
+        User.is_active==True,User.deleted_at.is_(None))
     if blocked_ids:
         like_query=like_query.where(Reaction.user_id.not_in(blocked_ids))
         comment_query=comment_query.where(Comment.author_id.not_in(blocked_ids))
@@ -1069,7 +1069,7 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
             .with_for_update().execution_options(populate_existing=True))
         author=db.get(User,target.author_id) if target else None
         if (not target or target.post_id!=post_id or not post or target.author_id==user.id
-            or not visible(post,user,db) or not author or not author.is_active
+            or not visible(post,user,db) or not account_is_active(author)
             or is_blocked(user.id,author.id,db)
             or (target.moderation_hidden and post.author_id!=user.id)):
             raise HTTPException(404,"Report target not found")
@@ -1206,7 +1206,7 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
     if not account_is_active(target): raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
     if not account_is_active(user): raise HTTPException(401,"Inactive account")
-    if not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
+    if not account_is_active(target) or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
         db.add(Follow(follower_id=user.id,followed_id=target_id)); notify(db,target_id,user.id,"follow")
@@ -1306,7 +1306,7 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
     if not account_is_active(target): raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
     if not account_is_active(user): raise HTTPException(401,"Inactive account")
-    if not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
+    if not account_is_active(target) or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if are_friends(user.id,target_id,db): raise HTTPException(409,"Already friends")
     pending=db.scalar(select(FriendRequest).where(FriendRequest.status=="pending",(
         ((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id)) |

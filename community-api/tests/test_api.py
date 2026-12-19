@@ -2157,3 +2157,22 @@ def test_deleted_at_is_present_in_sqlalchemy_and_forward_schema():
     schema=(Path(__file__).resolve().parents[1]/"schema.sql").read_text()
     assert "ALTER TABLE community_users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;" in schema
     assert "CREATE INDEX IF NOT EXISTS ix_community_users_deleted_at ON community_users(deleted_at);" in schema
+
+ 
+def test_account_token_helpers_refuse_deleted_tombstones():
+    from datetime import datetime, timezone
+    from main import AccountToken, SessionLocal, User
+    from account_token_lifecycle import issue_account_token, consume_account_token
+
+    register("tombstonetoken@example.com","tombstonetoken")
+    with SessionLocal() as db:
+        user=db.scalar(select(User).where(User.email=="tombstonetoken@example.com"))
+        raw=issue_account_token(db,user,AccountToken,"verify_email")
+        db.commit()
+        user.deleted_at=datetime.now(timezone.utc)
+        user.is_active=False
+        db.commit()
+        assert consume_account_token(db,raw,AccountToken,User,"verify_email") is None
+        db.rollback()
+        with pytest.raises(ValueError,match="unavailable account"):
+            issue_account_token(db,user,AccountToken,"reset_password")
