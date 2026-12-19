@@ -341,7 +341,13 @@ _OUT_OF_SCOPE_TERMS = (
 
 
 def _cache_key(query):
-    normalized = re.sub(r"[^\w\s]", " ", query.casefold(), flags=re.UNICODE)
+    """Canonicalize Arabic spelling marks so equivalent queries share cached work."""
+    normalized = str(query or "").casefold()
+    normalized = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", normalized)
+    normalized = normalized.translate(str.maketrans({
+        "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه",
+    }))
+    normalized = re.sub(r"[^\w\s]", " ", normalized, flags=re.UNICODE)
     return " ".join(normalized.split())
 
 
