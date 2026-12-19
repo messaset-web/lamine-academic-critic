@@ -1826,3 +1826,28 @@ def test_deleted_report_target_can_be_dismissed_with_attributed_audit(monkeypatc
     assert entry["previous_status"]=="pending"
     assert entry["new_status"]=="dismissed"
     assert entry["note"]=="Target was deleted before review."
+
+def test_social_read_endpoints_clamp_extreme_page_sizes():
+    token=register("boundedpages@example.com","boundedpages")
+    headers={"Authorization":f"Bearer {token}"}
+    post=client.post("/v1/posts",headers=headers,json={
+        "body":"A post used to verify bounded comment pagination.",
+        "visibility":"public",
+    })
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+
+    bounded_endpoints=[
+        ("/v1/feed",50),
+        ("/v1/graph/me",100),
+        ("/v1/discover/writers",50),
+        ("/v1/feed/recommended",50),
+        (f"/v1/posts/{post_id}/comments",100),
+    ]
+    for endpoint,maximum in bounded_endpoints:
+        oversized=client.get(f"{endpoint}?limit=999999",headers=headers)
+        assert oversized.status_code==200, (endpoint,oversized.text)
+        assert oversized.json()["limit"]==maximum
+        negative=client.get(f"{endpoint}?limit=-999",headers=headers)
+        assert negative.status_code==200, (endpoint,negative.text)
+        assert negative.json()["limit"]==1
