@@ -7,7 +7,7 @@ import jwt
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from pwdlib import PasswordHash
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, select, func, or_, and_, delete
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
@@ -148,6 +148,14 @@ class RegisterIn(BaseModel):
     username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
     display_name:str=Field(min_length=2,max_length=80)
     password:str=Field(min_length=12,max_length=128)
+
+    @field_validator("display_name")
+    @classmethod
+    def display_name_must_contain_text(cls,value:str)->str:
+        value=value.strip()
+        if len(value)<2:
+            raise ValueError("Display name must contain at least two non-whitespace characters")
+        return value
 class LoginIn(BaseModel):
     email:EmailStr
     password:str=Field(min_length=1,max_length=128)
@@ -167,6 +175,14 @@ class ProfileUpdateIn(BaseModel):
     display_name:str=Field(min_length=2,max_length=80)
     bio:str=Field(default="",max_length=500)
     profile_visibility:str=Field(default="public",pattern=r"^(public|followers|friends|private)$")
+
+    @field_validator("display_name")
+    @classmethod
+    def display_name_must_contain_text(cls,value:str)->str:
+        value=value.strip()
+        if len(value)<2:
+            raise ValueError("Display name must contain at least two non-whitespace characters")
+        return value
 def db_session()->Generator[Session,None,None]:
     if len(JWT_SECRET)<32: raise HTTPException(503,"Authentication secret is not configured safely")
     if SessionLocal is None: raise HTTPException(503,"Backend database is not configured")
