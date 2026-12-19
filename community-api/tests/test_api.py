@@ -1437,6 +1437,10 @@ def test_cors_origin_configuration_rejects_wildcards_and_non_origin_urls():
         "https://user:password@literary.example",
         "https://literary.example?mode=api",
         "ftp://literary.example",
+        "https://literary.example:invalid",
+        "https://literary.example:70000",
+        "https:///missing-host",
+        "https://literary.example\n.evil.example",
     ):
         with pytest.raises(RuntimeError, match="COMMUNITY_CORS_ORIGINS"):
             main.parse_cors_origins(unsafe)
