@@ -741,11 +741,19 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     catch (error) { message(error.message || "تعذر تحديث الساحة.", true); }
     finally { setBusy(false); }
   });
-  $("api-logout").addEventListener("click", () => {
-    state.api?.clearSession(); state.profile = null; state.posts = [];
+  $("api-logout").addEventListener("click", async () => {
+    if (state.busy) return;
+    setBusy(true);
+    let remoteRevoked = false;
+    try { if (state.api?.authenticated) { await state.api.logout(); remoteRevoked = true; } }
+    catch (error) { message("تعذر إبطال الجلسة على الخادم؛ مُسح الرمز محليًا فقط، وقد يظل صالحًا حتى انتهاء مدته.", true); }
+    finally { state.api?.clearSession(); setBusy(false); }
+    state.profile = null; state.posts = [];
     $("api-password").value = ""; $("api-profile-panel").hidden = true;
     $("api-community-panel").hidden = true; $("api-login-panel").hidden = true;
     $("api-connection").textContent = "انتهت الجلسة. يمكنك الاتصال مجددًا.";
-    $("api-feed").replaceChildren(); $("api-writer-detail").replaceChildren(); $("api-writer-detail").hidden = true; message("تم مسح رمز الجلسة من ذاكرة الصفحة.");
+    $("api-feed").replaceChildren(); $("api-writer-detail").replaceChildren(); $("api-writer-detail").hidden = true;
+    if (remoteRevoked) message("تم إبطال جميع جلسات هذا الحساب على الخادم، ثم مسح الرمز من الصفحة.");
+    else if (!state.api?.authenticated) message("انتهت الجلسة المحلية. لم يتأكد إبطال الجلسة على الخادم.");
   });
 }
