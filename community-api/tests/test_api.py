@@ -418,6 +418,31 @@ def test_social_graph_returns_relationship_edges_without_private_profile_leaks()
     assert data["bounded"] is True
 
 
+def test_posts_and_comments_reject_whitespace_only_bodies():
+    token=register("blankcontentwriter@example.com","blankcontentwriter")
+    headers={"Authorization":f"Bearer {token}"}
+    blank_post=client.post("/v1/posts",headers=headers,json={"body":"       "})
+    assert blank_post.status_code==422
+    valid_post=client.post("/v1/posts",headers=headers,json={"body":"A valid literary post"})
+    assert valid_post.status_code==201, valid_post.text
+    post_id=valid_post.json()["id"]
+
+    blank_comment=client.post(
+        f"/v1/posts/{post_id}/comments",headers=headers,json={"body":"       "}
+    )
+    assert blank_comment.status_code==422
+    valid_comment=client.post(
+        f"/v1/posts/{post_id}/comments",headers=headers,json={"body":"A valid comment"}
+    )
+    assert valid_comment.status_code==201, valid_comment.text
+
+    assert client.patch(
+        f"/v1/posts/{post_id}",headers=headers,json={"body":"       "}
+    ).status_code==422
+    assert client.patch(
+        f"/v1/comments/{valid_comment.json()['id']}",headers=headers,json={"body":"       "}
+    ).status_code==422
+
 def test_post_and_comment_mutations_are_owner_only():
     author_token=register("manageauthor@example.com","manageauthor")
     reader_token=register("managereader@example.com","managereader")
