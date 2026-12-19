@@ -418,7 +418,9 @@ def _validate_citations(answer, source_count):
                 continue
             start, end = endpoints
             # Never expand an unbounded/descending range from model output.
-            if end < start or end - start > source_count:
+            if end < start:
+                numbers.add(0)
+            elif end - start > source_count:
                 numbers.update(endpoints)
             else:
                 numbers.update(range(start, end + 1))
