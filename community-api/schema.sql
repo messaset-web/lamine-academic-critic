@@ -28,7 +28,9 @@ ON community_friend_requests (
 WHERE status = 'pending';
 CREATE TABLE IF NOT EXISTS community_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,body VARCHAR(4000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),CHECK(sender_id<>recipient_id));
 CREATE INDEX IF NOT EXISTS ix_community_messages_sender_recipient_created ON community_messages(sender_id,recipient_id,created_at);
+CREATE INDEX IF NOT EXISTS ix_community_messages_sender_recipient_created_id ON community_messages(sender_id,recipient_id,created_at,id);
 CREATE INDEX IF NOT EXISTS ix_community_messages_recipient_sender_created ON community_messages(recipient_id,sender_id,created_at);
+CREATE INDEX IF NOT EXISTS ix_community_messages_recipient_sender_created_id ON community_messages(recipient_id,sender_id,created_at,id);
 
 
 -- Private activity notifications; only the recipient may list or mark these rows.
@@ -44,6 +46,8 @@ CREATE TABLE IF NOT EXISTS community_notifications (
 );
 CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_created
   ON community_notifications(recipient_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_created_id
+  ON community_notifications(recipient_id, created_at, id);
 CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_unread
   ON community_notifications(recipient_id, is_read);
 
@@ -64,6 +68,7 @@ CREATE TABLE IF NOT EXISTS community_reports (
 );
 CREATE INDEX IF NOT EXISTS ix_community_reports_target ON community_reports(target_type,target_id);
 CREATE INDEX IF NOT EXISTS ix_community_reports_status_created ON community_reports(status,created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_community_reports_status_created_id ON community_reports(status,created_at,id);
 
 
 -- Moderator decisions are append-only audit records tied to a report and moderator account.
@@ -78,6 +83,8 @@ CREATE TABLE IF NOT EXISTS community_report_audit (
 );
 CREATE INDEX IF NOT EXISTS ix_community_report_audit_report_created
   ON community_report_audit(report_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_community_report_audit_report_created_id
+  ON community_report_audit(report_id,created_at,id);
 
 
 -- Defense in depth: enforce profile and post enum values in PostgreSQL too.
