@@ -1043,6 +1043,55 @@ def test_successful_login_clears_only_the_matching_email_ip_failure_history():
         assert response.status_code==401, response.text
 
 
+
+def test_login_rate_limit_window_expires_after_fifteen_minutes():
+    register("window-expiry@example.com","windowexpiry")
+    email="window-expiry@example.com"
+    email_key=main.hmac.new(main.JWT_SECRET.encode(),("email:"+email).encode(),main.hashlib.sha256).hexdigest()
+    ip_key=main.hmac.new(main.JWT_SECRET.encode(),("ip:testclient").encode(),main.hashlib.sha256).hexdigest()
+    expired_at=main.datetime.now(main.timezone.utc)-main.timedelta(minutes=16)
+    with main.SessionLocal() as db:
+        db.execute(main.delete(main.LoginAttempt).where(main.LoginAttempt.email_key==email_key))
+        db.add_all([main.LoginAttempt(email_key=email_key,ip_key=ip_key,created_at=expired_at) for _ in range(10)])
+        db.commit()
+    response=client.post("/v1/auth/login",json={"email":email,"password":"wrong-password"})
+    assert response.status_code==401, response.text
+    assert response.json()=={"detail":"Incorrect email or password"}
+
+
+def test_login_ip_limit_counts_failures_across_distinct_emails():
+    ip_key=main.hmac.new(main.JWT_SECRET.encode(),("ip:testclient").encode(),main.hashlib.sha256).hexdigest()
+    with main.SessionLocal() as db:
+        db.execute(main.delete(main.LoginAttempt).where(main.LoginAttempt.ip_key==ip_key))
+        db.commit()
+    try:
+        for attempt in range(30):
+            response=client.post("/v1/auth/login",json={
+                "email":f"ip-bucket-{attempt}@example.com","password":"wrong-password"
+            })
+            assert response.status_code==401, (attempt,response.text)
+        limited=client.post("/v1/auth/login",json={
+            "email":"ip-bucket-final@example.com","password":"wrong-password"
+        })
+        assert limited.status_code==429
+        assert limited.headers["retry-after"]=="900"
+    finally:
+        with main.SessionLocal() as db:
+            db.execute(main.delete(main.LoginAttempt).where(main.LoginAttempt.ip_key==ip_key))
+            db.commit()
+
+
+def test_unknown_and_known_accounts_share_the_same_failed_login_response():
+    register("generic-denial@example.com","genericdenial")
+    known=client.post("/v1/auth/login",json={
+        "email":"generic-denial@example.com","password":"incorrect-password"
+    })
+    unknown=client.post("/v1/auth/login",json={
+        "email":"does-not-exist-generic@example.com","password":"incorrect-password"
+    })
+    assert known.status_code==unknown.status_code==401
+    assert known.json()==unknown.json()=={"detail":"Incorrect email or password"}
+
 def test_login_fails_closed_for_corrupted_stored_password_hash():
     register("corruptedhash@example.com","corruptedhash")
     with main.SessionLocal() as db:
