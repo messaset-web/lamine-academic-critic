@@ -1,0 +1,92 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/i)?.[1];
+if (!script) throw new Error('Could not find the application script.');
+const start = script.indexOf('function isRecord(v)');
+const end = script.indexOf('function addNotice(');
+if (start < 0 || end <= start) throw new Error('Could not isolate data recovery helpers.');
+const helpers = script.slice(start, end);
+
+const seed = {
+  me: { name: 'Demo', username: 'demo_user', bio: '' },
+  people: [{ id: 'p1', name: 'Writer', following: false }],
+  posts: [{ id: 's1', author: 'p1', title: 'Seed', body: 'Seed body', public: true, likes: 1, comments: [] }],
+  messages: []
+};
+
+function makeHarness(storage, initialState = null) {
+  const alerts = [];
+  const state = initialState || {};
+  const api = new Function(
+    'seed', 'structuredClone', 'friendshipKey', 'KEY', 'localStorage', 'state', 'alert',
+    helpers + '; return { normalizeState, load, save };'
+  )(
+    seed,
+    structuredClone,
+    (a, b) => [a, b].sort().join('|'),
+    'demo-key',
+    storage,
+    state,
+    message => alerts.push(message)
+  );
+  return { ...api, alerts, state };
+}
+
+test('normalizes an older saved state without losing its existing work', () => {
+  const saved = {
+    me: { name: 'Writer A', username: 'writer_a' },
+    people: [{ id: 'p1', name: 'Writer B' }],
+    posts: [{ id: 'u1', author: 'me', title: 'Kept title', body: 'Kept poem', public: false, comments: null }],
+    messages: []
+  };
+  const h = makeHarness({ getItem: () => JSON.stringify(saved), setItem: () => {} });
+  const loaded = h.load();
+  assert.equal(loaded.posts[0].body, 'Kept poem');
+  assert.equal(loaded.posts[0].visibility, 'private');
+  assert.deepEqual(loaded.posts[0].comments, []);
+  assert.equal(loaded.schemaVersion, 2);
+  assert.ok(Array.isArray(loaded.friendRequests));
+  assert.ok(Array.isArray(loaded.trash));
+});
+
+test('repairs malformed records while retaining valid posts', () => {
+  const h = makeHarness({ getItem: () => JSON.stringify({
+    me: null, people: [null, { id: 'p2' }],
+    posts: [null, { id: 'p9', author: 'me', body: 'Important text', likes: 'bad', comments: 'bad', visibility: 'unknown' }],
+    messages: [{ items: 'bad' }]
+  }), setItem: () => {} });
+  const loaded = h.load();
+  assert.equal(loaded.posts.length, 1);
+  assert.equal(loaded.posts[0].body, 'Important text');
+  assert.equal(loaded.posts[0].likes, 0);
+  assert.equal(loaded.posts[0].visibility, 'private');
+  assert.deepEqual(loaded.posts[0].comments, []);
+  assert.deepEqual(loaded.messages[0].items, []);
+});
+
+test('backs up invalid JSON before returning a clean demo state', () => {
+  const values = new Map([['demo-key', '{broken json']]);
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const h = makeHarness(storage);
+  const loaded = h.load();
+  assert.equal(values.get('demo-key.recovery'), '{broken json');
+  assert.equal(loaded.me.username, 'demo_user');
+  assert.equal(loaded.posts[0].id, 's1');
+});
+
+test('falls back safely when browser storage cannot be read', () => {
+  const storage = { getItem: () => { throw new Error('storage blocked'); }, setItem: () => { throw new Error('storage blocked'); } };
+  const h = makeHarness(storage);
+  assert.equal(h.load().posts[0].id, 's1');
+});
+
+test('reports a save failure instead of claiming the write succeeded', () => {
+  const storage = { getItem: () => null, setItem: () => { throw new Error('quota exceeded'); } };
+  const h = makeHarness(storage, { me: { name: 'Test' } });
+  assert.equal(h.save(), false);
+  assert.equal(h.alerts.length, 1);
+});
