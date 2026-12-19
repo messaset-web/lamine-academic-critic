@@ -99,7 +99,7 @@ class MessageIn(BaseModel): body:str=Field(min_length=1,max_length=4000)
 class ProfileUpdateIn(BaseModel):
     display_name:str=Field(min_length=2,max_length=80)
     bio:str=Field(default="",max_length=500)
-    profile_visibility:str=Field(default="public",pattern=r"^(public|followers|private)$")
+    profile_visibility:str=Field(default="public",pattern=r"^(public|followers|friends|private)$")
 def db_session()->Generator[Session,None,None]:
     if len(JWT_SECRET)<32: raise HTTPException(503,"Authentication secret is not configured safely")
     if SessionLocal is None: raise HTTPException(503,"Backend database is not configured")
