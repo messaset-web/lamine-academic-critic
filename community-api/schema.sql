@@ -1,3 +1,15 @@
+-- Persistent login abuse controls. Only keyed HMAC identifiers are stored.
+CREATE TABLE IF NOT EXISTS community_login_attempts (
+  id BIGSERIAL PRIMARY KEY,
+  email_key VARCHAR(64) NOT NULL,
+  ip_key VARCHAR(64) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_community_login_attempts_email_created
+  ON community_login_attempts(email_key,created_at);
+CREATE INDEX IF NOT EXISTS ix_community_login_attempts_ip_created
+  ON community_login_attempts(ip_key,created_at);
+
 -- Apply only to a dedicated community database, never the critic application's database.
 CREATE TABLE IF NOT EXISTS community_users (id BIGSERIAL PRIMARY KEY,email VARCHAR(320) NOT NULL UNIQUE,username VARCHAR(32) NOT NULL UNIQUE,display_name VARCHAR(80) NOT NULL,password_hash VARCHAR(255) NOT NULL,bio VARCHAR(500) NOT NULL DEFAULT '',profile_visibility VARCHAR(16) NOT NULL DEFAULT 'public',is_active BOOLEAN NOT NULL DEFAULT TRUE,token_version INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 ALTER TABLE community_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;

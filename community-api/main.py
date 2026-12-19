@@ -1,11 +1,13 @@
 """Isolated first backend slice for the literary community; not wired to the demo UI."""
 from __future__ import annotations
 import os
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 from urllib.parse import urlsplit
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -68,6 +70,17 @@ def parse_cors_origins(raw:str)->list[str]:
 origins=parse_cors_origins(os.getenv("COMMUNITY_CORS_ORIGINS",""))
 if origins: app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
 class Base(DeclarativeBase): pass
+class LoginAttempt(Base):
+    __tablename__="community_login_attempts"
+    __table_args__=(
+        Index("ix_community_login_attempts_email_created","email_key","created_at"),
+        Index("ix_community_login_attempts_ip_created","ip_key","created_at"),
+    )
+    id:Mapped[int]=mapped_column(primary_key=True)
+    email_key:Mapped[str]=mapped_column(String(64),nullable=False)
+    ip_key:Mapped[str]=mapped_column(String(64),nullable=False)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),nullable=False)
+
 class User(Base):
     __tablename__="community_users"
     __table_args__=(CheckConstraint("profile_visibility IN ('public','followers','friends','private')",name="ck_community_users_profile_visibility"),)
@@ -435,8 +448,24 @@ def register(data:RegisterIn,db:Session=Depends(db_session)):
         raise HTTPException(409,"Email or username is already registered")
     return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200,"notice":"Testing only: email verification and password recovery are not implemented."}
 @app.post("/v1/auth/login")
-def login(data:LoginIn,db:Session=Depends(db_session)):
-    user=db.scalar(select(User).where(User.email==str(data.email).lower()))
+def login(data:LoginIn,request:Request,db:Session=Depends(db_session)):
+    # HMAC identifiers so raw email addresses and client IPs are never stored
+    # in the persistent abuse-control table.
+    normalized_email=str(data.email).lower()
+    remote_host=request.client.host if request.client else "unknown"
+    email_key=hmac.new(JWT_SECRET.encode(),("email:"+normalized_email).encode(),hashlib.sha256).hexdigest()
+    ip_key=hmac.new(JWT_SECRET.encode(),("ip:"+remote_host).encode(),hashlib.sha256).hexdigest()
+    now=datetime.now(timezone.utc)
+    window_start=now-timedelta(minutes=15)
+    email_attempts=db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.email_key==email_key,LoginAttempt.created_at>=window_start
+    )) or 0
+    ip_attempts=db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.ip_key==ip_key,LoginAttempt.created_at>=window_start
+    )) or 0
+    if email_attempts>=10 or ip_attempts>=30:
+        raise HTTPException(429,"Too many login attempts. Try again later.",headers={"Retry-After":"900"})
+    user=db.scalar(select(User).where(User.email==normalized_email))
     # Always perform one password-hash verification, even when the account is
     # absent, so the response path does not immediately reveal account existence.
     stored_hash=user.password_hash if user else DUMMY_PASSWORD_HASH
@@ -448,7 +477,16 @@ def login(data:LoginIn,db:Session=Depends(db_session)):
         password_hash.verify(data.password,DUMMY_PASSWORD_HASH)
         password_valid=False
     if not user or not password_valid or not user.is_active:
+        db.add(LoginAttempt(email_key=email_key,ip_key=ip_key,created_at=now))
+        # Bound table growth while retaining enough history for the 15-minute window.
+        db.execute(delete(LoginAttempt).where(LoginAttempt.created_at<now-timedelta(days=1)))
+        db.commit()
         raise HTTPException(401,"Incorrect email or password")
+    # A successful login clears only this email/IP pair's failed-attempt history.
+    db.execute(delete(LoginAttempt).where(
+        LoginAttempt.email_key==email_key,LoginAttempt.ip_key==ip_key
+    ))
+    db.commit()
     return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200}
 @app.post("/v1/auth/logout",status_code=204)
 def logout(db:Session=Depends(db_session),user:User=Depends(current_user)):

@@ -1001,6 +1001,47 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     assert all(item["user"]["id"]!=target_id for item in discovered.json()["items"])
 
 
+def test_login_persists_rate_limits_for_email_and_client_ip():
+    register("ratelimit@example.com","ratelimit")
+    payload={"email":"ratelimit@example.com","password":"wrong-password"}
+    for attempt in range(10):
+        response=client.post("/v1/auth/login",json=payload)
+        assert response.status_code==401, (attempt,response.text)
+        assert response.json()=={"detail":"Incorrect email or password"}
+
+    limited=client.post("/v1/auth/login",json=payload)
+    assert limited.status_code==429
+    assert limited.json()=={"detail":"Too many login attempts. Try again later."}
+    assert limited.headers["retry-after"]=="900"
+
+    # Unknown addresses receive the same generic lockout response.
+    unknown=client.post("/v1/auth/login",json={
+        "email":"ratelimit@example.com","password":"anything-else"
+    })
+    assert unknown.status_code==429
+    with main.SessionLocal() as db:
+        rows=db.scalars(select(main.LoginAttempt)).all()
+        assert len(rows)==10
+        assert all(len(row.email_key)==64 and len(row.ip_key)==64 for row in rows)
+        assert all("ratelimit@example.com" not in row.email_key for row in rows)
+
+
+def test_successful_login_clears_only_the_matching_email_ip_failure_history():
+    token=register("ratelimit-reset@example.com","ratelimitreset")
+    bad={"email":"ratelimit-reset@example.com","password":"incorrect"}
+    for _ in range(9):
+        assert client.post("/v1/auth/login",json=bad).status_code==401
+
+    good=client.post("/v1/auth/login",json={
+        "email":"ratelimit-reset@example.com","password":"strong-test-password-123"
+    })
+    assert good.status_code==200, good.text
+    assert good.json()["access_token"]
+    for _ in range(9):
+        response=client.post("/v1/auth/login",json=bad)
+        assert response.status_code==401, response.text
+
+
 def test_login_fails_closed_for_corrupted_stored_password_hash():
     register("corruptedhash@example.com","corruptedhash")
     with main.SessionLocal() as db:
