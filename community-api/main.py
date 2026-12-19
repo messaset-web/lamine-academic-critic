@@ -605,11 +605,13 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
 @app.get("/v1/friend-requests/incoming")
 def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_user)):
     rows=db.scalars(select(FriendRequest).where(FriendRequest.recipient_id==user.id,FriendRequest.status=="pending").order_by(FriendRequest.created_at.desc()).limit(100)).all()
-    return {"items":[{"id":r.id,"sender":public_user(db.get(User,r.sender_id)),"created_at":r.created_at} for r in rows if db.get(User,r.sender_id)]}
+    return {"items":[{"id":r.id,"sender":public_user(sender),"created_at":r.created_at} for r in rows if (sender:=db.get(User,r.sender_id)) and sender.is_active and not is_blocked(user.id,sender.id,db)]}
 @app.post("/v1/friend-requests/{request_id}/accept")
 def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     req=db.get(FriendRequest,request_id)
     if not req or req.recipient_id!=user.id or req.status!="pending": raise HTTPException(404,"Pending request not found")
+    sender=db.get(User,req.sender_id)
+    if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="accepted"; notify(db,req.sender_id,user.id,"friend_accept",req.id); db.commit()
     return {"id":req.id,"status":req.status}
 @app.post("/v1/friend-requests/{request_id}/reject")
@@ -620,7 +622,8 @@ def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
     return {"id":req.id,"status":req.status}
 @app.get("/v1/messages/{peer_id}")
 def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    if peer_id==user.id or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship and no active block")
+    peer=db.get(User,peer_id)
+    if peer_id==user.id or not peer or not peer.is_active or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     limit=max(1,min(limit,100))
     rows=db.scalars(select(DirectMessage).where(
         ((DirectMessage.sender_id==user.id)&(DirectMessage.recipient_id==peer_id)) |
@@ -630,7 +633,7 @@ def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:Us
     return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,"body":m.body,"created_at":m.created_at} for m in rows]}
 @app.post("/v1/messages/{peer_id}",status_code=201)
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    if peer_id==user.id or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship and no active block")
-    if not db.get(User,peer_id): raise HTTPException(404,"User not found")
+    peer=db.get(User,peer_id)
+    if peer_id==user.id or not peer or not peer.is_active or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.flush(); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)
     return {"id":msg.id,"sender_id":msg.sender_id,"recipient_id":msg.recipient_id,"body":msg.body,"created_at":msg.created_at}
