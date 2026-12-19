@@ -11,6 +11,7 @@ from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 DATABASE_URL=os.environ.get("DATABASE_URL","")
 JWT_SECRET=os.environ.get("COMMUNITY_JWT_SECRET","")
@@ -19,7 +20,7 @@ if not DATABASE_URL or not JWT_SECRET:
 else:
     if DATABASE_URL.startswith("postgres://"): DATABASE_URL=DATABASE_URL.replace("postgres://","postgresql+psycopg://",1)
     elif DATABASE_URL.startswith("postgresql://"): DATABASE_URL=DATABASE_URL.replace("postgresql://","postgresql+psycopg://",1)
-    engine=create_engine(DATABASE_URL,pool_pre_ping=True) if DATABASE_URL.startswith("sqlite") else create_engine(DATABASE_URL,pool_pre_ping=True,pool_size=3,max_overflow=2)
+    engine=create_engine(DATABASE_URL,connect_args={"check_same_thread":False},poolclass=StaticPool) if DATABASE_URL.startswith("sqlite") else create_engine(DATABASE_URL,pool_pre_ping=True,pool_size=3,max_overflow=2)
     SessionLocal=sessionmaker(bind=engine,expire_on_commit=False)
 password_hash=PasswordHash.recommended()
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
