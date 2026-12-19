@@ -1,0 +1,44 @@
+import os
+os.environ["DATABASE_URL"]="sqlite://"
+os.environ["COMMUNITY_JWT_SECRET"]="test-only-secret-that-is-at-least-32-characters-long"
+
+from fastapi.testclient import TestClient
+from main import Base, engine, app
+
+Base.metadata.create_all(bind=engine)
+client=TestClient(app)
+
+def register(email, username):
+    response=client.post("/v1/auth/register",json={"email":email,"username":username,"display_name":username.title(),"password":"strong-test-password-123"})
+    assert response.status_code==201, response.text
+    return response.json()["access_token"]
+
+def test_accounts_posts_visibility_and_follow_flow():
+    author_token=register("writer@example.test","writer")
+    reader_token=register("reader@example.test","reader")
+    author={"Authorization":f"Bearer {author_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+
+    created=client.post("/v1/posts",headers=author,json={"title":"قصيدة","body":"نص أدبي","category":"poetry","visibility":"followers"})
+    assert created.status_code==201
+    post_id=created.json()["id"]
+    assert client.get("/v1/feed",headers=reader).json()["items"]==[]
+
+    followed=client.post(f"/v1/users/{created.json()['author']['id']}/follow",headers=reader)
+    # A user cannot follow the author id returned for the currently authenticated author.
+    assert followed.status_code==204
+    feed=client.get("/v1/feed",headers=reader).json()["items"]
+    assert len(feed)==1 and feed[0]["id"]==post_id
+
+    comment=client.post(f"/v1/posts/{post_id}/comments",headers=reader,json={"body":"قراءة أولى"})
+    assert comment.status_code==201
+    assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
+    assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
+
+def test_private_posts_are_not_visible_to_other_accounts():
+    author_token=register("private@example.test","privatewriter")
+    reader_token=register("guest@example.test","guestwriter")
+    response=client.post("/v1/posts",headers={"Authorization":f"Bearer {author_token}"},json={"body":"خاص","visibility":"private"})
+    assert response.status_code==201
+    feed=client.get("/v1/feed",headers={"Authorization":f"Bearer {reader_token}"}).json()["items"]
+    assert all(item["id"]!=response.json()["id"] for item in feed)
