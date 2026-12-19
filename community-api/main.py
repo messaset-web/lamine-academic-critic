@@ -100,6 +100,7 @@ class Notification(Base):
     actor_id:Mapped[int|None]=mapped_column(ForeignKey("community_users.id",ondelete="SET NULL"),nullable=True)
     kind:Mapped[str]=mapped_column(String(24),index=True)
     object_id:Mapped[int|None]=mapped_column(nullable=True)
+    related_id:Mapped[int|None]=mapped_column(nullable=True)
     is_read:Mapped[bool]=mapped_column(Boolean,default=False,index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
 class Report(Base):
@@ -181,9 +182,9 @@ def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User
     user=db.get(User,uid)
     if not user or not user.is_active: raise HTTPException(401,"Account unavailable")
     return user
-def notify(db:Session,recipient_id:int,actor_id:int|None,kind:str,object_id:int|None=None)->None:
+def notify(db:Session,recipient_id:int,actor_id:int|None,kind:str,object_id:int|None=None,related_id:int|None=None)->None:
     if recipient_id!=actor_id:
-        db.add(Notification(recipient_id=recipient_id,actor_id=actor_id,kind=kind,object_id=object_id))
+        db.add(Notification(recipient_id=recipient_id,actor_id=actor_id,kind=kind,object_id=object_id,related_id=related_id))
 def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio,"profile_visibility":u.profile_visibility}
 def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
@@ -573,7 +574,10 @@ def add_comment(post_id:int,data:CommentIn,db:Session=Depends(db_session),user:U
     if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
     body=data.body.strip()
     if not body: raise HTTPException(422,"Comment cannot be empty")
-    c=Comment(post_id=post_id,author_id=user.id,body=body); db.add(c); notify(db,p.author_id,user.id,"comment",post_id); db.commit(); db.refresh(c)
+    c=Comment(post_id=post_id,author_id=user.id,body=body)
+    db.add(c); db.flush()
+    notify(db,p.author_id,user.id,"comment",post_id,related_id=c.id)
+    db.commit(); db.refresh(c)
     return {"id":c.id,"post_id":post_id,"author":public_user(user),"body":c.body,"created_at":c.created_at}
 @app.patch("/v1/comments/{comment_id}")
 def update_comment(comment_id:int,data:CommentIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -589,6 +593,7 @@ def delete_comment(comment_id:int,db:Session=Depends(db_session),user:User=Depen
     comment=db.get(Comment,comment_id)
     if not comment: raise HTTPException(404,"Comment not found")
     if comment.author_id!=user.id: raise HTTPException(403,"Only the comment author can delete it")
+    db.execute(delete(Notification).where(Notification.kind=="comment",Notification.related_id==comment.id))
     db.delete(comment); db.commit()
     return None
 @app.post("/v1/posts/{post_id}/like",status_code=204)
