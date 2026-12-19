@@ -1639,3 +1639,107 @@ def test_concurrent_action_and_dismiss_cannot_leave_report_and_target_inconsiste
             setup.commit()
         finally:
             setup.close()
+
+def test_post_report_rejects_reporter_suspended_while_waiting_for_quota_lock(monkeypatch):
+    """A reporter suspended during quota-lock wait must not submit a post report."""
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    reporter_id = author_id = post_id = None
+    lock_attempted = threading.Event()
+    outcomes = []
+    original_lock_user = main.lock_user
+    thread = None
+    try:
+        reporter = main.User(
+            email=f"post-report-r-{suffix}@example.test",
+            username=f"postreportr{suffix}",
+            display_name="Post Reporter",
+            password_hash="test-only",
+        )
+        author = main.User(
+            email=f"post-report-a-{suffix}@example.test",
+            username=f"postreporta{suffix}",
+            display_name="Post Author",
+            password_hash="test-only",
+        )
+        setup.add_all([reporter, author])
+        setup.commit()
+        reporter_id, author_id = reporter.id, author.id
+        post = main.Post(
+            author_id=author_id, body="Post to report", visibility="public"
+        )
+        setup.add(post)
+        setup.commit()
+        post_id = post.id
+
+        setup.execute(
+            main.select(main.User).where(main.User.id == reporter_id).with_for_update()
+        ).scalar_one()
+
+        def signal_lock_attempt(db, user_id):
+            lock_attempted.set()
+            return original_lock_user(db, user_id)
+
+        monkeypatch.setattr(main, "lock_user", signal_lock_attempt)
+
+        def submit():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, reporter_id)
+                main.submit_report(
+                    main.ReportIn(
+                        target_type="post",
+                        target_id=post_id,
+                        reason="spam",
+                        details="Reporter suspension race",
+                    ),
+                    db,
+                    actor,
+                )
+                outcomes.append("created")
+            except main.HTTPException as exc:
+                db.rollback()
+                outcomes.append(("rejected", exc.status_code))
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(("unexpected", f"{type(exc).__name__}:{exc}"))
+            finally:
+                db.close()
+
+        thread = threading.Thread(target=submit, daemon=True)
+        thread.start()
+        assert lock_attempted.wait(timeout=5), "report did not attempt reporter quota lock"
+
+        reporter.is_active = False
+        setup.commit()
+        thread.join(timeout=10)
+        assert not thread.is_alive(), "report transaction did not finish"
+        assert outcomes == [("rejected", 401)], outcomes
+        assert setup.scalar(main.select(main.func.count(main.Report.id)).where(
+            main.Report.reporter_id == reporter_id,
+            main.Report.target_type == "post",
+            main.Report.target_id == post_id,
+        )) == 0
+    finally:
+        if thread is not None:
+            thread.join(timeout=5)
+        try:
+            if reporter_id is not None:
+                setup.query(main.Report).filter(
+                    main.Report.reporter_id == reporter_id
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(
+                    main.User.id == reporter_id
+                ).delete(synchronize_session=False)
+            if post_id is not None:
+                setup.query(main.Post).filter(
+                    main.Post.id == post_id
+                ).delete(synchronize_session=False)
+            if author_id is not None:
+                setup.query(main.User).filter(
+                    main.User.id == author_id
+                ).delete(synchronize_session=False)
+            setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "lock_user", original_lock_user)

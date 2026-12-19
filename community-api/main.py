@@ -380,8 +380,9 @@ def lock_user_pair(db:Session,a:int,b:int)->None:
         .with_for_update().execution_options(populate_existing=True)).all()
 
 def lock_user(db:Session,user_id:int)->None:
-    """Serialize per-account quota checks across concurrent PostgreSQL transactions."""
-    db.scalar(select(User.id).where(User.id==user_id).with_for_update())
+    """Serialize per-account quota checks and refresh account state after waiting."""
+    db.scalar(select(User).where(User.id==user_id).with_for_update()
+        .execution_options(populate_existing=True))
 
 def notification_actor_visible(recipient_id:int):
     """Shared visibility predicate for listing and acknowledging notifications."""
@@ -763,6 +764,8 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
             raise HTTPException(401,"Inactive account")
     else:
         lock_user(db,user.id)
+        if not user.is_active:
+            raise HTTPException(401,"Inactive account")
     now=datetime.now(timezone.utc)
     recent=db.scalar(select(func.count(Report.id)).where(
         Report.reporter_id==user.id,Report.created_at>=now-timedelta(hours=1)
