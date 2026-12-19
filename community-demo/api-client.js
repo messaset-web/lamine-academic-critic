@@ -97,6 +97,10 @@ export class LiteraryCommunityApi {
   }
 
   me() { return this.request("/v1/me"); }
+  async logout() {
+    try { return await this.request("/v1/auth/logout", { method: "POST" }); }
+    finally { this.clearSession(); }
+  }
   exportMyData() { return this.request("/v1/me/export"); }
   updateMe(patch) { return this.request("/v1/me", { method: "PATCH", body: patch }); }
   profile(username) { return this.request(`/v1/users/${encodeURIComponent(username)}`); }
