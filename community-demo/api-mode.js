@@ -1,3 +1,4 @@
+if (new URLSearchParams(location.search).get("mode") === "api") {
 import { LiteraryCommunityApi } from "./api-client.js";
 
 const root = document.body;
@@ -125,3 +126,5 @@ $("api-logout").addEventListener("click", () => {
   $("api-connection").textContent = "انتهت الجلسة. يمكنك الاتصال مجددًا.";
   message("تم مسح رمز الجلسة من ذاكرة الصفحة.");
 });
+
+}
