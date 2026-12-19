@@ -389,3 +389,46 @@ def test_moderation_review_is_closed_by_default_and_audited_when_allowlisted(mon
     assert reviewed.json()["status"]=="dismissed"
     assert client.patch(f"/v1/moderation/reports/{report_id}",headers=reporter,
         json={"status":"actioned"}).status_code==409
+
+
+def test_moderator_action_hides_reported_post_and_exposes_audit(monkeypatch):
+    reporter_token=register("actionreporter@example.com","actionreporter")
+    author_token=register("actionauthor@example.com","actionauthor")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    post=client.post("/v1/posts",headers=author,json={"body":"This should disappear after a moderator action","visibility":"public"})
+    assert post.status_code==201
+    post_id=post.json()["id"]
+    report=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"post","target_id":post_id,"reason":"spam"
+    })
+    assert report.status_code==201
+    reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
+    acted=client.patch(f"/v1/moderation/reports/{report.json()['id']}",headers=reporter,
+        json={"status":"actioned","note":"Confirmed spam; content hidden."})
+    assert acted.status_code==200, acted.text
+    assert acted.json()["enforcement_applied"] is True
+    assert all(p["id"]!=post_id for p in client.get("/v1/feed",headers=author).json()["items"])
+    audit=client.get(f"/v1/moderation/reports/{report.json()['id']}/audit",headers=reporter)
+    assert audit.status_code==200, audit.text
+    assert audit.json()["items"][0]["new_status"]=="actioned"
+    assert audit.json()["items"][0]["note"]=="Confirmed spam; content hidden."
+
+
+def test_moderator_action_can_suspend_reported_account(monkeypatch):
+    reporter_token=register("suspendreporter@example.com","suspendreporter")
+    target_token=register("suspendtarget@example.com","suspendtarget")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    target={"Authorization":f"Bearer {target_token}"}
+    target_id=client.get("/v1/me",headers=target).json()["id"]
+    report=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"user","target_id":target_id,"reason":"impersonation"
+    })
+    assert report.status_code==201
+    reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
+    acted=client.patch(f"/v1/moderation/reports/{report.json()['id']}",headers=reporter,
+        json={"status":"actioned","note":"Impersonation confirmed; account suspended."})
+    assert acted.status_code==200, acted.text
+    assert client.get("/v1/me",headers=target).status_code==401
