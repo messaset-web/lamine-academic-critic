@@ -44,4 +44,4 @@ This is a backend foundation, not a finished social network. The existing commun
 - `POST /v1/users/{target_id}/block` blocks an account in either direction: profile lookup and post visibility are hidden, and follow/friend/message interactions are disabled.
 - `DELETE /v1/users/{target_id}/block` removes a block; it does not automatically restore follows or friendships.
 - `GET /v1/me/blocks` lists the authenticated user's blocked accounts.
-- Blocking removes follows in both directions and invalidates pending or accepted friend relationships between the two accounts. Historical direct messages remain stored but cannot be accessed while the block is active.
+- Blocking removes follows in both directions, invalidates pending or accepted friend relationships, and hides existing notifications from the blocked account. Historical direct messages remain stored but cannot be accessed while the block is active.
