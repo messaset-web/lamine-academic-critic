@@ -207,3 +207,15 @@ test("API demo lets an authenticated writer download their own account export", 
   assert.match(mode, /literary-community-account-export\.json/);
   assert.match(mode, /احفظه في مكان آمن/);
 });
+
+test("API mode exposes authenticated password change and forces reauthentication", async () => {
+  const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
+  assert.match(mode, /id="api-password-form"/);
+  assert.match(mode, /id="api-current-password"[^>]*autocomplete="current-password"/);
+  assert.match(mode, /id="api-new-password"[^>]*minlength="12"[^>]*maxlength="128"/);
+  assert.match(mode, /newPassword !== \$\("api-confirm-password"\)\.value/);
+  assert.match(mode, /state\.api\.changePassword\(currentPassword, newPassword\)/);
+  assert.match(mode, /api-login-panel"\)\.hidden = false/);
+  assert.match(mode, /سجّل الدخول الآن بكلمة المرور الجديدة/);
+  assert.match(client, /async changePassword\(currentPassword, newPassword\)/);
+});

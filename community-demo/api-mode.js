@@ -33,6 +33,18 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             <label for="api-visibility">خصوصية الملف الشخصي</label><select id="api-visibility" name="visibility"><option value="public">عام</option><option value="followers">المتابعون فقط</option><option value="friends">الأصدقاء فقط</option><option value="private">خاص</option></select>
             <button class="api-button" type="submit">حفظ الملف الشخصي</button>
           </form>
+          <div class="api-rule"></div>
+          <h3>أمان الحساب</h3>
+          <p class="api-status">تغيير كلمة المرور يُنهي جميع الجلسات المفتوحة لهذا الحساب، وستحتاج إلى تسجيل الدخول مجدداً.</p>
+          <form id="api-password-form">
+            <label for="api-current-password">كلمة المرور الحالية</label>
+            <input id="api-current-password" name="currentPassword" type="password" autocomplete="current-password" minlength="1" maxlength="128" required>
+            <label for="api-new-password">كلمة المرور الجديدة</label>
+            <input id="api-new-password" name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            <label for="api-confirm-password">تأكيد كلمة المرور الجديدة</label>
+            <input id="api-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            <button class="api-button secondary" type="submit">تغيير كلمة المرور وإنهاء الجلسات</button>
+          </form>
           <div class="api-profile-head"><div><h3>بيانات حسابي</h3><p class="api-status">نزّل نسخة JSON من بياناتك المسجلة في هذه الخدمة.</p></div><button id="api-export-data" class="api-button secondary" type="button">تصدير بياناتي</button></div>
         </section>
         <section id="api-community-panel" hidden>
@@ -683,6 +695,36 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       showProfile(profile); message("حُفظ الملف الشخصي في الخادم.");
     } catch (error) { message(error.message || "تعذر حفظ الملف الشخصي.", true); }
     finally { setBusy(false); }
+  });
+  $("api-password-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!state.api?.authenticated || state.busy) return;
+    const currentPassword = $("api-current-password").value;
+    const newPassword = $("api-new-password").value;
+    if (newPassword !== $("api-confirm-password").value) {
+      message("تأكيد كلمة المرور الجديدة غير مطابق.", true);
+      return;
+    }
+    if (newPassword.length < 12 || newPassword.length > 128) {
+      message("يجب أن تتراوح كلمة المرور الجديدة بين 12 و128 حرفاً.", true);
+      return;
+    }
+    setBusy(true); message("جارٍ تغيير كلمة المرور وإبطال الجلسات…");
+    try {
+      await state.api.changePassword(currentPassword, newPassword);
+      state.profile = null; state.posts = [];
+      $("api-current-password").value = "";
+      $("api-new-password").value = "";
+      $("api-confirm-password").value = "";
+      $("api-profile-panel").hidden = true;
+      $("api-community-panel").hidden = true;
+      $("api-login-panel").hidden = false;
+      $("api-password").value = "";
+      $("api-login-form").reset();
+      message("تغيرت كلمة المرور وأُبطلت جميع الجلسات. سجّل الدخول الآن بكلمة المرور الجديدة.");
+    } catch (error) {
+      message(error.message || "تعذر تغيير كلمة المرور.", true);
+    } finally { setBusy(false); }
   });
   $("api-post-form").addEventListener("submit", async event => {
     event.preventDefault();
