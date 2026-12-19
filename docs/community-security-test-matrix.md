@@ -105,6 +105,12 @@ These checks run against an isolated SQLite test database. They are not evidence
 - Block creation also locks matching pending and accepted friend-request rows before revoking those relationships. This prevents a request acceptance already in progress from leaving an accepted friendship after the block transaction commits, and serializes new follow/request/message writes against a block on PostgreSQL.
 - These locks are effective only on databases that implement row-level locking. SQLite test runs do not prove the concurrency invariant. The API workflow runs isolated PostgreSQL 16 integration tests: two independent transactions acquire the same user pair in reversed argument order (the second must wait for the first to commit); the partial unique index rejects a reverse-direction duplicate pending friend request while permitting a new request after rejection; and block creation is tested against in-flight follow, friend-request acceptance/rejection, and private-message operations. The route-level tests verify that block waits for the competing transaction, removes the follow or revokes the friendship, and prevents subsequent messages. Unfollow/unblock lifecycle concurrency and broader cross-endpoint races remain open review items.
 
+## Report-submission concurrency invariant (isolated branch)
+
+- A partial unique index on (reporter_id, target_type, target_id) where status='pending' prevents simultaneous duplicate pending reports for the same reporter and target.
+- The API still performs a friendly pre-check, but the database index is authoritative under concurrent submissions; an IntegrityError is rolled back and translated to HTTP 409.
+- SQLite metadata tests verify the index definition. PostgreSQL deployment schema creates the matching partial unique index; an existing database must be checked for duplicate pending rows before applying it. The SQLite test does not replace a PostgreSQL concurrency integration test, which remains a release check.
+
 ## Friend-request concurrency invariant (isolated branch)
 
 - A partial unique index enforces at most one pending request for each unordered user pair, including simultaneous requests sent in opposite directions.
