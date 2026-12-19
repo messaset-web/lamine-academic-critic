@@ -439,6 +439,118 @@ def test_block_waits_for_inflight_message_and_prevents_later_messages(monkeypatc
             monkeypatch.setattr(main, "notify", original_notify)
 
 
+
+def test_block_waits_for_inflight_friend_rejection(monkeypatch):
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    sender_id = recipient_id = request_id = None
+    rejection_paused = threading.Event()
+    allow_reject_commit = threading.Event()
+    block_started = threading.Event()
+    block_finished = threading.Event()
+    errors = []
+    reject_thread = block_thread = None
+
+    try:
+        sender = main.User(
+            email=f"reject-a-{suffix}@example.test",
+            username=f"rejecta{suffix}",
+            display_name="Reject A",
+            password_hash="test-only",
+        )
+        recipient = main.User(
+            email=f"reject-b-{suffix}@example.test",
+            username=f"rejectb{suffix}",
+            display_name="Reject B",
+            password_hash="test-only",
+        )
+        setup.add_all([sender, recipient])
+        setup.commit()
+        sender_id, recipient_id = sender.id, recipient.id
+        request = main.FriendRequest(sender_id=sender_id, recipient_id=recipient_id, status="pending")
+        setup.add(request)
+        setup.commit()
+        request_id = request.id
+
+        def run_reject():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, recipient_id)
+                original_commit = db.commit
+
+                def pause_commit():
+                    rejection_paused.set()
+                    if not allow_reject_commit.wait(timeout=5):
+                        raise TimeoutError("rejection test was not released")
+                    original_commit()
+
+                db.commit = pause_commit
+                main.reject_friend_request(request_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+
+        def run_block():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, recipient_id)
+                block_started.set()
+                main.block_user(sender_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                block_finished.set()
+                db.close()
+
+        reject_thread = threading.Thread(target=run_reject, daemon=True)
+        reject_thread.start()
+        assert rejection_paused.wait(timeout=5), "rejection did not reach its pre-commit pause"
+
+        block_thread = threading.Thread(target=run_block, daemon=True)
+        block_thread.start()
+        assert block_started.wait(timeout=5), "block request did not start"
+        assert not block_finished.wait(timeout=0.3), "block bypassed the in-flight rejection pair lock"
+
+        allow_reject_commit.set()
+        reject_thread.join(timeout=5)
+        block_thread.join(timeout=5)
+        assert not reject_thread.is_alive(), "rejection transaction did not finish"
+        assert not block_thread.is_alive(), "block transaction did not finish"
+        assert not errors, f"rejection/block endpoint failed: {errors!r}"
+
+        check = main.SessionLocal()
+        try:
+            final_request = check.get(main.FriendRequest, request_id)
+            assert final_request is not None and final_request.status == "rejected"
+            assert check.scalar(main.select(main.Block.id).where(
+                main.Block.blocker_id == recipient_id, main.Block.blocked_id == sender_id
+            )) is not None
+            assert not main.are_friends(sender_id, recipient_id, check)
+        finally:
+            check.close()
+    finally:
+        allow_reject_commit.set()
+        if reject_thread is not None:
+            reject_thread.join(timeout=5)
+        if block_thread is not None:
+            block_thread.join(timeout=5)
+        try:
+            if sender_id is not None and recipient_id is not None:
+                setup.query(main.FriendRequest).filter(
+                    main.FriendRequest.sender_id.in_([sender_id, recipient_id]),
+                    main.FriendRequest.recipient_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Block).filter(
+                    main.Block.blocker_id.in_([sender_id, recipient_id]),
+                    main.Block.blocked_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id.in_([sender_id, recipient_id])).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
+
+
 def test_lock_user_pair_serializes_independent_transactions():
     suffix = uuid.uuid4().hex[:12]
     db = main.SessionLocal()
