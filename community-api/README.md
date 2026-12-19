@@ -6,6 +6,11 @@ This service is separate from the critic app. The demo has an opt-in API mode (`
 
 - PostgreSQL-backed accounts with Argon2 password hashing.
 - Short-lived signed bearer tokens (2 hours), with account-wide server-side revocation through `POST /v1/auth/logout` using a token-version counter.
+- Email verification with one-time, expiring tokens; unverified accounts cannot log in in production.
+- Verification-link resend with generic responses, replacement of prior unused tokens, request throttling, and invalidation if delivery fails.
+- Password-reset requests and confirmation with one-time, expiring tokens, generic responses, request throttling, and session revocation.
+- Password changes for authenticated users with current-password verification and session revocation.
+- Persistent database-backed throttles for login, registration, password-reset requests, and email-verification requests; this is not a general-purpose rate limiter for every API route.
 - Editable writer profiles with public, followers-only, friends-only, and private visibility.
 - Literary post creation and paginated feed.
 - Paginated comment reads that enforce parent-post visibility and hide moderation-hidden comments from unrelated readers.
@@ -26,9 +31,9 @@ This service is separate from the critic app. The demo has an opt-in API mode (`
 
 The release blockers and required evidence are tracked in [the pre-launch checklist](../docs/community-prelaunch-checklist.md). A checklist item is complete only when its evidence is verified; this backend remains isolated and is not approved for public launch.
 
-## Not implemented yet
+## Remaining implementation and operational work
 
-Email verification, password reset, global API rate limiting, trusted moderator account provisioning, media uploads, permanent account deletion, backups/restore drills, and hosted end-to-end verification remain unimplemented. Authenticated JSON export is implemented at `GET /v1/me/export`. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+The following are still incomplete or not yet operationally verified: general-purpose rate limiting across all API routes; trusted moderator onboarding and identity-verification procedures (moderator endpoints are closed by default and require an explicit server-side ID allowlist); media uploads; permanent account deletion; production database provisioning and migration/restore drills; real SMTP delivery; and hosted browser-to-API end-to-end verification. Authenticated JSON export is implemented at `GET /v1/me/export`. Automated tests cover the implemented authentication flows, but no real mail provider or hosted community API has been configured. Public registration must remain closed until the operational launch gates are satisfied.
 
 ## Configuration
 
@@ -44,11 +49,11 @@ Email settings when verified signup is explicitly enabled:
 - `COMMUNITY_SMTP_TLS` (optional: `starttls` or `ssl`; defaults to `starttls`)
 - `COMMUNITY_MAIL_ENABLED=true`
 
-The frontend API mode remains opt-in and asks for the API base URL manually. Its URL syntax is validated locally; the actual connection is only tested when a request is made. The community API is not currently deployed, so no public API URL should be entered or assumed.
+The frontend API mode remains opt-in and asks for the API base URL manually. Its URL syntax is validated locally; the actual connection is only tested when a request is made. The community API is not currently deployed, so no public API URL should be entered or assumed. Verification and reset links target the frontend API-mode route and carry their one-time token in the URL fragment, not the query string. The frontend captures the token and removes the fragment from the address bar; the API still must be configured and reachable for the user to complete the operation.
 
-Install dependencies, apply schema.sql to the dedicated database, then run: uvicorn main:app --host 0.0.0.0 --port $PORT
+Install dependencies, apply schema.sql to the dedicated database, then run: `uvicorn main:app --host 0.0.0.0 --port $PORT`
 
-Health/liveness check: /healthz (does not prove database availability). Readiness check: /readyz (executes a trivial query against the configured database and returns 503 when the database is unavailable). FastAPI docs are enabled for isolated development and must be disabled or protected before public production use.
+Health/liveness check: `/healthz` (does not prove database availability). Readiness check: `/readyz` (executes a trivial query against the configured database and returns 503 when the database is unavailable). FastAPI docs are enabled for isolated development and must be disabled or protected before public production use.
 
 This is a backend foundation, not a finished social network. The existing community demo stays unchanged. Do not merge this branch into main or point the critic service at this API/database.
 

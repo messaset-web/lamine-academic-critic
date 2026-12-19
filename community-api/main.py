@@ -1,4 +1,4 @@
-"""Isolated first backend slice for the literary community; not wired to the demo UI."""
+"""Isolated backend foundation for the literary community API."""
 from __future__ import annotations
 import os
 import hashlib
