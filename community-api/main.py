@@ -260,10 +260,10 @@ def delete_post(post_id:int,db:Session=Depends(db_session),user:User=Depends(cur
     post=db.get(Post,post_id)
     if not post: raise HTTPException(404,"Post not found")
     if post.author_id!=user.id: raise HTTPException(403,"Only the author can delete this post")
-    comment_ids=list(db.scalars(select(Comment.id).where(Comment.post_id==post_id)).all())
-    stale_activity=or_(
-        and_(Notification.kind=="like",Notification.object_id==post_id),
-        and_(Notification.kind=="comment",Notification.object_id.in_(comment_ids))
+    # Both like and comment notifications point to the parent post ID.
+    stale_activity=and_(
+        Notification.kind.in_(["like","comment"]),
+        Notification.object_id==post_id
     )
     db.execute(delete(Notification).where(stale_activity))
     db.delete(post); db.commit()
