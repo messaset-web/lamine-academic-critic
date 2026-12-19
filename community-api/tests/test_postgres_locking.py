@@ -835,7 +835,7 @@ def test_follow_waits_for_inflight_unblock_then_creates_relationship(monkeypatch
                 ).delete(synchronize_session=False)
                 setup.query(main.Notification).filter(
                     main.Notification.actor_id.in_([first_id, second_id]),
-                    main.Notification.user_id.in_([first_id, second_id]),
+                    main.Notification.recipient_id.in_([first_id, second_id]),
                 ).delete(synchronize_session=False)
                 setup.query(main.User).filter(main.User.id.in_([first_id, second_id])).delete(synchronize_session=False)
                 setup.commit()
