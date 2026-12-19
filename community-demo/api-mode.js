@@ -1,5 +1,6 @@
-if (new URLSearchParams(location.search).get("mode") === "api") {
 import { LiteraryCommunityApi } from "./api-client.js";
+
+if (new URLSearchParams(location.search).get("mode") === "api") {
 
 const root = document.body;
 const state = { api: null, profile: null, busy: false };
