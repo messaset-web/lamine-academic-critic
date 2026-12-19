@@ -19,7 +19,7 @@ Email verification, password reset, rate limiting, moderation/reports/blocking, 
 
 ## Configuration
 
-Set DATABASE_URL to a dedicated PostgreSQL database URL and COMMUNITY_JWT_SECRET to a random secret of at least 32 bytes. Set COMMUNITY_CORS_ORIGINS to exact approved origins only after integration review. Never put secrets in browser code or Git.
+Set DATABASE_URL to a dedicated PostgreSQL database URL and COMMUNITY_JWT_SECRET to a random secret of at least 32 bytes. Set COMMUNITY_ENV=production to hide interactive API documentation. Registration is disabled unless COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true; that flag is strictly for isolated tests and must never be enabled on a public service until email verification and abuse controls exist. Set COMMUNITY_CORS_ORIGINS to exact approved origins only after integration review. Never put secrets in browser code or Git.
 
 Install dependencies, apply schema.sql to the dedicated database, then run: uvicorn main:app --host 0.0.0.0 --port $PORT
 
