@@ -502,7 +502,6 @@ def discover_writers(limit:int=20,db:Session=Depends(db_session),user:User=Depen
         (FriendRequest.sender_id==user.id)|(FriendRequest.recipient_id==user.id)
     )).limit(500)).all()
     friend_ids={r.recipient_id if r.sender_id==user.id else r.sender_id for r in friend_rows}
-    my_followed_ids=followed_ids
     # Hidden or unavailable accounts must not influence "mutual connection"
     # counts, since those counts are exposed as recommendation metadata.
     viewer_blocks=db.scalars(select(Block).where(
@@ -510,6 +509,11 @@ def discover_writers(limit:int=20,db:Session=Depends(db_session),user:User=Depen
     )).all()
     hidden_ids={row.blocked_id if row.blocker_id==user.id else row.blocker_id
         for row in viewer_blocks}
+    my_followed_ids=set(db.scalars(
+        select(Follow.followed_id).join(User,User.id==Follow.followed_id).where(
+            Follow.follower_id==user.id,User.is_active==True
+        )
+    ).all())-hidden_ids
     mutual_counts={}
     if my_followed_ids:
         mutual_query=select(Follow.follower_id,func.count(Follow.id)).join(
