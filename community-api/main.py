@@ -13,7 +13,7 @@ from pwdlib import PasswordHash
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, case, create_engine, select, func, or_, and_, delete
 from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.pool import StaticPool
 
 DATABASE_URL=os.environ.get("DATABASE_URL","")
@@ -326,6 +326,14 @@ def visible(p:Post,u:User,db:Session)->bool:
     return False
 @app.get("/healthz")
 def healthz(): return {"status":"ok","service":"literary-community-api","version":"0.1.0"}
+@app.get("/readyz")
+def readyz(db:Session=Depends(db_session)):
+    """Readiness probe: confirm the configured database can execute a trivial query."""
+    try:
+        db.execute(select(1))
+    except SQLAlchemyError:
+        raise HTTPException(503,"Backend dependencies are not ready")
+    return {"status":"ready","service":"literary-community-api"}
 @app.post("/v1/auth/register",status_code=201)
 def register(data:RegisterIn,db:Session=Depends(db_session)):
     if os.getenv("COMMUNITY_ENV","").lower()=="production" or os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").lower()!="true": raise HTTPException(503,"Registration is disabled until email verification is configured")
