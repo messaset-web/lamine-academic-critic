@@ -45,3 +45,21 @@ def test_private_posts_are_not_visible_to_other_accounts():
     assert response.status_code==201
     feed=client.get("/v1/feed",headers={"Authorization":f"Bearer {reader_token}"}).json()["items"]
     assert all(item["id"]!=response.json()["id"] for item in feed)
+
+
+def test_friend_request_and_private_messages():
+    at=register('alice2@example.com','alice2')
+    bt=register('bob2@example.com','bob2')
+    ot=register('outsider2@example.com','outsider2')
+    ah={'Authorization':f'Bearer {at}'}
+    bh={'Authorization':f'Bearer {bt}'}
+    oh={'Authorization':f'Bearer {ot}'}
+    req=client.post('/v1/friend-requests/6',headers=ah)
+    assert req.status_code==201, req.text
+    rid=req.json()['id']
+    assert client.post(f'/v1/friend-requests/{rid}/accept',headers=oh).status_code==404
+    assert client.post(f'/v1/friend-requests/{rid}/accept',headers=bh).status_code==200
+    sent=client.post('/v1/messages/6',headers=ah,json={'body':'private message test'})
+    assert sent.status_code==201, sent.text
+    assert client.get('/v1/messages/5',headers=bh).json()['items'][0]['body']=='private message test'
+    assert client.get('/v1/messages/5',headers=oh).status_code==403
