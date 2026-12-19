@@ -1,0 +1,11 @@
+-- Apply only to a dedicated community database, never the critic application's database.
+CREATE TABLE IF NOT EXISTS community_users (id BIGSERIAL PRIMARY KEY,email VARCHAR(320) NOT NULL UNIQUE,username VARCHAR(32) NOT NULL UNIQUE,display_name VARCHAR(80) NOT NULL,password_hash VARCHAR(255) NOT NULL,bio VARCHAR(500) NOT NULL DEFAULT '',is_active BOOLEAN NOT NULL DEFAULT TRUE,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS community_posts (id BIGSERIAL PRIMARY KEY,author_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,title VARCHAR(180) NOT NULL DEFAULT '',body TEXT NOT NULL,category VARCHAR(24) NOT NULL DEFAULT 'other',visibility VARCHAR(16) NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','followers','private')),created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_community_posts_author ON community_posts(author_id);
+CREATE INDEX IF NOT EXISTS ix_community_posts_visibility ON community_posts(visibility);
+CREATE TABLE IF NOT EXISTS community_follows (id BIGSERIAL PRIMARY KEY,follower_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,followed_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,UNIQUE(follower_id,followed_id),CHECK(follower_id<>followed_id));
+CREATE INDEX IF NOT EXISTS ix_community_follows_follower ON community_follows(follower_id);
+CREATE INDEX IF NOT EXISTS ix_community_follows_followed ON community_follows(followed_id);
+CREATE TABLE IF NOT EXISTS community_comments (id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,author_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,body VARCHAR(1000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS ix_community_comments_post ON community_comments(post_id);
+CREATE TABLE IF NOT EXISTS community_reactions (id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,UNIQUE(post_id,user_id));
