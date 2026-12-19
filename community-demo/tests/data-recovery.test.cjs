@@ -382,7 +382,8 @@ test("demo export includes the user's own data and excludes other authors privat
   assert.deepEqual(payload.works.map(p => p.id), ['mine']);
   assert.deepEqual(payload.trash.map(p => p.id), ['archived']);
   assert.equal(payload.revisions.length, 2, 'revisions from active and archived owned works are exported');
-  assert.deepEqual(payload.comments.map(c => c.text), ['My response']);
+  assert.deepEqual(payload.comments.map(c => c.text), ['My response', 'My note on archived work']);
+  assert.equal(payload.comments[1].postArchived, true, 'authored comments remain exportable after a work is archived');
   assert.deepEqual(payload.likes.map(p => p.postId), ['theirs']);
   assert.deepEqual(payload.notifications.map(n => n.id), ['n1']);
   assert.deepEqual(payload.reports.map(r => r.id), ['r1']);
