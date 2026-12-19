@@ -29,6 +29,45 @@ Before implementing permanent deletion, the service must adopt and test these ru
 7. **Backups:** explain that deletion from active databases does not instantly remove copies in encrypted backups. Define a finite backup-expiry period, access restrictions, and restore-time reapplication of deletion tombstones before promising full erasure.
 8. **Operational controls:** require recent re-authentication or an equivalent verified confirmation, idempotent processing, an audit event, and a recoverable job/state model. Never perform an irreversible multi-table deletion in an unbounded web request.
 
+## Proposed deletion architecture (design only; not implemented)
+
+The safest initial design for this schema is a **retained, non-authenticating tombstone row**, not a hard delete of `community_users`. This preserves stable foreign-key identity for reports and moderator audit history while removing the account's identifying/authentication fields. It also avoids the current cascades that would otherwise erase another participant's messages. The tombstone is not a recoverable account and must never be reactivated as an ordinary user.
+
+### Required account-state distinction
+
+- Add a nullable `deleted_at` timestamp (or an explicit irreversible deletion state) to `community_users`; keep `is_active` for temporary suspension. A suspended account and a deleted account are not the same lifecycle state.
+- Every authentication/session path must reject a row with `deleted_at IS NOT NULL`, independently of `is_active`. Increment `token_version`, set `is_active=false`, clear `email_verified`, and delete outstanding account tokens in the same transaction.
+- Replace email and username with deterministic, non-personal placeholders based on the immutable numeric user ID, clear display name and bio, set profile visibility to private, and replace the password hash with a deliberately unusable value. Reserve the tombstone username namespace at registration so a future user cannot claim it. The original email and username become reusable only after the tombstone transaction commits.
+- Do not retain raw former identifiers in a new deletion audit record. If an operational audit needs correlation, use a separately protected, purpose-limited keyed digest with an explicit retention period; do not reuse the login or account-token throttling tables as a permanent identity archive.
+
+### Data handling in the deletion transaction
+
+- Delete authored posts and comments and their dependent reactions/activity notifications, following the documented default content-removal policy. Preserve report rows even when their target content is removed; the report's target type and numeric target ID remain historical evidence, not a live foreign-key lookup.
+- Delete follows, blocks, friend-request edges, notifications received by the deleted account, and outstanding account tokens. Do not restore these relationships if a tombstone is ever inspected by an operator.
+- Preserve each direct-message row's recipient-side history for the other participant, but replace the body of messages authored by the deleted account with a fixed deletion marker. Keep the sender's tombstone ID as a non-identifying historical reference; do not delete messages in which the other participant was the author.
+- **Conversation access is a separate required change:** the current `GET /v1/messages/{peer_id}` requires an active peer and a current accepted friendship. If deletion removes friendship edges and marks the peer inactive, the surviving participant can no longer read even their own retained messages. Add a narrowly scoped read-only history rule for existing conversations with a deleted peer; it must not permit sending, profile access, friendship restoration, or any other interaction with the tombstone.
+- Keep `community_reports.reporter_id` and `community_report_audit.moderator_id` linked to the tombstone row. This prevents reporter deletion from cascading away reports/audit and avoids the moderator `ON DELETE RESTRICT` problem without hard-deleting moderators. Restrict audit access to authorized moderators; review free-text report details and audit notes for unnecessary personal data and define a retention/redaction rule before launch.
+- Remove the deleted account's pending login-attempt and one-time-token state where safely addressable. Existing HMAC rate-limit records expire under their existing short retention policy; do not add raw email/IP values to support deletion.
+
+### Transaction and failure guarantees
+
+1. Require recent password re-authentication or a fresh verified confirmation before starting deletion.
+2. Serialize on the user row with `SELECT ... FOR UPDATE`; make the operation idempotent and safe under concurrent requests.
+3. Perform tombstone transition, content/relationship cleanup, message redaction, token invalidation, and a minimal deletion event in one database transaction. A failure at any step must roll back the entire transition.
+4. Do not report deletion as complete until commit succeeds. If later work requires a background job, introduce an explicit deletion state and durable job/outbox record first; never leave an account half-anonymized and active.
+5. Keep backup expiry and restore-time tombstone replay as separate operational release gates. A tombstone row in the live database does not prove that old backup copies have expired.
+
+### Required regression tests before implementation is approved
+
+- A deleted user cannot log in, use old bearer tokens, reset/verify email, or access any endpoint; a temporarily suspended but not deleted user remains distinguishable.
+- Original email and username can be registered by a new account after deletion, while the reserved tombstone namespace cannot be claimed.
+- Reports filed by the deleted user and all associated moderator audit rows survive; a moderator tombstone does not break audit foreign keys.
+- The deleted user's posts/comments disappear according to policy, while unrelated posts and comments remain.
+- Messages authored by the deleted user are redacted; messages authored by the other participant remain readable to that participant through the read-only history path. Sending a new message to the tombstone is rejected.
+- Relationships and notifications are removed; repeated and concurrent deletion requests produce one consistent outcome.
+- Failure injection at each cleanup stage leaves either the complete pre-deletion state or the complete tombstone state, never a partial state.
+- Export, profile, feed, search, notifications, and moderator views do not expose former identifiers or treat the tombstone as an active person.
+
 ## Release gates
 
 - Implement a dedicated deletion-request/tombstone model and migration; do not rely on implicit cascade behavior.

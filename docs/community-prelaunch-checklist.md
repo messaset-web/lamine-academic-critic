@@ -36,6 +36,7 @@ Status: **blocked / not approved for public launch**. The authentication impleme
 - [ ] Run dependency and vulnerability scanning; triage and resolve or explicitly accept findings before launch.
 - [ ] Review data minimization, retention, privacy notices, report handling, moderator access, and jurisdiction-appropriate legal obligations.
 - [ ] Test account export scoping and deletion effects on both participants in shared conversations, reports, audit trails, and backups.
+- [ ] Implement and test the retained tombstone design, including read-only access to surviving conversation history after relationship cleanup.
 - [ ] Define and load-test a bounded delivery strategy for large account exports; never silently truncate exported records.
 - [ ] Define an abuse-response process for reports, urgent safety issues, moderator misuse, account compromise, and security incidents.
 - [ ] Ensure audit logs do not expose passwords, bearer tokens, reset/verification tokens, or unnecessary private message contents.
