@@ -100,7 +100,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       like.addEventListener("click", async () => {
         if (state.busy) return;
         setBusy(true);
-        try { await state.api.like(post.id); message("تم تسجيل إعجابك."); }
+        try { await state.api.like(post.id); like.textContent = "أُعجبك"; like.disabled = true; message("تم تسجيل إعجابك."); }
         catch (error) { message(error.message || "تعذر تسجيل الإعجاب.", true); }
         finally { setBusy(false); }
       });
@@ -108,6 +108,34 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       commentsButton.type = "button"; commentsButton.className = "api-button secondary"; commentsButton.textContent = "عرض التعليقات";
       const comments = document.createElement("div");
       comments.className = "api-comments";
+      const commentForm = document.createElement("form");
+      commentForm.className = "api-comment-form";
+      const commentInput = document.createElement("input");
+      commentInput.type = "text";
+      commentInput.maxLength = 1000;
+      commentInput.required = true;
+      commentInput.setAttribute("aria-label", "اكتب تعليقًا");
+      commentInput.placeholder = "أضف تعليقًا أدبيًا…";
+      const commentSubmit = document.createElement("button");
+      commentSubmit.type = "submit";
+      commentSubmit.className = "api-button secondary";
+      commentSubmit.textContent = "إرسال التعليق";
+      commentForm.append(commentInput, commentSubmit);
+      commentForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const body = commentInput.value.trim();
+        if (!body || state.busy) return;
+        setBusy(true);
+        try {
+          const created = await state.api.addComment(post.id, body);
+          const line = document.createElement("p");
+          line.textContent = (created.author?.display_name || created.author?.username || "كاتب") + ": " + created.body;
+          comments.append(line);
+          commentInput.value = "";
+          message("أُضيف تعليقك إلى المنشور.");
+        } catch (error) { message(error.message || "تعذر إرسال التعليق.", true); }
+        finally { setBusy(false); }
+      });
       commentsButton.addEventListener("click", async () => {
         if (state.busy) return;
         setBusy(true);
@@ -124,7 +152,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         finally { setBusy(false); }
       });
       actions.append(like, commentsButton);
-      article.append(author, heading, body, actions, comments);
+      article.append(author, heading, body, actions, comments, commentForm);
       feed.append(article);
     }
   }
