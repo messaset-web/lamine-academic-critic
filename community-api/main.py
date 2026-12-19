@@ -9,7 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, case, create_engine, select, func, or_, and_, delete, literal_column
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, case, create_engine, select, func, or_, and_, delete
+from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
@@ -96,8 +97,8 @@ class FriendRequest(Base):
 # history remains intact, so a new request can be sent after rejection.
 Index(
     "uq_community_friend_requests_pending_pair",
-    literal_column("(CASE WHEN sender_id < recipient_id THEN sender_id ELSE recipient_id END)"),
-    literal_column("(CASE WHEN sender_id < recipient_id THEN recipient_id ELSE sender_id END)"),
+    Grouping(case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.sender_id), else_=FriendRequest.recipient_id)),
+    Grouping(case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.recipient_id), else_=FriendRequest.sender_id)),
     unique=True,
     sqlite_where=FriendRequest.status == "pending",
     postgresql_where=FriendRequest.status == "pending",
