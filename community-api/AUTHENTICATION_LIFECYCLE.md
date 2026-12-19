@@ -79,3 +79,11 @@ The following environment variables are required to enable verified signup and e
 - Optional `COMMUNITY_SMTP_TLS=starttls|ssl`
 
 No SMTP credentials are committed, no real email has been sent in CI, and the public service has not been deployed or enabled.
+
+### إعادة إرسال رابط التحقق
+
+- `POST /v1/auth/verify-email/request` يستقبل البريد الإلكتروني ويعيد استجابة عامة `202` سواء كان الحساب غير موجود أو موثقاً أو مؤهلاً لإعادة الإرسال.
+- لا يصدر رمزاً إلا لحساب نشط غير موثق، ويستبدل أي رمز تحقق سابق غير مستهلك.
+- يستخدم محدد الطلبات نفسه: 5 طلبات لكل بريد/غرض و20 طلباً لكل عنوان شبكة خلال 15 دقيقة؛ لا يُخزن البريد أو عنوان الشبكة الخام.
+- إذا تعذر تسليم الرسالة، يُبطل الرمز الجديد وتبقى الاستجابة عامة حتى لا تتحول أخطاء البريد إلى وسيلة لكشف الحسابات.
+- رابط الرسالة يفتح وضع API في الواجهة. يجب على المستخدم الاتصال بعنوان API الصحيح قبل إرسال الرمز؛ لا تُضمّن رموز التحقق في query string أو التخزين المحلي.

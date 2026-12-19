@@ -149,3 +149,27 @@ def test_resend_verification_replaces_old_token_and_uses_generic_response(monkey
     assert verified.status_code == 202
     assert verified.json() == unknown.json()
     assert len(sender.sent) == 2
+
+
+def test_resend_verification_mail_failure_keeps_generic_response_and_invalidates_token(monkeypatch):
+    sender = enable_verified_signup(monkeypatch)
+    created = client.post("/v1/auth/register", json={
+        "email": "resend-failure@example.com",
+        "username": "resendfailure",
+        "display_name": "Resend Failure",
+        "password": "strong-test-password-123",
+    })
+    assert created.status_code == 201, created.text
+    first_token = sender.sent[-1][2]
+    attempted_tokens = []
+    def fail_delivery(recipient, purpose, raw_token):
+        attempted_tokens.append(raw_token)
+        raise RuntimeError("SMTP unavailable")
+    sender.send_account_link = fail_delivery
+    failed = client.post("/v1/auth/verify-email/request", json={"email": "resend-failure@example.com"})
+    unknown = client.post("/v1/auth/verify-email/request", json={"email": "unknown-failure@example.com"})
+    assert failed.status_code == unknown.status_code == 202
+    assert failed.json() == unknown.json()
+    assert len(attempted_tokens) == 1
+    assert client.post("/v1/auth/verify-email", json={"token": attempted_tokens[0]}).status_code == 400
+    assert client.post("/v1/auth/verify-email", json={"token": first_token}).status_code == 400
