@@ -8,6 +8,7 @@ import threading
 import uuid
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 os.environ.setdefault("COMMUNITY_JWT_SECRET", "postgres-integration-test-secret-at-least-32-bytes")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -23,6 +24,61 @@ def create_schema():
     main.Base.metadata.create_all(bind=main.engine)
     yield
     # The CI job provisions a disposable database; leave schema cleanup to it.
+
+
+
+def test_pending_friend_request_pair_index_is_unique_and_partial():
+    suffix = uuid.uuid4().hex[:12]
+    db = main.SessionLocal()
+    first_id = second_id = None
+    try:
+        first = main.User(
+            email=f"unique-a-{suffix}@example.test",
+            username=f"uniquea{suffix}",
+            display_name="Unique A",
+            password_hash="test-only",
+        )
+        second = main.User(
+            email=f"unique-b-{suffix}@example.test",
+            username=f"uniqueb{suffix}",
+            display_name="Unique B",
+            password_hash="test-only",
+        )
+        db.add_all([first, second])
+        db.commit()
+        first_id, second_id = first.id, second.id
+
+        db.add(main.FriendRequest(sender_id=first_id, recipient_id=second_id, status="pending"))
+        db.commit()
+        db.add(main.FriendRequest(sender_id=second_id, recipient_id=first_id, status="pending"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        existing = db.scalar(
+            main.select(main.FriendRequest).where(
+                main.FriendRequest.sender_id == first_id,
+                main.FriendRequest.recipient_id == second_id,
+                main.FriendRequest.status == "pending",
+            )
+        )
+        assert existing is not None
+        existing.status = "rejected"
+        db.commit()
+
+        db.add(main.FriendRequest(sender_id=second_id, recipient_id=first_id, status="pending"))
+        db.commit()
+    finally:
+        try:
+            if first_id is not None and second_id is not None:
+                db.query(main.FriendRequest).filter(
+                    main.FriendRequest.sender_id.in_([first_id, second_id]),
+                    main.FriendRequest.recipient_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                db.query(main.User).filter(main.User.id.in_([first_id, second_id])).delete(synchronize_session=False)
+                db.commit()
+        finally:
+            db.close()
 
 
 def test_lock_user_pair_serializes_independent_transactions():
