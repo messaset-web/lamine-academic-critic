@@ -185,16 +185,32 @@ def enrich_sources_with_recovery(sources, api_key):
             continue
         best = None
         best_score = 0.0
+        seen_candidate_urls = set()
         for result in search_results:
             if not isinstance(result, dict):
                 continue
             candidate_url = _safe_source_url(result.get("url"))
-            if not candidate_url or _url_key(candidate_url) == _url_key(source.get("url")):
+            candidate_key = _url_key(candidate_url)
+            if (
+                not candidate_url
+                or candidate_key == _url_key(source.get("url"))
+                or candidate_key in seen_candidate_urls
+            ):
                 continue
+            seen_candidate_urls.add(candidate_key)
             score = _title_similarity(title, result.get("title"))
+            if score < 0.76:
+                continue
+            # When Tavily supplies a snippet, use it to reject a title lookalike
+            # before spending an extraction slot. Missing snippets retain the
+            # previous title-only selection behavior.
+            snippet = result.get("content")
+            if isinstance(snippet, str) and snippet.strip() and not _content_supports_title(title, snippet):
+                continue
             if score > best_score:
-                best, best_score = result, score
-        if best and best_score >= 0.76:
+                best = result
+                best_score = score
+        if best:
             candidates.append({
                 "source": source,
                 "url": _safe_source_url(best.get("url")),
