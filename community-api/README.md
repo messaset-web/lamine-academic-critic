@@ -21,7 +21,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 
 ## Not implemented yet
 
-Email verification, password reset, rate limiting, moderation/reports/blocking, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+Email verification, password reset, rate limiting, moderation/reports, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
 
 ## Configuration
 
@@ -38,3 +38,10 @@ This is a backend foundation, not a finished social network. The existing commun
 - `GET /v1/discover/writers?limit=20` suggests active writers using mutual follows and public literary activity.
 - The endpoint excludes the authenticated user, accounts already followed, and accepted friends; private profiles are omitted unless their visibility permits the viewer.
 - Suggestions are bounded to a recent candidate window and return the reason, mutual-connection count, and public-post count. No inferred interests or private-post content is used.
+
+
+### Blocking and user safety
+- `POST /v1/users/{target_id}/block` blocks an account in either direction: profile lookup and post visibility are hidden, and follow/friend/message interactions are disabled.
+- `DELETE /v1/users/{target_id}/block` removes a block; it does not automatically restore follows or friendships.
+- `GET /v1/me/blocks` lists the authenticated user's blocked accounts.
+- Blocking removes follows in both directions and invalidates pending or accepted friend relationships between the two accounts. Historical direct messages remain stored but cannot be accessed while the block is active.
