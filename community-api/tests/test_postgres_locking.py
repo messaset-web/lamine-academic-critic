@@ -1201,3 +1201,105 @@ def test_message_history_read_serializes_with_concurrent_block(monkeypatch):
         finally:
             setup.close()
             monkeypatch.setattr(main, "is_blocked", original_is_blocked)
+
+def test_report_submission_rejects_post_deleted_while_waiting_for_target_lock(monkeypatch):
+    """A report must not be created when its target disappears before it is locked."""
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    reporter_id = author_id = post_id = None
+    reporter_locked = threading.Event()
+    outcomes = []
+    original_lock_user = main.lock_user
+    thread = None
+    try:
+        reporter = main.User(
+            email=f"report-delete-r-{suffix}@example.test",
+            username=f"reportdeleter{suffix}",
+            display_name="Report Deleter",
+            password_hash="test-only",
+        )
+        author = main.User(
+            email=f"report-delete-a-{suffix}@example.test",
+            username=f"reportdeletea{suffix}",
+            display_name="Post Author",
+            password_hash="test-only",
+        )
+        setup.add_all([reporter, author])
+        setup.commit()
+        reporter_id, author_id = reporter.id, author.id
+        post = main.Post(author_id=author_id, body="Post to delete", visibility="public")
+        setup.add(post)
+        setup.commit()
+        post_id = post.id
+
+        # Hold the target row so the endpoint must wait when it reaches the
+        # SELECT ... FOR UPDATE after acquiring the reporter's quota lock.
+        setup.execute(
+            main.select(main.Post).where(main.Post.id == post_id).with_for_update()
+        ).scalar_one()
+
+        def signal_reporter_lock(db, user_id):
+            original_lock_user(db, user_id)
+            reporter_locked.set()
+
+        monkeypatch.setattr(main, "lock_user", signal_reporter_lock)
+
+        def submit():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, reporter_id)
+                main.submit_report(
+                    main.ReportIn(
+                        target_type="post",
+                        target_id=post_id,
+                        reason="spam",
+                        details="Target deletion race",
+                    ),
+                    db,
+                    actor,
+                )
+                outcomes.append("created")
+            except main.HTTPException as exc:
+                db.rollback()
+                outcomes.append(("rejected", exc.status_code))
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(("unexpected", f"{type(exc).__name__}:{exc}"))
+            finally:
+                db.close()
+
+        thread = threading.Thread(target=submit, daemon=True)
+        thread.start()
+        assert reporter_locked.wait(timeout=5), "report did not acquire reporter quota lock"
+
+        # Delete and commit while the report transaction is waiting for the
+        # target row. Once released, its locking SELECT must return no target.
+        setup.delete(post)
+        setup.commit()
+        thread.join(timeout=10)
+        assert not thread.is_alive(), "report transaction did not finish"
+        assert outcomes == [("rejected", 404)], outcomes
+        assert setup.scalar(main.select(main.func.count(main.Report.id)).where(
+            main.Report.reporter_id == reporter_id,
+            main.Report.target_type == "post",
+            main.Report.target_id == post_id,
+        )) == 0
+    finally:
+        if thread is not None:
+            thread.join(timeout=5)
+        try:
+            if post_id is not None:
+                setup.query(main.Report).filter(
+                    main.Report.target_type == "post",
+                    main.Report.target_id == post_id,
+                ).delete(synchronize_session=False)
+                setup.query(main.Post).filter(main.Post.id == post_id).delete(synchronize_session=False)
+            if reporter_id is not None:
+                setup.query(main.Report).filter(main.Report.reporter_id == reporter_id).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id == reporter_id).delete(synchronize_session=False)
+            if author_id is not None:
+                setup.query(main.User).filter(main.User.id == author_id).delete(synchronize_session=False)
+            setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "lock_user", original_lock_user)
