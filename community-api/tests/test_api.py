@@ -19,6 +19,12 @@ def register(email, username):
     assert response.status_code==201, response.text
     return response.json()["access_token"]
 
+def test_notification_related_lookup_index_matches_postgres_schema():
+    indexes={index.name:tuple(column.name for column in index.columns)
+             for index in main.Notification.__table__.indexes}
+    assert indexes["ix_community_notifications_related"]==("kind","related_id")
+
+
 def test_readiness_probe_checks_database_and_health_probe_remains_lightweight():
     health=client.get("/healthz")
     assert health.status_code==200
