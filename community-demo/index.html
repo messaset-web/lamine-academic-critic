@@ -137,7 +137,7 @@ function buildDemoExportPayload(exportedAt=new Date().toISOString()){
   likes:state.posts.filter(p=>p.liked).map(p=>({postId:p.id,postTitle:p.title||'',author:p.author})),
   notifications:state.notifications.filter(n=>n.to==='me').map(n=>structuredClone(n)),
   reports:state.reports.filter(r=>r.reporter==='me').map(r=>structuredClone(r)),
-  conversations:state.messages.map(c=>({withId:c.with,withName:person(c.with).name,items:(c.items||[]).map(m=>({from:m.from,text:m.text,createdAt:m.createdAt||null}))}))
+  conversations:state.messages.map(c=>({withId:c.with,withName:(c.with==='me'?state.me.name:(state.people.find(p=>p.id===c.with)||{name:'كاتب'}).name),items:(c.items||[]).map(m=>({from:m.from,text:m.text,createdAt:m.createdAt||null}))}))
  };
 }
 function cleanupPostReferences(postId){state.reports=state.reports.filter(r=>r.postId!==postId);state.notifications=state.notifications.filter(n=>n.ref!==postId)}
