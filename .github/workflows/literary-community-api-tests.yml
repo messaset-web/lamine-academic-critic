@@ -20,3 +20,33 @@ jobs:
       - run: pip install -r requirements.txt pytest httpx
       - run: python -m compileall -q main.py
       - run: pytest -q
+
+  postgres-lock-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: community_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d community_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/community_test
+      COMMUNITY_JWT_SECRET: postgres-integration-test-secret-at-least-32-bytes
+    defaults:
+      run:
+        working-directory: community-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pytest
+      - run: pytest -q tests/test_postgres_locking.py
