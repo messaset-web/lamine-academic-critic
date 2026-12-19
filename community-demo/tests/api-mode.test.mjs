@@ -49,7 +49,7 @@ test("API mode submits comments through the authenticated backend", () => {
   assert.match(mode, /state\.api\.addComment\(post\.id, body\)/);
   assert.match(mode, /aria-label", "اكتب تعليقًا"/);
   assert.match(mode, /commentInput\.maxLength = 1000/);
-  assert.match(mode, /created\.body/);
+  assert.match(mode, /renderComment\(created, post\)/);
 });
 
 test("API client exposes writer discovery and existing relationship and notification endpoints", async () => {
