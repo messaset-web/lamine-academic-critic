@@ -264,6 +264,18 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 503)
         self.assertEqual(post.call_count, 1)
 
+    def test_cache_key_normalizes_arabic_diacritics_and_alef_variants(self):
+        from research_engine import _cache_key
+
+        self.assertEqual(
+            _cache_key("أَلا، يا صَبا نَجْدٍ"),
+            _cache_key("الا يا صبا نجد"),
+        )
+        self.assertNotEqual(
+            _cache_key("نقد الرواية الجزائرية"),
+            _cache_key("نقد الرواية المصرية"),
+        )
+
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
     def test_repeated_query_uses_cache_without_provider_calls(self, post):
