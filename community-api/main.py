@@ -93,7 +93,7 @@ class PostIn(BaseModel):
     title:str=Field(default="",max_length=180)
     body:str=Field(min_length=1,max_length=20000)
     category:str=Field(default="other",pattern=r"^(poetry|criticism|prose|thought|other)$")
-    visibility:str=Field(default="public",pattern=r"^(public|followers|private)$")
+    visibility:str=Field(default="public",pattern=r"^(public|followers|friends|private)$")
 class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
 class MessageIn(BaseModel): body:str=Field(min_length=1,max_length=4000)
 class ProfileUpdateIn(BaseModel):
@@ -120,6 +120,7 @@ def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_
 def visible(p:Post,u:User,db:Session)->bool:
     if p.visibility=="public" or p.author_id==u.id: return True
     if p.visibility=="followers": return db.scalar(select(Follow.id).where(Follow.follower_id==u.id,Follow.followed_id==p.author_id)) is not None
+    if p.visibility=="friends": return are_friends(u.id,p.author_id,db)
     return False
 @app.get("/healthz")
 def healthz(): return {"status":"ok","service":"literary-community-api","version":"0.1.0"}
@@ -172,7 +173,9 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
 @app.post("/v1/users/{target_id}/follow",status_code=204)
 def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
-    if not db.get(User,target_id): raise HTTPException(404,"User not found")
+    target=db.get(User,target_id)
+    if not target: raise HTTPException(404,"User not found")
+    if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
         db.add(Follow(follower_id=user.id,followed_id=target_id)); db.commit()
     return None
