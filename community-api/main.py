@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, select, func, or_, and_, delete
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, case, create_engine, select, func, or_, and_, delete
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
@@ -91,6 +91,17 @@ class FriendRequest(Base):
     recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     status:Mapped[str]=mapped_column(String(12),default="pending",index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
+# Only one pending request may exist for an unordered pair. Rejected/accepted
+# history remains intact, so a new request can be sent after rejection.
+Index(
+    "uq_community_friend_requests_pending_pair",
+    case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.sender_id), else_=FriendRequest.recipient_id),
+    case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.recipient_id), else_=FriendRequest.sender_id),
+    unique=True,
+    sqlite_where=FriendRequest.status == "pending",
+    postgresql_where=FriendRequest.status == "pending",
+)
 class DirectMessage(Base):
     __tablename__="community_messages"
     __table_args__=(CheckConstraint("sender_id<>recipient_id",name="ck_community_messages_not_self"),)
@@ -821,7 +832,15 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
     )))
     if pending: raise HTTPException(409,"A pending request already exists")
     req=FriendRequest(sender_id=user.id,recipient_id=target_id,status="pending")
-    db.add(req); db.flush(); notify(db,target_id,user.id,"friend_request",req.id); db.commit(); db.refresh(req)
+    db.add(req)
+    try:
+        db.flush()
+        notify(db,target_id,user.id,"friend_request",req.id)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"A pending request already exists")
+    db.refresh(req)
     return {"id":req.id,"status":req.status,"sender":public_user(user),"recipient":profile_user_for_viewer(target,user,db),"created_at":req.created_at}
 @app.get("/v1/friend-requests/incoming")
 def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -829,7 +848,7 @@ def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_u
     return {"items":[{"id":r.id,"sender":profile_user_for_viewer(sender,user,db),"created_at":r.created_at} for r in rows if (sender:=db.get(User,r.sender_id)) and sender.is_active and not is_blocked(user.id,sender.id,db)]}
 @app.post("/v1/friend-requests/{request_id}/accept")
 def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    req=db.get(FriendRequest,request_id)
+    req=db.scalar(select(FriendRequest).where(FriendRequest.id==request_id).with_for_update())
     if not req or req.recipient_id!=user.id or req.status!="pending": raise HTTPException(404,"Pending request not found")
     sender=db.get(User,req.sender_id)
     if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
