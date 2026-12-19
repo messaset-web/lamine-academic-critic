@@ -55,3 +55,27 @@ Define a small mail-sender interface with an SMTP implementation configured only
 3. Configure a mail provider and secrets only after the owner chooses a provider and explicitly authorizes configuration.
 4. Run CI and security review.
 5. Keep production signup closed until all gates pass. No deployment or merge is implied by this document.
+
+
+## Implemented API wiring
+
+The FastAPI account routes now include:
+
+- `POST /v1/auth/verify-email` with a one-time token body.
+- `POST /v1/auth/password-reset/request` with an email body and a generic eligible-account response.
+- `POST /v1/auth/password-reset/confirm` with a one-time token and a new password.
+- Verified registration is enabled only when `COMMUNITY_ALLOW_VERIFIED_SIGNUP=true` and mail delivery is enabled with complete TLS SMTP settings. Production registration remains closed by default.
+- Verified registration never returns an access token. Login rejects unverified accounts.
+- The legacy `COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true` path is development/test-only and is rejected in production.
+- Account token request throttling stores HMAC-derived email and IP identifiers, never raw values. It allows at most five requests per email/purpose and twenty per source IP in fifteen minutes.
+
+The following environment variables are required to enable verified signup and email delivery:
+
+- `COMMUNITY_ALLOW_VERIFIED_SIGNUP=true`
+- `COMMUNITY_MAIL_ENABLED=true`
+- `COMMUNITY_SMTP_HOST`, `COMMUNITY_SMTP_PORT`, `COMMUNITY_SMTP_USERNAME`, `COMMUNITY_SMTP_PASSWORD`
+- `COMMUNITY_SMTP_SENDER`
+- `COMMUNITY_PUBLIC_APP_URL` (HTTPS)
+- Optional `COMMUNITY_SMTP_TLS=starttls|ssl`
+
+No SMTP credentials are committed, no real email has been sent in CI, and the public service has not been deployed or enabled.

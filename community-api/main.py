@@ -568,10 +568,9 @@ def request_password_reset(data:PasswordResetRequestIn,request:Request,db:Sessio
     email=str(data.email).lower()
     email_key,ip_key=account_request_keys(email,request.client.host if request.client else "unknown")
     enforce_account_request_limit(db,email_key,ip_key,"reset_password")
-    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.email_verified==True))
-    if not user:
-        db.commit()
-        return {"message":"If the account is eligible, password reset instructions will be sent."}
+    # Resolve delivery configuration before looking up the account. Otherwise
+    # a configured/unconfigured mail state could produce different responses
+    # for known and unknown addresses.
     try:
         sender=configured_mail_sender()
     except MailConfigurationError:
@@ -580,6 +579,10 @@ def request_password_reset(data:PasswordResetRequestIn,request:Request,db:Sessio
     if sender is None:
         db.rollback()
         raise HTTPException(503,"Account email delivery is not enabled")
+    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.email_verified==True))
+    if not user:
+        db.commit()
+        return {"message":"If the account is eligible, password reset instructions will be sent."}
     raw=issue_account_token(db,user,AccountToken,"reset_password")
     db.commit()
     try:
