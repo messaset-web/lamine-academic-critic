@@ -48,8 +48,6 @@ CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_created
   ON community_notifications(recipient_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_unread
   ON community_notifications(recipient_id, is_read);
-CREATE INDEX IF NOT EXISTS ix_community_notifications_related
-  ON community_notifications(kind, related_id);
 
 CREATE TABLE IF NOT EXISTS community_blocks (id BIGSERIAL PRIMARY KEY,blocker_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,blocked_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),UNIQUE(blocker_id,blocked_id),CHECK(blocker_id<>blocked_id));
 CREATE INDEX IF NOT EXISTS ix_community_blocks_blocked ON community_blocks(blocked_id);
@@ -115,4 +113,5 @@ CREATE INDEX IF NOT EXISTS ix_community_comments_moderation_hidden ON community_
 
 -- Add a distinct comment reference while preserving object_id as the parent post ID.
 ALTER TABLE community_notifications ADD COLUMN IF NOT EXISTS related_id BIGINT;
-CREATE INDEX IF NOT EXISTS ix_community_notifications_related ON community_notifications(kind,related_id);
+CREATE INDEX IF NOT EXISTS ix_community_notifications_related
+  ON community_notifications(kind, related_id);
