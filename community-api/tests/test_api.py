@@ -564,3 +564,26 @@ def test_post_and_comment_creation_rejects_whitespace_only_content():
     valid_comment=client.post(f"/v1/posts/{post.json()['id']}/comments",headers=author,json={"body":"  Valid comment  "})
     assert valid_comment.status_code==201, valid_comment.text
     assert valid_comment.json()["body"]=="Valid comment"
+
+
+def test_unlike_requires_current_post_visibility_and_remains_idempotent():
+    author_token=register("unlikeauthor@example.com","unlikeauthor")
+    reader_token=register("unlikereader@example.com","unlikereader")
+    author={"Authorization":f"Bearer {author_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+    post=client.post("/v1/posts",headers=author,json={"body":"A public post","visibility":"public"})
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+    assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
+    # The author changes visibility after the reaction was created.
+    changed=client.patch(f"/v1/posts/{post_id}",headers=author,json={"visibility":"private"})
+    assert changed.status_code==200, changed.text
+    assert client.delete(f"/v1/posts/{post_id}/like",headers=reader).status_code==404
+    # The author can restore public visibility; the reader can then remove their reaction.
+    restored=client.patch(f"/v1/posts/{post_id}",headers=author,json={"visibility":"public"})
+    assert restored.status_code==200, restored.text
+    assert client.delete(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
+    assert client.delete(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
+    assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
+    assert client.post(f"/v1/users/{post.json()['author']['id']}/block",headers=reader).status_code==204
+    assert client.delete(f"/v1/posts/{post_id}/like",headers=reader).status_code==404
