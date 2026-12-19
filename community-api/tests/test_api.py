@@ -1162,15 +1162,25 @@ def test_blocked_pending_friend_request_cannot_be_rejected():
 
 
 def test_registration_stays_closed_when_email_verification_is_not_enabled(monkeypatch):
-    monkeypatch.setenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false")
-    response=client.post("/v1/auth/register",json={
+    payload={
         "email":"closedregistration@example.com",
         "username":"closedregistration",
         "display_name":"Closed Registration",
         "password":"strong-test-password-123"
-    })
+    }
+    expected={"detail":"Registration is disabled until email verification is configured"}
+
+    # Missing configuration must fail closed, not silently enable public signup.
+    monkeypatch.delenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP",raising=False)
+    response=client.post("/v1/auth/register",json=payload)
     assert response.status_code==503
-    assert response.json()["detail"]=="Registration is disabled until email verification is configured"
+    assert response.json()==expected
+
+    # Explicitly setting the flag to false must have the same safe result.
+    monkeypatch.setenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false")
+    response=client.post("/v1/auth/register",json=payload)
+    assert response.status_code==503
+    assert response.json()==expected
 
 def test_registration_and_profile_update_reject_whitespace_only_display_names():
     rejected=client.post("/v1/auth/register",json={
