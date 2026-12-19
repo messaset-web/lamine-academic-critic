@@ -136,20 +136,16 @@ def _prosody_vocalization_audit(hemistich):
     # A bare ا/و/ي can function as a long-vowel letter only when it is
     # adjacent to a compatible short vowel in the same written word.
     inferred_long_vowels = []
+    # Keep character spans once; never infer a long vowel across a word boundary.
+    span_matches = list(re.finditer(
+        r"([\\u0621-\\u063A\\u0641-\\u064A])([\\u064B-\\u065F\\u0670]*)",
+        unicodedata.normalize("NFC", hemistich or "")
+    ))
     for index, (letter, marks) in enumerate(tokens):
         if letter not in "اوى" or marks or index == 0:
             continue
-        previous_letter, previous_marks = tokens[index - 1]
-        previous_match_end = None
-        current_match_start = None
-        # Re-check spans so whitespace/punctuation cannot be crossed.
-        span_matches = list(re.finditer(
-            r"([\\u0621-\\u063A\\u0641-\\u064A])([\\u064B-\\u065F\\u0670]*)",
-            unicodedata.normalize("NFC", hemistich or "")
-        ))
-        previous_match_end = span_matches[index - 1].end()
-        current_match_start = span_matches[index].start()
-        adjacent = previous_match_end == current_match_start
+        previous_marks = tokens[index - 1][1]
+        adjacent = span_matches[index - 1].end() == span_matches[index].start()
         compatible = (
             (letter == "ا" and "َ" in previous_marks)
             or (letter == "و" and "ُ" in previous_marks)
