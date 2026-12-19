@@ -28,6 +28,7 @@ def enable_verified_signup(monkeypatch):
     sender = FakeSender()
     monkeypatch.setenv("COMMUNITY_ENV", "test")
     monkeypatch.setenv("COMMUNITY_ALLOW_VERIFIED_SIGNUP", "true")
+    monkeypatch.setenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP", "false")
     monkeypatch.setattr(main, "configured_mail_sender", lambda: sender)
     return sender
 

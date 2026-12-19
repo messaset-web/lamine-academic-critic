@@ -1020,8 +1020,9 @@ def test_login_persists_rate_limits_for_email_and_client_ip():
         "email":"ratelimit@example.com","password":"anything-else"
     })
     assert unknown.status_code==429
+    email_key=main.hmac.new(main.JWT_SECRET.encode(),("email:ratelimit@example.com").encode(),main.hashlib.sha256).hexdigest()
     with main.SessionLocal() as db:
-        rows=db.scalars(select(main.LoginAttempt)).all()
+        rows=db.scalars(select(main.LoginAttempt).where(main.LoginAttempt.email_key==email_key)).all()
         assert len(rows)==10
         assert all(len(row.email_key)==64 and len(row.ip_key)==64 for row in rows)
         assert all("ratelimit@example.com" not in row.email_key for row in rows)
