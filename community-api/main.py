@@ -717,8 +717,8 @@ def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(cu
     if not db.scalar(select(Block.id).where(Block.blocker_id==user.id,Block.blocked_id==target_id)):
         db.add(Block(blocker_id=user.id,blocked_id=target_id))
         for relation in db.scalars(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id)))).all(): db.delete(relation)
-        for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="pending",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id))))).all(): request.status="rejected"
-        for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="accepted",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id))))).all(): request.status="rejected"
+        for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="pending",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id)))).with_for_update()).all(): request.status="rejected"
+        for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="accepted",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id)))).with_for_update()).all(): request.status="rejected"
         db.commit()
     return None
 @app.delete("/v1/users/{target_id}/block",status_code=204)
