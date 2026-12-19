@@ -453,7 +453,7 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     assert client.post(f"/v1/messages/{target_id}",headers=friend,json={"body":"After suspension"}).status_code==403
     discovered=client.get("/v1/discover/writers",headers=friend)
     assert discovered.status_code==200, discovered.text
-    assert all(item["id"]!=target_id for item in discovered.json()["items"])
+    assert all(item["user"]["id"]!=target_id for item in discovered.json()["items"])
 
 
 def test_login_rejects_deactivated_accounts():
