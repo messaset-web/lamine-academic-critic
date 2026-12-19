@@ -8,7 +8,7 @@ Scope: this document does not claim that browser-side checks are security contro
 Run from the repository root:
 
 \`\`\`sh
-node --test community-demo/tests/privacy.test.cjs
+node --test community-demo/tests/*.test.cjs
 \`\`\`
 
 The tests extract the privacy helper functions from the demo page and cover:
@@ -18,6 +18,10 @@ The tests extract the privacy helper functions from the demo page and cover:
 | Private post with comments set to everyone | A different identity cannot view or comment |
 | Followers-only post and followers-only comments | A follower can comment; a non-follower cannot |
 | Public post with comments disabled | View allowed; comment denied |
+| Account erasure | Remove the demo user's works, comments, reactions, relationships, messages, notices, and reports tied to removed content while preserving unrelated records |
+| Account erasure with failed storage write | Restore the previous in-memory state; do not claim deletion succeeded |
+| Comment erasure | Remove reports targeting the erased comment without deleting unrelated post reports |
+| Untrusted rendered text | Escape post, message, report, trash, and revision content before HTML insertion |
 | Owner commenting on own post | Denied by the comment helper |
 | Friends-only post viewed by a non-friend | View and comment denied |
 
