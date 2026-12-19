@@ -124,7 +124,11 @@ Index(
 )
 class DirectMessage(Base):
     __tablename__="community_messages"
-    __table_args__=(CheckConstraint("sender_id<>recipient_id",name="ck_community_messages_not_self"),)
+    __table_args__=(
+        CheckConstraint("sender_id<>recipient_id",name="ck_community_messages_not_self"),
+        Index("ix_community_messages_sender_recipient_created_id","sender_id","recipient_id","created_at","id"),
+        Index("ix_community_messages_recipient_sender_created_id","recipient_id","sender_id","created_at","id"),
+    )
     id:Mapped[int]=mapped_column(primary_key=True)
     sender_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
@@ -132,7 +136,11 @@ class DirectMessage(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
 class Notification(Base):
     __tablename__="community_notifications"
-    __table_args__=(CheckConstraint("kind IN ('follow','comment','like','friend_request','friend_accept','message')",name="ck_community_notifications_kind"),)
+    __table_args__=(
+        CheckConstraint("kind IN ('follow','comment','like','friend_request','friend_accept','message')",name="ck_community_notifications_kind"),
+        Index("ix_community_notifications_recipient_created_id","recipient_id","created_at","id"),
+        Index("ix_community_notifications_recipient_unread","recipient_id","is_read"),
+    )
     id:Mapped[int]=mapped_column(primary_key=True)
     recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     actor_id:Mapped[int|None]=mapped_column(ForeignKey("community_users.id",ondelete="SET NULL"),nullable=True)
@@ -143,7 +151,12 @@ class Notification(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
 class Report(Base):
     __tablename__="community_reports"
-    __table_args__=(CheckConstraint("target_type IN ('user','post','comment')",name="ck_community_reports_target_type"),CheckConstraint("reason IN ('harassment','hate','spam','privacy','impersonation','other')",name="ck_community_reports_reason"),CheckConstraint("status IN ('pending','reviewed','dismissed','actioned')",name="ck_community_reports_status"))
+    __table_args__=(
+        CheckConstraint("target_type IN ('user','post','comment')",name="ck_community_reports_target_type"),
+        CheckConstraint("reason IN ('harassment','hate','spam','privacy','impersonation','other')",name="ck_community_reports_reason"),
+        CheckConstraint("status IN ('pending','reviewed','dismissed','actioned')",name="ck_community_reports_status"),
+        Index("ix_community_reports_status_created_id","status","created_at","id"),
+    )
     id:Mapped[int]=mapped_column(primary_key=True)
     reporter_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     target_type:Mapped[str]=mapped_column(String(12))
@@ -155,6 +168,7 @@ class Report(Base):
 
 class ReportAudit(Base):
     __tablename__="community_report_audit"
+    __table_args__=(Index("ix_community_report_audit_report_created_id","report_id","created_at","id"),)
     id:Mapped[int]=mapped_column(primary_key=True)
     report_id:Mapped[int]=mapped_column(ForeignKey("community_reports.id",ondelete="CASCADE"),index=True)
     moderator_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="RESTRICT"),index=True)
