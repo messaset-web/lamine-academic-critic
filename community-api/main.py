@@ -85,7 +85,7 @@ def enforce_api_rate_limit(db:Session,remote_host:str,write_request:bool)->bool:
 @app.middleware("http")
 async def protect_api_responses_from_caching(request, call_next):
     """Apply persistent API abuse limits and prevent caching of private responses."""
-    if request.url.path.startswith("/v1/") and SessionLocal is not None and len(JWT_SECRET)>=32:
+    if request.url.path.startswith("/v1/") and request.method.upper()!="OPTIONS" and SessionLocal is not None and len(JWT_SECRET)>=32:
         remote_host=request.client.host if request.client else "unknown"
         write_request=request.method.upper() in {"POST","PATCH","PUT","DELETE"}
         try:

@@ -54,6 +54,31 @@ def test_general_api_rate_limit_applies_to_all_api_routes_and_resets(monkeypatch
 
 
 
+
+def test_cors_preflight_does_not_consume_general_api_rate_limit(monkeypatch):
+    from main import SessionLocal, ApiRateLimit
+
+    monkeypatch.setattr(main,"API_RATE_LIMIT_ALL",1)
+    with SessionLocal() as db:
+        db.execute(main.delete(ApiRateLimit))
+        db.commit()
+
+    preflight=client.options("/v1/me",headers={
+        "Origin":"https://community.example.test",
+        "Access-Control-Request-Method":"GET",
+        "Access-Control-Request-Headers":"authorization",
+    })
+    assert preflight.status_code in {200,405}
+    # A preflight request must not consume the single available API request.
+    assert client.get("/v1/me").status_code==401
+    limited=client.get("/v1/me")
+    assert limited.status_code==429
+
+    with SessionLocal() as db:
+        db.execute(main.delete(ApiRateLimit))
+        db.commit()
+
+
 def test_general_api_rate_limit_persists_only_hmac_ip_identifiers():
     from main import SessionLocal, ApiRateLimit
 
