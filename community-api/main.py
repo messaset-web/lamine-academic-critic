@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -240,6 +240,45 @@ def my_social_graph(limit:int=100,db:Session=Depends(db_session),user:User=Depen
         friend_id=relation.recipient_id if relation.sender_id==user.id else relation.sender_id
         add_edge(user.id,friend_id,"friend")
     return {"nodes":list(nodes.values()),"edges":edges,"bounded":True,"limit":limit}
+
+@app.get("/v1/feed/recommended")
+def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Explainable, bounded ranking using relationship strength, engagement, and recency."""
+    limit=max(1,min(limit,50))
+    candidates=db.scalars(select(Post).order_by(Post.created_at.desc(),Post.id.desc()).limit(200)).all()
+    followed_ids=set(db.scalars(select(Follow.followed_id).where(Follow.follower_id==user.id)).all())
+    friend_ids=set()
+    friendships=db.scalars(select(FriendRequest).where(FriendRequest.status=="accepted",(
+        (FriendRequest.sender_id==user.id)|(FriendRequest.recipient_id==user.id)
+    )).limit(500)).all()
+    for relation in friendships:
+        friend_ids.add(relation.recipient_id if relation.sender_id==user.id else relation.sender_id)
+    post_ids=[p.id for p in candidates]
+    like_counts=dict(db.execute(select(Reaction.post_id,func.count(Reaction.id)).where(
+        Reaction.post_id.in_(post_ids)).group_by(Reaction.post_id)).all()) if post_ids else {}
+    comment_counts=dict(db.execute(select(Comment.post_id,func.count(Comment.id)).where(
+        Comment.post_id.in_(post_ids)).group_by(Comment.post_id)).all()) if post_ids else {}
+    now=datetime.now(timezone.utc)
+    ranked=[]
+    for post in candidates:
+        if not visible(post,user,db): continue
+        author=db.get(User,post.author_id)
+        if not author or not author.is_active: continue
+        created=post.created_at
+        if created.tzinfo is None: created=created.replace(tzinfo=timezone.utc)
+        age_hours=max(0.0,(now-created).total_seconds()/3600)
+        relationship=6.0 if post.author_id in friend_ids else 3.0 if post.author_id in followed_ids else 0.0
+        engagement=min(4.0,0.35*like_counts.get(post.id,0)+0.5*comment_counts.get(post.id,0))
+        recency=3.0/(1.0+age_hours/24.0)
+        score=relationship+engagement+recency
+        ranked.append((score,post,author,{"relationship":relationship,"engagement":engagement,"recency":recency}))
+    ranked.sort(key=lambda item:(item[0],item[1].created_at,item[1].id),reverse=True)
+    items=[]
+    for score,post,author,signals in ranked[:limit]:
+        items.append({"id":post.id,"title":post.title,"body":post.body,"category":post.category,
+            "visibility":post.visibility,"author":public_user(author),"created_at":post.created_at,
+            "ranking":{"score":round(score,4),"signals":signals}})
+    return {"items":items,"limit":limit,"candidate_window":200,"algorithm":"relationship-engagement-recency-v1"}
 
 @app.get("/v1/notifications")
 def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
