@@ -3,6 +3,7 @@
 Run against a disposable PostgreSQL database. SQLite cannot validate FOR UPDATE.
 """
 import os
+import sys
 import threading
 import uuid
 
@@ -13,6 +14,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if not DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg://", "postgres://")):
     pytest.skip("PostgreSQL DATABASE_URL is required", allow_module_level=True)
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import main
 
 
@@ -27,7 +29,6 @@ def test_lock_user_pair_serializes_independent_transactions():
     suffix = uuid.uuid4().hex[:12]
     db = main.SessionLocal()
     first_id = second_id = None
-    release_first = threading.Event()
     second_attempting = threading.Event()
     second_acquired = threading.Event()
     worker_errors = []
@@ -71,14 +72,12 @@ def test_lock_user_pair_serializes_independent_transactions():
             assert not second_acquired.wait(timeout=0.3), (
                 "second transaction acquired the pair while the first held its row locks"
             )
-            release_first.set()
-            # Release is observed by the first transaction's context exit below.
+            # Leaving the transaction context commits and releases both row locks.
         worker.join(timeout=5)
         assert not worker.is_alive(), "contending transaction did not finish"
         assert not worker_errors, f"contending transaction failed: {worker_errors!r}"
         assert second_acquired.is_set(), "second transaction never acquired the released pair"
     finally:
-        release_first.set()
         # The transaction above exits immediately after this block; cleanup
         # runs only after all lock holders have completed.
         try:
