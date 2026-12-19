@@ -1797,7 +1797,9 @@ def test_concurrent_account_token_consumption_succeeds_exactly_once():
             thread.join(timeout=20)
         assert all(not thread.is_alive() for thread in threads), "token consumers did not finish"
         assert sorted(outcomes) == ["consumed", "rejected"]
-        assert setup.get(main.User, user_id).email_verified is True
+        refreshed = setup.get(main.User, user_id)
+        setup.refresh(refreshed)
+        assert refreshed.email_verified is True
     finally:
         try:
             if user_id is not None:
