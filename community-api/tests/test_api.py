@@ -667,6 +667,7 @@ def test_read_all_does_not_mark_blocked_actor_notifications_as_read():
     actor_id=client.get("/v1/me",headers=actor).json()["id"]
     assert client.post(f"/v1/users/{actor_id}/block",headers=recipient).status_code==204
     assert client.get("/v1/notifications",headers=recipient).json()["items"]==[]
+    assert client.post(f"/v1/notifications/{notification_id}/read",headers=recipient).status_code==404
     assert client.post("/v1/notifications/read-all",headers=recipient).status_code==204
 
     assert client.delete(f"/v1/users/{actor_id}/block",headers=recipient).status_code==204
