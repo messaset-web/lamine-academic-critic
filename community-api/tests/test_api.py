@@ -1161,6 +1161,17 @@ def test_blocked_pending_friend_request_cannot_be_rejected():
     assert rejected.status_code==404
 
 
+def test_registration_stays_closed_when_email_verification_is_not_enabled(monkeypatch):
+    monkeypatch.setenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false")
+    response=client.post("/v1/auth/register",json={
+        "email":"closedregistration@example.com",
+        "username":"closedregistration",
+        "display_name":"Closed Registration",
+        "password":"strong-test-password-123"
+    })
+    assert response.status_code==503
+    assert response.json()["detail"]=="Registration is disabled until email verification is configured"
+
 def test_registration_and_profile_update_reject_whitespace_only_display_names():
     rejected=client.post("/v1/auth/register",json={
         "email":"blankname@example.com",
