@@ -336,11 +336,24 @@ def delete_post(post_id:int,db:Session=Depends(db_session),user:User=Depends(cur
     return None
 @app.get("/v1/feed")
 def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    limit=max(1,min(limit,50)); offset=max(0,offset); posts=db.scalars(select(Post).order_by(Post.created_at.desc(),Post.id.desc()).offset(offset).limit(limit)).all(); items=[]
-    for p in posts:
-        if visible(p,user,db):
-            author=db.get(User,p.author_id)
-            if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":p.created_at})
+    # Pagination is over visible posts, not raw rows. Otherwise private, blocked,
+    # inactive, or moderated posts can consume a page and hide eligible content.
+    limit=max(1,min(limit,50)); offset=max(0,min(offset,10000))
+    items=[]; visible_seen=0; scan_offset=0; batch_size=100
+    while len(items)<limit:
+        posts=db.scalars(select(Post).order_by(Post.created_at.desc(),Post.id.desc()).offset(scan_offset).limit(batch_size)).all()
+        if not posts: break
+        scan_offset+=len(posts)
+        for post in posts:
+            if not visible(post,user,db): continue
+            if visible_seen<offset:
+                visible_seen+=1
+                continue
+            author=db.get(User,post.author_id)
+            if author:
+                items.append({"id":post.id,"title":post.title,"body":post.body,"category":post.category,"visibility":post.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":post.created_at})
+                if len(items)>=limit: break
+        if len(posts)<batch_size: break
     return {"items":items,"limit":limit,"offset":offset}
 def profile_user_for_viewer(owner:User,viewer:User,db:Session)->dict:
     """Apply one shared profile-visibility decision to every social response payload."""
