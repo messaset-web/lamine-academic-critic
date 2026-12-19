@@ -282,3 +282,19 @@ test('deleting a comment clears only reports targeting that comment', () => {
   h.cleanupCommentReports('u1', { id: 'c1' }, 0);
   assert.deepEqual(h.getState().reports.map(x => x.id), ['r2', 'r3']);
 });
+
+
+test('recovery drops reports for comments that no longer exist but keeps valid comment and post reports', () => {
+  const h = makeHarness({ getItem: () => null, setItem: () => {} });
+  const loaded = h.normalizeState({
+    me: { name: 'Writer', username: 'writer_01' }, people: [],
+    posts: [{ id: 'u1', author: 'me', title: 'Poem', body: 'Text',
+      comments: [{ id: 'c1', author: 'p1', by: 'Reader', text: 'Valid comment' }] }],
+    reports: [
+      { id: 'r1', reporter: 'me', postId: 'u1', targetType: 'comment', targetId: 'u1:c1', commentId: 'c1', reason: 'Valid' },
+      { id: 'r2', reporter: 'me', postId: 'u1', targetType: 'comment', targetId: 'u1:missing', commentId: 'missing', reason: 'Orphan' },
+      { id: 'r3', reporter: 'me', postId: 'u1', targetType: 'post', targetId: 'u1', reason: 'Post report' }
+    ]
+  });
+  assert.deepEqual(loaded.reports.map(r => r.id), ['r1', 'r3']);
+});
