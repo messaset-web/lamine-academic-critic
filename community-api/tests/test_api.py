@@ -1851,3 +1851,46 @@ def test_social_read_endpoints_clamp_extreme_page_sizes():
         negative=client.get(f"{endpoint}?limit=-999",headers=headers)
         assert negative.status_code==200, (endpoint,negative.text)
         assert negative.json()["limit"]==1
+
+def test_request_payload_limits_accept_exact_maximum_and_reject_overflow():
+    author_token=register("payloadlimit_author@example.com","payloadlimit_author")
+    member_token=register("payloadlimit_member@example.com","payloadlimit_member")
+    author={"Authorization":f"Bearer {author_token}"}
+    member={"Authorization":f"Bearer {member_token}"}
+
+    post=client.post("/v1/posts",headers=author,json={"body":"Boundary test post","visibility":"public"})
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+
+    # CommentIn permits exactly 1000 characters, but never 1001.
+    exact_comment="c"*1000
+    accepted_comment=client.post(f"/v1/posts/{post_id}/comments",headers=member,
+        json={"body":exact_comment})
+    assert accepted_comment.status_code==201, accepted_comment.text
+    too_long_comment=client.post(f"/v1/posts/{post_id}/comments",headers=member,
+        json={"body":exact_comment+"c"})
+    assert too_long_comment.status_code==422
+
+    # Direct messages are available only after an accepted friendship.
+    member_id=client.get("/v1/me",headers=member).json()["id"]
+    request=client.post(f"/v1/friend-requests/{member_id}",headers=author)
+    assert request.status_code==201, request.text
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",
+        headers=member).status_code==200
+
+    exact_message="m"*4000
+    accepted_message=client.post(f"/v1/messages/{member_id}",headers=author,
+        json={"body":exact_message})
+    assert accepted_message.status_code==201, accepted_message.text
+    too_long_message=client.post(f"/v1/messages/{member_id}",headers=author,
+        json={"body":exact_message+"m"})
+    assert too_long_message.status_code==422
+
+    # Report details have an independent 1000-character boundary.
+    exact_report={"target_type":"post","target_id":post_id,"reason":"spam",
+        "details":"d"*1000}
+    accepted_report=client.post("/v1/reports",headers=member,json=exact_report)
+    assert accepted_report.status_code==201, accepted_report.text
+    too_long_report={**exact_report,"details":"d"*1001}
+    rejected_report=client.post("/v1/reports",headers=member,json=too_long_report)
+    assert rejected_report.status_code==422
