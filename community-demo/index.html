@@ -45,7 +45,41 @@ if(!['everyone','followers','friends','nobody'].includes(state.me.friendRequestP
 state.people.forEach(p=>{if(!['public','followers','friends','private'].includes(p.profileVisibility))p.profileVisibility='public';if(!['everyone','followers','friends','nobody'].includes(p.friendRequestPolicy))p.friendRequestPolicy='everyone'});
 state.posts.forEach(p=>{if(!['public','followers','friends','private'].includes(p.visibility))p.visibility=p.public?'public':'private';p.public=p.visibility==='public';if(!['everyone','followers','friends','nobody'].includes(p.commentPolicy))p.commentPolicy=state.me.defaultCommentPolicy||'everyone'});
 state.people.forEach((p,i)=>{if(!p.username)p.username=['salma_benissa','yassine_mourad','nour_houda'][i]||('writer_'+String(i+1))});
-function load(){try{let x=JSON.parse(localStorage.getItem(KEY));return x&&x.people&&x.posts?x:structuredClone(seed)}catch(e){return structuredClone(seed)}}
+function isRecord(v){return !!v&&typeof v==='object'&&!Array.isArray(v)}
+function normalizeState(raw){
+ const base=structuredClone(seed);
+ if(!isRecord(raw))return base;
+ const next={...base,...raw};
+ next.me={...base.me,...(isRecord(raw.me)?raw.me:{})};
+ const people=Array.isArray(raw.people)?raw.people:base.people;
+ next.people=people.filter(isRecord).map((p,i)=>({...p,id:typeof p.id==='string'&&p.id?p.id:'recovered-person-'+i,name:typeof p.name==='string'?p.name:'كاتب',username:typeof p.username==='string'?p.username:'writer_'+(i+1)}));
+ const posts=Array.isArray(raw.posts)?raw.posts:base.posts;
+ next.posts=posts.filter(isRecord).map((p,i)=>{
+  const visibility=['public','followers','friends','private'].includes(p.visibility)?p.visibility:(p.public===true?'public':'private');
+  return {...p,id:typeof p.id==='string'&&p.id?p.id:'recovered-post-'+i,author:typeof p.author==='string'&&p.author?p.author:'unknown',title:typeof p.title==='string'?p.title:'',body:typeof p.body==='string'?p.body:'',category:typeof p.category==='string'?p.category:'أخرى',likes:Number.isFinite(Number(p.likes))?Math.max(0,Number(p.likes)):0,liked:!!p.liked,comments:Array.isArray(p.comments)?p.comments.filter(isRecord):[],visibility,public:visibility==='public',commentPolicy:['everyone','followers','friends','nobody'].includes(p.commentPolicy)?p.commentPolicy:'everyone'};
+ });
+ for(const key of ['friendRequests','friendships','notifications','reports','trash'])next[key]=Array.isArray(raw[key])?raw[key].filter(isRecord):[];
+ next.messages=Array.isArray(raw.messages)?raw.messages.filter(isRecord).map((m,i)=>({...m,with:typeof m.with==='string'?m.with:'unknown-'+i,items:Array.isArray(m.items)?m.items.filter(isRecord).map(x=>({...x,from:typeof x.from==='string'?x.from:'unknown',text:typeof x.text==='string'?x.text:''})):[]})):structuredClone(base.messages);
+ next.friendships=next.friendships.map(f=>({...f,key:typeof f.key==='string'?f.key:friendshipKey(f.a||'',f.b||'')}));
+ if(!['public','followers','friends','private'].includes(next.me.defaultVisibility))next.me.defaultVisibility='public';
+ if(!['everyone','followers','friends','nobody'].includes(next.me.defaultCommentPolicy))next.me.defaultCommentPolicy='everyone';
+ if(!['public','followers','friends','private'].includes(next.me.profileVisibility))next.me.profileVisibility='public';
+ if(!['everyone','followers','friends','nobody'].includes(next.me.friendRequestPolicy))next.me.friendRequestPolicy='everyone';
+ if(typeof next.me.name!=='string')next.me.name='مستخدم تجريبي';
+ if(typeof next.me.username!=='string'||!next.me.username)next.me.username='lamine_messat';
+ if(typeof next.me.bio!=='string')next.me.bio='';
+ next.people.forEach(p=>{if(!['public','followers','friends','private'].includes(p.profileVisibility))p.profileVisibility='public';if(!['everyone','followers','friends','nobody'].includes(p.friendRequestPolicy))p.friendRequestPolicy='everyone';if(typeof p.following!=='boolean')p.following=false;if(typeof p.followsMe!=='boolean')p.followsMe=false});
+ next.schemaVersion=2;
+ return next;
+}
+function load(){
+ let raw=null;
+ try{raw=localStorage.getItem(KEY);if(raw===null)return normalizeState(null);return normalizeState(JSON.parse(raw))}
+ catch(e){
+  try{if(typeof raw==='string'&&raw&&!localStorage.getItem(KEY+'.recovery'))localStorage.setItem(KEY+'.recovery',raw)}catch(storageError){}
+  return normalizeState(null);
+ }
+}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){alert("تعذر الحفظ في هذا المتصفح. قد تكون مساحة التخزين ممتلئة.");return false}}
 function addNotice(to,type,text,ref,allowSelf=false,actor=null){if(!to||(to==='me'&&!allowSelf))return;state.notifications.unshift({id:'n'+Date.now()+Math.random().toString(16).slice(2),to,type,text,ref,actor,createdAt:new Date().toISOString(),read:false});if(state.notifications.length>100)state.notifications.length=100}
 function showNotifications(){let mine=state.notifications.filter(n=>n.to==='me');modal('<h2>الإشعارات التجريبية</h2><p class="muted">تُحفظ على هذا الجهاز فقط، ولا تُرسل عبر الإنترنت. اضغط على الإشعار للانتقال إلى موضعه.</p>'+(mine.length?mine.map(n=>'<button class="comment notice-link" data-open-notice="'+esc(n.id)+'" style="display:block;width:100%;text-align:right;border:0;border-bottom:1px solid var(--line);background:transparent;padding:11px 3px;cursor:pointer;color:var(--ink)"><b>'+(n.read?'':'● ')+'</b>'+esc(n.text)+'<div class="muted">'+esc(new Date(n.createdAt).toLocaleString('ar-DZ'))+'</div></button>').join(''):'<div class="empty">لا توجد إشعارات بعد.</div>')+'<div class="modal-actions"><button class="btn" data-close>إغلاق</button><button class="btn primary" id="markNoticesRead">تعليم الكل كمقروء</button></div>');document.getElementById('markNoticesRead').onclick=()=>{mine.forEach(n=>n.read=true);save();closeModal();render()};document.querySelectorAll('[data-open-notice]').forEach(b=>b.onclick=()=>{let n=state.notifications.find(x=>x.id===b.dataset.openNotice&&x.to==='me');if(!n)return;n.read=true;save();closeModal();if(n.type==='friend_request'||n.type==='friend_accepted'){view='friends';render();return}if(n.type==='follow'&&n.actor){selectedWriter=n.actor;view='writer';render();return}let p=n.ref&&state.posts.find(x=>x.id===n.ref);if(p){view=p.author==='me'?'library':'feed';render();document.getElementById('post-'+p.id)?.scrollIntoView({behavior:'smooth',block:'center'})}else{view='feed';render()}})}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
