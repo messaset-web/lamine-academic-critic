@@ -81,6 +81,49 @@ def test_friend_request_and_private_messages():
     assert client.get(f'/v1/messages/{aid}',headers=bh).json()['items'][0]['body']=='private message test'
     assert client.get(f'/v1/messages/{aid}',headers=oh).status_code==403
 
+def test_friend_request_payloads_respect_private_profile_fields():
+    private_target_token=register("privaterequesttarget@example.com","privaterequesttarget")
+    requester_token=register("privaterequester@example.com","privaterequester")
+    private_sender_token=register("privaterequestsender@example.com","privaterequestsender")
+    private_target={"Authorization":f"Bearer {private_target_token}"}
+    requester={"Authorization":f"Bearer {requester_token}"}
+    private_sender={"Authorization":f"Bearer {private_sender_token}"}
+
+    assert client.patch("/v1/me",headers=private_target,json={
+        "display_name":"Hidden Target Name","bio":"Target secret biography","profile_visibility":"private"
+    }).status_code==200
+    outgoing=client.post(
+        f"/v1/friend-requests/{client.get('/v1/me',headers=private_target).json()['id']}",
+        headers=requester
+    )
+    assert outgoing.status_code==201, outgoing.text
+    recipient=outgoing.json()["recipient"]
+    assert recipient["id"]==client.get("/v1/me",headers=private_target).json()["id"]
+    assert recipient["username"]=="privaterequesttarget"
+    assert recipient["display_name"]=="كاتب خاص"
+    assert recipient["bio"]==""
+    assert recipient["profile_visibility"]=="private"
+    assert "Hidden Target Name" not in str(recipient)
+    assert "Target secret biography" not in str(recipient)
+
+    assert client.patch("/v1/me",headers=private_sender,json={
+        "display_name":"Hidden Sender Name","bio":"Sender secret biography","profile_visibility":"private"
+    }).status_code==200
+    receiver_id=client.get("/v1/me",headers=requester).json()["id"]
+    incoming=client.post(f"/v1/friend-requests/{receiver_id}",headers=private_sender)
+    assert incoming.status_code==201, incoming.text
+    inbox=client.get("/v1/friend-requests/incoming",headers=requester)
+    assert inbox.status_code==200, inbox.text
+    item=next(row for row in inbox.json()["items"] if row["id"]==incoming.json()["id"])
+    sender=item["sender"]
+    assert sender["username"]=="privaterequestsender"
+    assert sender["display_name"]=="كاتب خاص"
+    assert sender["bio"]==""
+    assert sender["profile_visibility"]=="private"
+    assert "Hidden Sender Name" not in str(sender)
+    assert "Sender secret biography" not in str(sender)
+
+
 def test_profile_edit_and_visibility_rules():
     owner_token=register("profileowner@example.com","profileowner")
     viewer_token=register("profileviewer@example.com","profileviewer")
