@@ -843,7 +843,7 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
                 items.append({"id":post.id,"title":post.title,"body":post.body,"category":post.category,"visibility":post.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":post.created_at})
                 if len(items)>=limit: break
         if len(posts)<batch_size: break
-    return {"items":items,"limit":limit,"offset":offset,"read_only":peer.deleted_at is not None}
+    return {"items":items,"limit":limit,"offset":offset}
 def profile_user_for_viewer(owner:User,viewer:User,db:Session)->dict:
     """Apply one shared profile-visibility decision to every social response payload."""
     if can_view_profile(owner,viewer,db):
@@ -1411,7 +1411,7 @@ def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_ses
     rows=list(reversed(rows))
     return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,
         "body":"[تم حذف محتوى الرسالة]" if (m.sender_id==peer_id and peer.deleted_at is not None) else m.body,
-        "created_at":m.created_at} for m in rows],"limit":limit,"offset":offset}
+        "created_at":m.created_at} for m in rows],"limit":limit,"offset":offset,"read_only":peer.deleted_at is not None}
 @app.post("/v1/messages/{peer_id}",status_code=201)
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
