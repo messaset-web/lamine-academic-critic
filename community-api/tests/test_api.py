@@ -700,3 +700,38 @@ def test_deleting_comment_removes_only_its_own_activity_notification():
     remaining=[n for n in after if n["kind"]=="comment"]
     assert len(remaining)==1
     assert remaining[0]["related_id"]==second_comment.json()["id"]
+
+
+def test_private_messages_are_scoped_ordered_and_reject_inactive_peers():
+    from main import SessionLocal, User
+
+    first_token=register("messageauditfirst@example.com","messageauditfirst")
+    second_token=register("messageauditsecond@example.com","messageauditsecond")
+    outsider_token=register("messageauditoutsider@example.com","messageauditoutsider")
+    first={"Authorization":f"Bearer {first_token}"}
+    second={"Authorization":f"Bearer {second_token}"}
+    outsider={"Authorization":f"Bearer {outsider_token}"}
+    first_id=client.get("/v1/me",headers=first).json()["id"]
+    second_id=client.get("/v1/me",headers=second).json()["id"]
+
+    request=client.post(f"/v1/friend-requests/{second_id}",headers=first)
+    assert request.status_code==201, request.text
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=second).status_code==200
+
+    for body in ("message one","message two","message three"):
+        sent=client.post(f"/v1/messages/{second_id}",headers=first,json={"body":body})
+        assert sent.status_code==201, sent.text
+
+    latest=client.get(f"/v1/messages/{first_id}?limit=2",headers=second)
+    assert latest.status_code==200, latest.text
+    assert [item["body"] for item in latest.json()["items"]]==["message two","message three"]
+    assert all(item["sender_id"]==first_id and item["recipient_id"]==second_id for item in latest.json()["items"])
+    # An unrelated account cannot read the pair's conversation.
+    assert client.get(f"/v1/messages/{first_id}",headers=outsider).status_code==403
+
+    # Deactivating either participant immediately closes access to the conversation.
+    with SessionLocal() as db:
+        peer=db.get(User,second_id)
+        peer.is_active=False
+        db.commit()
+    assert client.get(f"/v1/messages/{second_id}",headers=first).status_code==403
