@@ -222,6 +222,7 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
             if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(author),"created_at":p.created_at})
     return {"items":items,"limit":limit,"offset":offset}
 def can_view_profile(owner:User,viewer:User,db:Session)->bool:
+    if owner.id!=viewer.id and is_blocked(owner.id,viewer.id,db): return False
     if owner.id==viewer.id or owner.profile_visibility=="public": return True
     if owner.profile_visibility=="private": return False
     if owner.profile_visibility=="followers":
@@ -365,7 +366,6 @@ def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(cu
     if not target or not target.is_active: raise HTTPException(404,"User not found")
     if not db.scalar(select(Block.id).where(Block.blocker_id==user.id,Block.blocked_id==target_id)):
         db.add(Block(blocker_id=user.id,blocked_id=target_id))
-        db.execute(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id))))
         for relation in db.scalars(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id)))).all(): db.delete(relation)
         for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="pending",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id))))).all(): request.status="rejected"
         for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="accepted",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id))))).all(): request.status="rejected"
@@ -478,7 +478,7 @@ def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:Us
     return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,"body":m.body,"created_at":m.created_at} for m in rows]}
 @app.post("/v1/messages/{peer_id}",status_code=201)
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    if peer_id==user.id or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship")
+    if peer_id==user.id or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship and no active block")
     if not db.get(User,peer_id): raise HTTPException(404,"User not found")
     msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.flush(); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)
     return {"id":msg.id,"sender_id":msg.sender_id,"recipient_id":msg.recipient_id,"body":msg.body,"created_at":msg.created_at}
