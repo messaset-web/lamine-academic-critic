@@ -88,6 +88,46 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     $("api-profile-panel").hidden = false;
     $("api-community-panel").hidden = false;
   }
+  function renderComment(item, post) {
+    const line = document.createElement("div");
+    line.className = "api-comment-line";
+    const content = document.createElement("p");
+    const author = item.author?.display_name || item.author?.username || "كاتب";
+    content.textContent = author + ": " + (item.body || "");
+    line.append(content);
+    if (Number(item.author?.id) === Number(state.profile.id)) {
+      const edit = document.createElement("button");
+      edit.type = "button"; edit.className = "api-button secondary"; edit.textContent = "تعديل التعليق";
+      edit.addEventListener("click", async () => {
+        if (state.busy) return;
+        const next = window.prompt("تعديل تعليقك:", item.body || "");
+        if (next === null) return;
+        if (!next.trim()) { message("لا يمكن حفظ تعليق فارغ.", true); return; }
+        setBusy(true);
+        try {
+          const updated = await state.api.updateComment(item.id, next.trim());
+          item.body = updated.body;
+          content.textContent = author + ": " + updated.body;
+          message("تم تعديل تعليقك.");
+        } catch (error) { message(error.message || "تعذر تعديل التعليق.", true); }
+        finally { setBusy(false); }
+      });
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "api-button secondary"; remove.textContent = "حذف التعليق";
+      remove.addEventListener("click", async () => {
+        if (state.busy || !window.confirm("هل تريد حذف تعليقك؟")) return;
+        setBusy(true);
+        try {
+          await state.api.deleteComment(item.id);
+          line.remove();
+          message("تم حذف التعليق.");
+        } catch (error) { message(error.message || "تعذر حذف التعليق.", true); }
+        finally { setBusy(false); }
+      });
+      line.append(edit, remove);
+    }
+    return line;
+  }
   function renderFeed() {
     const feed = $("api-feed");
     feed.replaceChildren();
@@ -111,6 +151,33 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       body.textContent = post.body || "";
       const actions = document.createElement("div");
       actions.className = "api-post-actions";
+      if (Number(post.author?.id) === Number(state.profile.id)) {
+        const editPost = document.createElement("button");
+        editPost.type = "button"; editPost.className = "api-button secondary"; editPost.textContent = "تعديل المنشور";
+        editPost.addEventListener("click", async () => {
+          if (state.busy) return;
+          const nextTitle = window.prompt("عنوان المنشور:", post.title || "");
+          if (nextTitle === null) return;
+          const nextBody = window.prompt("نص المنشور:", post.body || "");
+          if (nextBody === null || !nextBody.trim()) { message("لا يمكن حفظ منشور فارغ.", true); return; }
+          setBusy(true);
+          try {
+            await state.api.updatePost(post.id, { title: nextTitle.trim(), body: nextBody.trim() });
+            await loadFeed(); message("تم تحديث منشورك.");
+          } catch (error) { message(error.message || "تعذر تعديل المنشور.", true); }
+          finally { setBusy(false); }
+        });
+        const deletePost = document.createElement("button");
+        deletePost.type = "button"; deletePost.className = "api-button secondary"; deletePost.textContent = "حذف المنشور";
+        deletePost.addEventListener("click", async () => {
+          if (state.busy || !window.confirm("هل تريد حذف هذا المنشور نهائيًا؟")) return;
+          setBusy(true);
+          try { await state.api.deletePost(post.id); await loadFeed(); message("تم حذف المنشور."); }
+          catch (error) { message(error.message || "تعذر حذف المنشور.", true); }
+          finally { setBusy(false); }
+        });
+        actions.append(editPost, deletePost);
+      }
       const like = document.createElement("button");
       like.type = "button"; like.className = "api-button secondary"; like.textContent = "إعجاب";
       like.addEventListener("click", async () => {
@@ -144,9 +211,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         setBusy(true);
         try {
           const created = await state.api.addComment(post.id, body);
-          const line = document.createElement("p");
-          line.textContent = (created.author?.display_name || created.author?.username || "كاتب") + ": " + created.body;
-          comments.append(line);
+          comments.append(renderComment(created, post));
           commentInput.value = "";
           message("أُضيف تعليقك إلى المنشور.");
         } catch (error) { message(error.message || "تعذر إرسال التعليق.", true); }
@@ -159,9 +224,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           const result = await state.api.comments(post.id);
           comments.replaceChildren();
           for (const item of result.items || []) {
-            const line = document.createElement("p");
-            line.textContent = (item.author?.display_name || item.author?.username || "كاتب") + ": " + item.body;
-            comments.append(line);
+            comments.append(renderComment(item, post));
           }
           if (!comments.childNodes.length) comments.textContent = "لا توجد تعليقات بعد.";
         } catch (error) { message(error.message || "تعذر تحميل التعليقات.", true); }
