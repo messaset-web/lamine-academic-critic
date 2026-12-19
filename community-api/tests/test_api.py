@@ -800,6 +800,20 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     assert all(item["user"]["id"]!=target_id for item in discovered.json()["items"])
 
 
+def test_login_fails_closed_for_corrupted_stored_password_hash():
+    register("corruptedhash@example.com","corruptedhash")
+    with main.SessionLocal() as db:
+        user=db.query(main.User).filter(main.User.email=="corruptedhash@example.com").one()
+        user.password_hash="not-a-valid-password-hash"
+        db.commit()
+
+    response=client.post("/v1/auth/login",json={
+        "email":"corruptedhash@example.com",
+        "password":"strong-test-password-123"
+    })
+    assert response.status_code==401
+    assert response.json()=={"detail":"Incorrect email or password"}
+
 def test_login_rejects_deactivated_accounts():
     from main import SessionLocal, User
     token=register("disabled-login@example.com","disabledlogin")
