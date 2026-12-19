@@ -148,6 +148,79 @@ def test_concurrent_duplicate_pending_reports_are_serialized_by_unique_index():
             setup.close()
 
 
+def test_concurrent_report_submissions_cannot_exceed_account_hourly_quota():
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    reporter_id = None
+    worker_count = 11
+    try:
+        reporter = main.User(
+            email=f"report-quota-{suffix}@example.test",
+            username=f"reportquota{suffix}",
+            display_name="Report Quota",
+            password_hash="test-only",
+        )
+        setup.add(reporter)
+        setup.commit()
+        reporter_id = reporter.id
+
+        barrier = threading.Barrier(worker_count)
+        outcomes = []
+        now = main.datetime.now(main.timezone.utc)
+
+        def submit(index):
+            db = main.SessionLocal()
+            try:
+                barrier.wait(timeout=10)
+                main.lock_user(db, reporter_id)
+                recent = db.scalar(main.select(main.func.count(main.Report.id)).where(
+                    main.Report.reporter_id == reporter_id,
+                    main.Report.created_at >= now - main.timedelta(hours=1),
+                )) or 0
+                if recent >= 10:
+                    db.rollback()
+                    outcomes.append("limited")
+                    return
+                db.add(main.Report(
+                    reporter_id=reporter_id,
+                    target_type="post",
+                    target_id=800000000 + index,
+                    reason="spam",
+                    details="concurrent quota test",
+                    status="pending",
+                ))
+                db.commit()
+                outcomes.append("committed")
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(f"unexpected:{type(exc).__name__}:{exc}")
+            finally:
+                db.close()
+
+        threads = [threading.Thread(target=submit, args=(i,), daemon=True) for i in range(worker_count)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        assert all(not thread.is_alive() for thread in threads), "quota race transactions did not finish"
+        assert outcomes.count("committed") == 10
+        assert outcomes.count("limited") == 1
+        assert not any(item.startswith("unexpected:") for item in outcomes)
+        count = setup.scalar(main.select(main.func.count(main.Report.id)).where(
+            main.Report.reporter_id == reporter_id,
+            main.Report.created_at >= now - main.timedelta(hours=1),
+        ))
+        assert count == 10
+    finally:
+        try:
+            if reporter_id is not None:
+                setup.query(main.Report).filter(main.Report.reporter_id == reporter_id).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id == reporter_id).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
+
+
 def test_block_waits_for_inflight_follow_and_revokes_it(monkeypatch):
     suffix = uuid.uuid4().hex[:12]
     setup = main.SessionLocal()
