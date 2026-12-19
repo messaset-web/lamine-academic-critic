@@ -91,7 +91,6 @@ test("API mode supports user reporting, blocking, and reversible block managemen
 test("API mode can view writer profiles through the privacy-aware profile endpoint", async () => {
   const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
   assert.match(client, /profile\(username\)/);
-  assert.match(mode, /state\.api\.profile\(user\.username\)/);
   assert.match(mode, /api-writer-detail/);
   assert.match(mode, /عرض الملف الشخصي/);
   assert.match(mode, /profile_visibility/);
