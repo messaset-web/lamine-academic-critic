@@ -23,7 +23,7 @@ function makeHarness(storage, initialState = null) {
   const api = new Function(
     'seed', 'structuredClone', 'friendshipKey', 'KEY', 'localStorage', 'initialState', 'alert',
     'let state = initialState || {}; let lastSavedSnapshot = JSON.stringify(state);' +
-    helpers + '; return { normalizeState, load, save, getState: () => state };'
+    helpers + '; return { normalizeState, load, save, cleanupPostReferences, cleanupCommentReports, getState: () => state };'
   )(
     seed,
     structuredClone,
@@ -236,4 +236,49 @@ test('normalization removes orphaned and duplicate social relationships without 
   assert.equal(loaded.trash.length, 1);
   assert.equal(loaded.posts[0].comments.length, 1);
   assert.equal(loaded.posts[0].revisions[0].body, 'Old text');
+});
+
+
+test('reports remain attached to a post while it is in trash and survive restoration', () => {
+  const h = makeHarness({ getItem: () => null, setItem: () => {} });
+  const loaded = h.normalizeState({
+    me: { name: 'Writer', username: 'writer_01' }, people: [],
+    posts: [],
+    trash: [{ id: 'u1', author: 'me', title: 'Archived work', body: 'Poem' }],
+    reports: [{ id: 'r1', reporter: 'me', targetType: 'post', targetId: 'u1', postId: 'u1', reason: 'Review', status: 'pending' }]
+  });
+  assert.equal(loaded.reports.length, 1);
+  assert.equal(loaded.reports[0].postId, 'u1');
+  assert.equal(loaded.trash[0].body, 'Poem');
+});
+
+test('permanent post purge removes only that post reports and related notifications', () => {
+  const h = makeHarness({ getItem: () => null, setItem: () => {} }, {
+    me: { name: 'Writer', username: 'writer_01' }, people: [],
+    posts: [], trash: [{ id: 'u1', author: 'me' }, { id: 'u2', author: 'me' }],
+    reports: [
+      { id: 'r1', reporter: 'me', postId: 'u1', reason: 'A' },
+      { id: 'r2', reporter: 'me', postId: 'u2', reason: 'B' }
+    ],
+    notifications: [
+      { id: 'n1', to: 'me', ref: 'u1', text: 'A' },
+      { id: 'n2', to: 'me', ref: 'u2', text: 'B' }
+    ]
+  });
+  h.cleanupPostReferences('u1');
+  assert.deepEqual(h.getState().reports.map(x => x.id), ['r2']);
+  assert.deepEqual(h.getState().notifications.map(x => x.id), ['n2']);
+});
+
+test('deleting a comment clears only reports targeting that comment', () => {
+  const h = makeHarness({ getItem: () => null, setItem: () => {} }, {
+    me: { name: 'Writer', username: 'writer_01' }, people: [],
+    posts: [], reports: [
+      { id: 'r1', reporter: 'me', postId: 'u1', targetType: 'comment', targetId: 'u1:c1' },
+      { id: 'r2', reporter: 'me', postId: 'u1', targetType: 'comment', targetId: 'u1:c2' },
+      { id: 'r3', reporter: 'me', postId: 'u1', targetType: 'post', targetId: 'u1' }
+    ]
+  });
+  h.cleanupCommentReports('u1', { id: 'c1' }, 0);
+  assert.deepEqual(h.getState().reports.map(x => x.id), ['r2', 'r3']);
 });
