@@ -138,7 +138,7 @@ def _prosody_vocalization_audit(hemistich):
     inferred_long_vowels = []
     # Keep character spans once; never infer a long vowel across a word boundary.
     span_matches = list(re.finditer(
-        r"([\\u0621-\\u063A\\u0641-\\u064A])([\\u064B-\\u065F\\u0670]*)",
+        r"([\u0621-\u063A\u0641-\u064A])([\u064B-\u065F\u0670]*)",
         unicodedata.normalize("NFC", hemistich or "")
     ))
     for index, (letter, marks) in enumerate(tokens):
