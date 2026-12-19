@@ -92,8 +92,11 @@ export class LiteraryCommunityApi {
     return data;
   }
 
-  async register(email, username, password) {
-    return this.request("/v1/auth/register", { method: "POST", auth: false, body: { email, username, password } });
+  async register(email, username, password, displayName = username) {
+    return this.request("/v1/auth/register", {
+      method: "POST", auth: false,
+      body: { email, username, password, display_name: displayName }
+    });
   }
 
   me() { return this.request("/v1/me"); }
