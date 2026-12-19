@@ -637,7 +637,7 @@ def moderation_reports(status:str|None=None,limit:int=30,offset:int=0,db:Session
     require_moderator(user)
     if status is not None and status not in {"pending","reviewed","dismissed","actioned"}:
         raise HTTPException(422,"Invalid report status")
-    limit=max(1,min(limit,100)); offset=max(0,offset)
+    limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
     query=select(Report)
     if status: query=query.where(Report.status==status)
     rows=db.scalars(query.order_by(Report.created_at.desc(),Report.id.desc()).offset(offset).limit(limit)).all()
