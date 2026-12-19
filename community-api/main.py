@@ -855,18 +855,31 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
 def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_user)):
     rows=db.scalars(select(FriendRequest).where(FriendRequest.recipient_id==user.id,FriendRequest.status=="pending").order_by(FriendRequest.created_at.desc()).limit(100)).all()
     return {"items":[{"id":r.id,"sender":profile_user_for_viewer(sender,user,db),"created_at":r.created_at} for r in rows if (sender:=db.get(User,r.sender_id)) and sender.is_active and not is_blocked(user.id,sender.id,db)]}
+def lock_pending_friend_request(request_id:int,recipient_id:int,db:Session)->FriendRequest:
+    # Acquire the user-pair locks before the request-row lock. Block creation
+    # follows this same order, avoiding a User <-> FriendRequest deadlock.
+    hint=db.execute(select(FriendRequest.sender_id,FriendRequest.recipient_id).where(
+        FriendRequest.id==request_id
+    )).one_or_none()
+    if not hint or hint.recipient_id!=recipient_id:
+        raise HTTPException(404,"Pending request not found")
+    lock_user_pair(db,recipient_id,hint.sender_id)
+    req=db.scalar(select(FriendRequest).where(FriendRequest.id==request_id)
+        .with_for_update().execution_options(populate_existing=True))
+    if not req or req.recipient_id!=recipient_id or req.status!="pending":
+        raise HTTPException(404,"Pending request not found")
+    return req
+
 @app.post("/v1/friend-requests/{request_id}/accept")
 def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    req=db.scalar(select(FriendRequest).where(FriendRequest.id==request_id).with_for_update())
-    if not req or req.recipient_id!=user.id or req.status!="pending": raise HTTPException(404,"Pending request not found")
+    req=lock_pending_friend_request(request_id,user.id,db)
     sender=db.get(User,req.sender_id)
     if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="accepted"; notify(db,req.sender_id,user.id,"friend_accept",req.id); db.commit()
     return {"id":req.id,"status":req.status}
 @app.post("/v1/friend-requests/{request_id}/reject")
 def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    req=db.scalar(select(FriendRequest).where(FriendRequest.id==request_id).with_for_update())
-    if not req or req.recipient_id!=user.id or req.status!="pending": raise HTTPException(404,"Pending request not found")
+    req=lock_pending_friend_request(request_id,user.id,db)
     sender=db.get(User,req.sender_id)
     if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="rejected"; db.commit()
