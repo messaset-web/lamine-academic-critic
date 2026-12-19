@@ -843,11 +843,13 @@ def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_sessio
             for request in pending_requests:
                 request.status="rejected"
         elif report.target_type=="post":
-            target=db.get(Post,report.target_id)
+            target=db.scalar(select(Post).where(Post.id==report.target_id)
+                .with_for_update().execution_options(populate_existing=True))
             if not target: raise HTTPException(409,"Reported post no longer exists")
             target.moderation_hidden=True
         else:
-            target=db.get(Comment,report.target_id)
+            target=db.scalar(select(Comment).where(Comment.id==report.target_id)
+                .with_for_update().execution_options(populate_existing=True))
             if not target: raise HTTPException(409,"Reported comment no longer exists")
             target.moderation_hidden=True
     previous=report.status

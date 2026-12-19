@@ -795,6 +795,38 @@ def test_moderator_action_hides_reported_post_and_exposes_audit(monkeypatch):
     assert audit.json()["items"][0]["note"]=="Confirmed spam; content hidden."
 
 
+def test_moderator_action_hides_reported_comment_for_other_readers(monkeypatch):
+    reporter_token=register("commentactionreporter@example.com","commentactionreporter")
+    author_token=register("commentactionauthor@example.com","commentactionauthor")
+    commenter_token=register("commentactioncommenter@example.com","commentactioncommenter")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    commenter={"Authorization":f"Bearer {commenter_token}"}
+    post=client.post("/v1/posts",headers=author,json={
+        "body":"A public post with a reportable comment","visibility":"public"
+    })
+    assert post.status_code==201, post.text
+    comment=client.post(f"/v1/posts/{post.json()['id']}/comments",headers=commenter,
+        json={"body":"A comment that moderators will hide"})
+    assert comment.status_code==201, comment.text
+    report=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"comment","target_id":comment.json()["id"],"reason":"harassment"
+    })
+    assert report.status_code==201, report.text
+    reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
+    acted=client.patch(f"/v1/moderation/reports/{report.json()['id']}",headers=reporter,
+        json={"status":"actioned","note":"Comment violates community rules."})
+    assert acted.status_code==200, acted.text
+    # The post author retains context; unrelated readers do not see the hidden comment.
+    author_comments=client.get(f"/v1/posts/{post.json()['id']}/comments",headers=author)
+    assert any(item["id"]==comment.json()["id"] for item in author_comments.json()["items"])
+    reader_token=register("commentactionreader@example.com","commentactionreader")
+    reader={"Authorization":f"Bearer {reader_token}"}
+    reader_comments=client.get(f"/v1/posts/{post.json()['id']}/comments",headers=reader)
+    assert all(item["id"]!=comment.json()["id"] for item in reader_comments.json()["items"])
+
+
 def test_moderator_action_can_suspend_reported_account(monkeypatch):
     reporter_token=register("suspendreporter@example.com","suspendreporter")
     target_token=register("suspendtarget@example.com","suspendtarget")
