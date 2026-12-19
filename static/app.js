@@ -270,6 +270,19 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
         auditLine.textContent += " تنبيهات: " + audit.warnings.join(" ");
       }
       resultBox.append(auditLine);
+      if (Array.isArray(audit.audit) && audit.audit.length) {
+        const patterns = document.createElement("p");
+        patterns.className = "source-note";
+        patterns.textContent = "الأوزان الصوتية المستخرجة آلياً (⏑ قصير، – طويل): "
+          + audit.audit.map((item) => {
+            const sadr = item.sadr && item.sadr.syllable_pattern
+              ? item.sadr.syllable_pattern : "الصدر غير محسوم";
+            const ajuz = item.ajuz && item.ajuz.syllable_pattern
+              ? item.ajuz.syllable_pattern : "العجز غير محسوم";
+            return "البيت " + String(item.bayt) + ": " + sadr + " / " + ajuz;
+          }).join("؛ ");
+        resultBox.append(patterns);
+      }
     }
   } catch (error) {
     resultBox.textContent = error.message || "حدث خطأ غير متوقع.";
