@@ -189,6 +189,8 @@ def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
     return db.scalar(select(Block.id).where(((Block.blocker_id==a)&(Block.blocked_id==b))|((Block.blocker_id==b)&(Block.blocked_id==a)))) is not None
 def visible(p:Post,u:User,db:Session)->bool:
+    author=db.get(User,p.author_id)
+    if not author or not author.is_active: return False
     if p.moderation_hidden and p.author_id!=u.id: return False
     if p.author_id!=u.id and is_blocked(p.author_id,u.id,db): return False
     if p.visibility=="public" or p.author_id==u.id: return True
@@ -386,10 +388,14 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
 @app.get("/v1/notifications")
 def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     limit=max(1,min(limit,100)); offset=max(0,offset)
-    actor_is_visible=or_(Notification.actor_id.is_(None),~select(Block.id).where(
-        ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
-        ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
-    ).exists())
+    actor_is_visible=and_(
+        or_(Notification.actor_id.is_(None),select(User.id).where(
+            User.id==Notification.actor_id,User.is_active==True).exists()),
+        or_(Notification.actor_id.is_(None),~select(Block.id).where(
+            ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
+            ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
+        ).exists())
+    )
     rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id,actor_is_visible).order_by(Notification.created_at.desc(),Notification.id.desc()).offset(offset).limit(limit)).all()
     items=[]
     for n in rows:
