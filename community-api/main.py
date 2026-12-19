@@ -227,6 +227,53 @@ def login(data:LoginIn,db:Session=Depends(db_session)):
     return {"user":public_user(user),"access_token":token_for(user.id),"token_type":"bearer","expires_in":7200}
 @app.get("/v1/me")
 def me(user:User=Depends(current_user)): return public_user(user)
+@app.get("/v1/me/export")
+def export_my_data(db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Return a JSON export scoped exclusively to the authenticated account."""
+    uid=user.id
+    posts=db.scalars(select(Post).where(Post.author_id==uid).order_by(Post.created_at.asc(),Post.id.asc())).all()
+    comments=db.scalars(select(Comment).where(Comment.author_id==uid).order_by(Comment.created_at.asc(),Comment.id.asc())).all()
+    reactions=db.scalars(select(Reaction).where(Reaction.user_id==uid).order_by(Reaction.id.asc())).all()
+    follows_out=db.scalars(select(Follow).where(Follow.follower_id==uid).order_by(Follow.id.asc())).all()
+    follows_in=db.scalars(select(Follow).where(Follow.followed_id==uid).order_by(Follow.id.asc())).all()
+    friendships=db.scalars(select(FriendRequest).where(
+        (FriendRequest.sender_id==uid)|(FriendRequest.recipient_id==uid)
+    ).order_by(FriendRequest.created_at.asc(),FriendRequest.id.asc())).all()
+    messages=db.scalars(select(DirectMessage).where(
+        (DirectMessage.sender_id==uid)|(DirectMessage.recipient_id==uid)
+    ).order_by(DirectMessage.created_at.asc(),DirectMessage.id.asc())).all()
+    notifications=db.scalars(select(Notification).where(Notification.recipient_id==uid).order_by(
+        Notification.created_at.asc(),Notification.id.asc())).all()
+    reports=db.scalars(select(Report).where(Report.reporter_id==uid).order_by(
+        Report.created_at.asc(),Report.id.asc())).all()
+    blocks=db.scalars(select(Block).where(
+        (Block.blocker_id==uid)|(Block.blocked_id==uid)
+    ).order_by(Block.created_at.asc(),Block.id.asc())).all()
+    return {
+        "format":"literary-community-account-export-v1",
+        "exported_at":datetime.now(timezone.utc),
+        "profile":{"id":user.id,"email":user.email,"username":user.username,
+            "display_name":user.display_name,"bio":user.bio,
+            "profile_visibility":user.profile_visibility,"created_at":user.created_at},
+        "posts":[{"id":x.id,"title":x.title,"body":x.body,"category":x.category,
+            "visibility":x.visibility,"created_at":x.created_at} for x in posts],
+        "comments":[{"id":x.id,"post_id":x.post_id,"body":x.body,"created_at":x.created_at} for x in comments],
+        "reactions":[{"id":x.id,"post_id":x.post_id} for x in reactions],
+        "follows":{"following":[{"user_id":x.followed_id} for x in follows_out],
+            "followers":[{"user_id":x.follower_id} for x in follows_in]},
+        "friend_requests":[{"id":x.id,"sender_id":x.sender_id,"recipient_id":x.recipient_id,
+            "status":x.status,"created_at":x.created_at} for x in friendships],
+        "messages":[{"id":x.id,"sender_id":x.sender_id,"recipient_id":x.recipient_id,
+            "body":x.body,"created_at":x.created_at} for x in messages],
+        "notifications":[{"id":x.id,"actor_id":x.actor_id,"kind":x.kind,
+            "object_id":x.object_id,"related_id":x.related_id,"is_read":x.is_read,
+            "created_at":x.created_at} for x in notifications],
+        "reports_filed":[{"id":x.id,"target_type":x.target_type,"target_id":x.target_id,
+            "reason":x.reason,"details":x.details,"status":x.status,"created_at":x.created_at} for x in reports],
+        "blocks":[{"blocker_id":x.blocker_id,"blocked_id":x.blocked_id,"created_at":x.created_at} for x in blocks],
+        "exclusions":["Moderator-only audit notes and internal security logs are not included.",
+            "Messages are shared conversation records and may contain another participant's content."]
+    }
 @app.patch("/v1/me")
 def update_me(data:ProfileUpdateIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     user.display_name=data.display_name.strip()
