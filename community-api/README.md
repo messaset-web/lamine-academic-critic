@@ -21,7 +21,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 
 ## Not implemented yet
 
-Email verification, password reset, rate limiting, moderation/reports and moderator workflows, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+Email verification, password reset, rate limiting, moderator review workflows, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
 
 ## Configuration
 
@@ -45,3 +45,10 @@ This is a backend foundation, not a finished social network. The existing commun
 - `DELETE /v1/users/{target_id}/block` removes a block; it does not automatically restore follows or friendships.
 - `GET /v1/me/blocks` lists the authenticated user's blocked accounts.
 - Blocking removes follows in both directions, invalidates pending or accepted friend relationships, and hides existing notifications from the blocked account. Historical direct messages remain stored but cannot be accessed while the block is active.
+
+
+### Reporting and safety intake
+- `POST /v1/reports` accepts reports for visible users, posts, or comments with a constrained reason and optional details.
+- Self-reports and reports of hidden or blocked content are rejected; duplicate pending reports for the same target by the same reporter return `409`.
+- Submission is capped at 10 reports per account per hour.
+- Reports are private records. **There is no moderator listing, review, or enforcement endpoint yet**, because a secure moderator-role and audit model must be designed first. The API explicitly does not claim that reports are currently reviewed.
