@@ -1505,6 +1505,13 @@ def test_cors_origin_configuration_rejects_wildcards_and_non_origin_urls():
             main.parse_cors_origins(unsafe)
 
 
+def test_pending_report_target_uniqueness_index_is_declared():
+    indexes = {index.name: index for index in main.Report.__table__.indexes}
+    index = indexes["uq_community_reports_pending_target"]
+    assert index.unique is True
+    assert [column.name for column in index.columns] == ["reporter_id","target_type","target_id"]
+
+
 def test_feed_and_comment_pagination_indexes_are_declared():
     post_indexes = {index.name for index in main.Post.__table__.indexes}
     comment_indexes = {index.name for index in main.Comment.__table__.indexes}
