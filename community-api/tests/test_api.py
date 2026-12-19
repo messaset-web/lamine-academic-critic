@@ -643,6 +643,33 @@ def test_moderation_review_is_closed_by_default_and_audited_when_allowlisted(mon
         json={"status":"actioned"}).status_code==409
 
 
+
+def test_moderation_report_pagination_is_bounded(monkeypatch):
+    reporter_token=register("modpage_reporter@example.com","modpage_reporter")
+    author_token=register("modpage_author@example.com","modpage_author")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    post=client.post("/v1/posts",headers=author,json={"body":"Pagination test target","visibility":"public"})
+    assert post.status_code==201
+    created=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"post","target_id":post.json()["id"],"reason":"spam"
+    })
+    assert created.status_code==201
+    reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
+
+    negative=client.get("/v1/moderation/reports?limit=500&offset=-10",headers=reporter)
+    assert negative.status_code==200
+    assert negative.json()["limit"]==100
+    assert negative.json()["offset"]==0
+    assert len(negative.json()["items"])==1
+
+    oversized=client.get("/v1/moderation/reports?limit=1&offset=999999999",headers=reporter)
+    assert oversized.status_code==200
+    assert oversized.json()["limit"]==1
+    assert oversized.json()["offset"]==10000
+    assert oversized.json()["items"]==[]
+
 def test_moderator_action_hides_reported_post_and_exposes_audit(monkeypatch):
     reporter_token=register("actionreporter@example.com","actionreporter")
     author_token=register("actionauthor@example.com","actionauthor")
