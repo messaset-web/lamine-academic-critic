@@ -17,8 +17,8 @@ def register(email, username):
     return response.json()["access_token"]
 
 def test_accounts_posts_visibility_and_follow_flow():
-    author_token=register("writer@example.test","writer")
-    reader_token=register("reader@example.test","reader")
+    author_token=register("writer@example.com","writer")
+    reader_token=register("reader@example.com","reader")
     author={"Authorization":f"Bearer {author_token}"}
     reader={"Authorization":f"Bearer {reader_token}"}
 
@@ -39,8 +39,8 @@ def test_accounts_posts_visibility_and_follow_flow():
     assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
 
 def test_private_posts_are_not_visible_to_other_accounts():
-    author_token=register("private@example.test","privatewriter")
-    reader_token=register("guest@example.test","guestwriter")
+    author_token=register("private@example.com","privatewriter")
+    reader_token=register("guest@example.com","guestwriter")
     response=client.post("/v1/posts",headers={"Authorization":f"Bearer {author_token}"},json={"body":"خاص","visibility":"private"})
     assert response.status_code==201
     feed=client.get("/v1/feed",headers={"Authorization":f"Bearer {reader_token}"}).json()["items"]
