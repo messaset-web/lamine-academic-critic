@@ -117,7 +117,7 @@ def test_private_message_rejects_whitespace_only_body():
         f"/v1/friend-requests/{request.json()['id']}/accept",headers=recipient
     ).status_code==200
 
-    rejected=client.post(f"/v1/messages/{recipient_id}",headers=sender,json={"body":"   \\n  "})
+    rejected=client.post(f"/v1/messages/{recipient_id}",headers=sender,json={"body":"       "})
     assert rejected.status_code==422
     history=client.get(f"/v1/messages/{recipient_id}",headers=sender)
     assert history.status_code==200
