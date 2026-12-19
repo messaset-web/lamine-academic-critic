@@ -29,6 +29,14 @@ def test_notification_related_lookup_index_matches_postgres_schema():
     assert ("CREATE INDEX IF NOT EXISTS ix_community_notifications_related\n"
             "  ON community_notifications(kind, related_id);") in schema
 
+    # Existing databases may not have related_id when this script first runs.
+    # The migration must add the column before PostgreSQL parses the index DDL.
+    add_column = "ALTER TABLE community_notifications ADD COLUMN IF NOT EXISTS related_id BIGINT;"
+    create_index = "CREATE INDEX IF NOT EXISTS ix_community_notifications_related"
+    assert add_column in schema
+    assert schema.index(add_column) < schema.index(create_index)
+    assert schema.count(create_index) == 1
+
 
 def test_readiness_probe_checks_database_and_health_probe_remains_lightweight():
     health=client.get("/healthz")
