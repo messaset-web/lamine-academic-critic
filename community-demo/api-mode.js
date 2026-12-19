@@ -23,6 +23,36 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             <label for="api-password">كلمة المرور</label><input id="api-password" name="password" type="password" autocomplete="current-password" required maxlength="128">
             <button class="api-button" type="submit">دخول آمن</button>
           </form>
+          <details class="api-auth-extra">
+            <summary>إنشاء حساب جديد</summary>
+            <form id="api-register-form">
+              <label for="api-register-name">الاسم الظاهر</label><input id="api-register-name" maxlength="80" required>
+              <label for="api-register-username">اسم المستخدم</label><input id="api-register-username" maxlength="30" required autocomplete="username">
+              <label for="api-register-email">البريد الإلكتروني</label><input id="api-register-email" type="email" maxlength="320" required>
+              <label for="api-register-password">كلمة المرور (12–128 حرفاً)</label><input id="api-register-password" type="password" minlength="12" maxlength="128" required autocomplete="new-password">
+              <button class="api-button secondary" type="submit">إنشاء الحساب وإرسال رابط التحقق</button>
+            </form>
+          </details>
+          <details class="api-auth-extra">
+            <summary>نسيت كلمة المرور؟</summary>
+            <form id="api-reset-request-form">
+              <label for="api-reset-email">البريد الإلكتروني للحساب</label><input id="api-reset-email" type="email" maxlength="320" required>
+              <button class="api-button secondary" type="submit">طلب رابط الاستعادة</button>
+            </form>
+          </details>
+          <section id="api-token-panel" hidden>
+            <div class="api-rule"></div><h2 id="api-token-heading">تأكيد الحساب</h2>
+            <form id="api-verify-form">
+              <label for="api-verify-token">رمز التحقق</label><input id="api-verify-token" required autocomplete="off">
+              <button class="api-button" type="submit">تأكيد البريد الإلكتروني</button>
+            </form>
+            <form id="api-reset-confirm-form" hidden>
+              <label for="api-reset-token">رمز الاستعادة</label><input id="api-reset-token" required autocomplete="off">
+              <label for="api-reset-new-password">كلمة المرور الجديدة</label><input id="api-reset-new-password" type="password" minlength="12" maxlength="128" required autocomplete="new-password">
+              <label for="api-reset-confirm-password">تأكيد كلمة المرور</label><input id="api-reset-confirm-password" type="password" minlength="12" maxlength="128" required autocomplete="new-password">
+              <button class="api-button" type="submit">حفظ كلمة المرور الجديدة</button>
+            </form>
+          </section>
         </section>
         <section id="api-profile-panel" hidden>
           <div class="api-rule"></div>
@@ -90,6 +120,24 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       </section>
     </main>`;
   const $ = id => document.getElementById(id);
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const fragmentPurpose = fragment.get("purpose");
+  const fragmentToken = fragment.get("token");
+  if (fragmentToken && ["verify_email", "reset_password"].includes(fragmentPurpose)) {
+    $("api-token-panel").hidden = false;
+    if (fragmentPurpose === "verify_email") {
+      $("api-verify-token").value = fragmentToken;
+      $("api-reset-confirm-form").hidden = true;
+      $("api-token-heading").textContent = "تأكيد البريد الإلكتروني";
+    } else {
+      $("api-reset-token").value = fragmentToken;
+      $("api-verify-form").hidden = true;
+      $("api-reset-confirm-form").hidden = false;
+      $("api-token-heading").textContent = "استعادة كلمة المرور";
+    }
+    // Keep the secret in memory only; remove it from the visible address bar.
+    history.replaceState(null, "", location.pathname + location.search);
+  }
   function message(value, isError = false) {
     $("api-message").textContent = value;
     $("api-message").classList.toggle("error", isError);
@@ -638,6 +686,65 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       $("api-login-panel").hidden = true;
       message(error.message || "عنوان الخادم غير صالح.", true);
     }
+  });
+  $("api-register-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!state.api || state.busy) return;
+    const password = $("api-register-password").value;
+    if (password.length < 12 || password.length > 128) {
+      message("يجب أن تتراوح كلمة المرور بين 12 و128 حرفاً.", true); return;
+    }
+    setBusy(true); message("جارٍ إنشاء الحساب وإرسال رابط التحقق…");
+    try {
+      const result = await state.api.register(
+        $("api-register-email").value.trim(),
+        $("api-register-username").value.trim(),
+        password,
+        $("api-register-name").value.trim()
+      );
+      $("api-register-form").reset();
+      message(result.message || "أُنشئ الحساب. تحقق من بريدك قبل تسجيل الدخول.");
+    } catch (error) { message(error.message || "تعذر إنشاء الحساب.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-reset-request-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!state.api || state.busy) return;
+    setBusy(true); message("جارٍ إرسال طلب الاستعادة…");
+    try {
+      const result = await state.api.requestPasswordReset($("api-reset-email").value.trim());
+      message(result.message || "إذا كان الحساب مؤهلاً فستصلك تعليمات الاستعادة.");
+    } catch (error) { message(error.message || "تعذر طلب الاستعادة.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-verify-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!state.api || state.busy) return;
+    setBusy(true); message("جارٍ تأكيد البريد الإلكتروني…");
+    try {
+      const result = await state.api.verifyEmail($("api-verify-token").value.trim());
+      $("api-verify-form").reset(); $("api-token-panel").hidden = true;
+      message(result.message || "تم تأكيد البريد. يمكنك تسجيل الدخول.");
+    } catch (error) { message(error.message || "تعذر تأكيد البريد.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-reset-confirm-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!state.api || state.busy) return;
+    const password = $("api-reset-new-password").value;
+    if (password !== $("api-reset-confirm-password").value) {
+      message("تأكيد كلمة المرور غير مطابق.", true); return;
+    }
+    if (password.length < 12 || password.length > 128) {
+      message("يجب أن تتراوح كلمة المرور بين 12 و128 حرفاً.", true); return;
+    }
+    setBusy(true); message("جارٍ تغيير كلمة المرور…");
+    try {
+      const result = await state.api.confirmPasswordReset($("api-reset-token").value.trim(), password);
+      $("api-reset-confirm-form").reset(); $("api-token-panel").hidden = true;
+      message(result.message || "تم تغيير كلمة المرور. سجّل الدخول.");
+    } catch (error) { message(error.message || "تعذر تغيير كلمة المرور.", true); }
+    finally { setBusy(false); }
   });
   $("api-login-form").addEventListener("submit", async event => {
     event.preventDefault();

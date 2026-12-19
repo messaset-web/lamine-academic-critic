@@ -99,6 +99,22 @@ export class LiteraryCommunityApi {
     });
   }
 
+  verifyEmail(token) {
+    return this.request("/v1/auth/verify-email", {
+      method: "POST", auth: false, body: { token }
+    });
+  }
+  requestPasswordReset(email) {
+    return this.request("/v1/auth/password-reset/request", {
+      method: "POST", auth: false, body: { email }
+    });
+  }
+  confirmPasswordReset(token, newPassword) {
+    return this.request("/v1/auth/password-reset/confirm", {
+      method: "POST", auth: false, body: { token, new_password: newPassword }
+    });
+  }
+
   me() { return this.request("/v1/me"); }
   async logout() {
     try { return await this.request("/v1/auth/logout", { method: "POST" }); }

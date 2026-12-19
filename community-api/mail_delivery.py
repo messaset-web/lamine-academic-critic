@@ -94,8 +94,8 @@ class SMTPMailSender:
         # HTTP requests or Referer headers. The client must POST it to the API.
         route = "verify-email" if purpose == "verify_email" else "reset-password"
         link = (
-            f"{self.settings.public_app_url}/account/{route}"
-            f"#token={quote(raw_token, safe='')}"
+            f"{self.settings.public_app_url}?mode=api"
+            f"#purpose={quote(purpose, safe='')}&token={quote(raw_token, safe='')}"
         )
         subject = (
             "Verify your literary community email"
