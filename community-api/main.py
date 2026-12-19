@@ -156,6 +156,8 @@ def get_profile(username:str,db:Session=Depends(db_session),viewer:User=Depends(
     if owner.id!=viewer.id and owner.profile_visibility=="followers":
         follows=db.scalar(select(Follow.id).where(Follow.follower_id==viewer.id,Follow.followed_id==owner.id))
         if not follows: raise HTTPException(404,"Profile not found")
+    if owner.id!=viewer.id and owner.profile_visibility=="friends" and not are_friends(viewer.id,owner.id,db):
+        raise HTTPException(404,"Profile not found")
     return public_user(owner)
 @app.post("/v1/posts",status_code=201)
 def create_post(data:PostIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
