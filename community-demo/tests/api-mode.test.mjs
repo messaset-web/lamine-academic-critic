@@ -167,3 +167,8 @@ test("notification actors link to their privacy-aware writer profiles", async ()
   assert.match(mode, /if \(item\.actor\?\.username\)/);
   assert.match(mode, /showWriterProfile\(item\.actor\.username\)/);
 });
+
+test("API client exposes an authenticated requester-scoped account export", async () => {
+  const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
+  assert.match(client, /exportMyData\(\)\s*\{\s*return this\.request\("\/v1\/me\/export"\);\s*\}/);
+});
