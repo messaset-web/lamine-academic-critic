@@ -1812,3 +1812,133 @@ def test_concurrent_account_token_consumption_succeeds_exactly_once():
                 setup.commit()
         finally:
             setup.close()
+
+
+def test_concurrent_account_deletion_is_atomic_and_preserves_report_audit_history():
+    """PostgreSQL row locks serialize deletion; both callers observe one tombstone."""
+    suffix = uuid.uuid4().hex[:10]
+    setup = main.SessionLocal()
+    user_id = peer_id = report_id = post_id = replacement_id = None
+    original_email = f"delete-race-{suffix}@example.test"
+    original_username = f"deleterace{suffix}"
+    password = "postgres-delete-password-123"
+    try:
+        user = main.User(
+            email=original_email,
+            username=original_username,
+            display_name="Deletion Race",
+            password_hash=main.password_hash.hash(password),
+            email_verified=True,
+        )
+        peer = main.User(
+            email=f"delete-peer-{suffix}@example.test",
+            username=f"deletepeer{suffix}",
+            display_name="Deletion Peer",
+            password_hash="test-only",
+        )
+        setup.add_all([user, peer])
+        setup.commit()
+        user_id, peer_id = user.id, peer.id
+
+        post = main.Post(author_id=user_id, body="Must be removed", visibility="public")
+        setup.add(post)
+        setup.commit()
+        post_id = post.id
+        report = main.Report(
+            reporter_id=user_id,
+            target_type="user",
+            target_id=peer_id,
+            reason="privacy",
+            details="Retained report evidence",
+            status="reviewed",
+        )
+        setup.add(report)
+        setup.commit()
+        report_id = report.id
+        setup.add(main.ReportAudit(
+            report_id=report_id,
+            moderator_id=user_id,
+            previous_status="pending",
+            new_status="reviewed",
+            note="Retained moderator audit",
+        ))
+        sent = main.DirectMessage(sender_id=user_id, recipient_id=peer_id, body="erase this")
+        received = main.DirectMessage(sender_id=peer_id, recipient_id=user_id, body="keep this")
+        setup.add_all([sent, received])
+        setup.commit()
+        sent_id, received_id = sent.id, received.id
+
+        barrier = threading.Barrier(2)
+        outcomes = []
+
+        def delete_account():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, user_id)
+                barrier.wait(timeout=10)
+                response = main.delete_my_account(
+                    main.DeleteAccountIn(current_password=password), db, actor
+                )
+                outcomes.append(("deleted", response.status_code))
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(("unexpected", f"{type(exc).__name__}:{exc}"))
+            finally:
+                db.close()
+
+        threads = [threading.Thread(target=delete_account, daemon=True) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        assert all(not thread.is_alive() for thread in threads), "deletion transactions did not finish"
+        assert outcomes.count(("deleted", 204)) == 2, outcomes
+        assert not any(item[0] == "unexpected" for item in outcomes), outcomes
+
+        setup.expire_all()
+        tombstone = setup.get(main.User, user_id)
+        assert tombstone.deleted_at is not None and tombstone.is_active is False
+        assert setup.get(main.Post, post_id) is None
+        assert setup.get(main.Report, report_id).reporter_id == user_id
+        assert setup.scalar(main.select(main.func.count(main.ReportAudit.id)).where(
+            main.ReportAudit.report_id == report_id,
+            main.ReportAudit.moderator_id == user_id,
+        )) == 1
+        assert setup.get(main.DirectMessage, sent_id).body == "[تم حذف محتوى الرسالة]"
+        assert setup.get(main.DirectMessage, received_id).body == "keep this"
+
+        # The former public identifiers are released only after the transaction commits.
+        replacement = main.User(
+            email=original_email,
+            username=original_username,
+            display_name="Replacement Account",
+            password_hash=main.password_hash.hash("replacement-password-123"),
+        )
+        setup.add(replacement)
+        setup.commit()
+        replacement_id = replacement.id
+    finally:
+        try:
+            if report_id is not None:
+                setup.query(main.ReportAudit).filter(
+                    main.ReportAudit.report_id == report_id
+                ).delete(synchronize_session=False)
+                setup.query(main.Report).filter(
+                    main.Report.id == report_id
+                ).delete(synchronize_session=False)
+            if user_id is not None or peer_id is not None:
+                ids = [x for x in (user_id, peer_id) if x is not None]
+                setup.query(main.DirectMessage).filter(
+                    main.or_(
+                        main.DirectMessage.sender_id.in_(ids),
+                        main.DirectMessage.recipient_id.in_(ids),
+                    )
+                ).delete(synchronize_session=False)
+            if post_id is not None:
+                setup.query(main.Post).filter(main.Post.id == post_id).delete(synchronize_session=False)
+            for uid in (replacement_id, user_id, peer_id):
+                if uid is not None:
+                    setup.query(main.User).filter(main.User.id == uid).delete(synchronize_session=False)
+            setup.commit()
+        finally:
+            setup.close()
