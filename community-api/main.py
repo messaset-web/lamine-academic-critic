@@ -163,6 +163,13 @@ class Report(Base):
         CheckConstraint("reason IN ('harassment','hate','spam','privacy','impersonation','other')",name="ck_community_reports_reason"),
         CheckConstraint("status IN ('pending','reviewed','dismissed','actioned')",name="ck_community_reports_status"),
         Index("ix_community_reports_status_created_id","status","created_at","id"),
+        Index(
+            "uq_community_reports_pending_target",
+            "reporter_id","target_type","target_id",
+            unique=True,
+            sqlite_where=(status=="pending"),
+            postgresql_where=(status=="pending"),
+        ),
     )
     id:Mapped[int]=mapped_column(primary_key=True)
     reporter_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
@@ -727,7 +734,13 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
     if duplicate: raise HTTPException(409,"You already submitted a pending report for this item")
     report=Report(reporter_id=user.id,target_type=data.target_type,target_id=data.target_id,
         reason=data.reason,details=data.details.strip())
-    db.add(report); db.commit(); db.refresh(report)
+    db.add(report)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"You already submitted a pending report for this item")
+    db.refresh(report)
     return {"id":report.id,"status":report.status,"notice":"Report received; moderator review tools are not yet available."}
 
 @app.get("/v1/moderation/reports")
