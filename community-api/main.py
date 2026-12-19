@@ -210,7 +210,7 @@ def register(data:RegisterIn,db:Session=Depends(db_session)):
 @app.post("/v1/auth/login")
 def login(data:LoginIn,db:Session=Depends(db_session)):
     user=db.scalar(select(User).where(User.email==str(data.email).lower()))
-    if not user or not password_hash.verify(data.password,user.password_hash): raise HTTPException(401,"Incorrect email or password")
+    if not user or not password_hash.verify(data.password,user.password_hash) or not user.is_active: raise HTTPException(401,"Incorrect email or password")
     return {"user":public_user(user),"access_token":token_for(user.id),"token_type":"bearer","expires_in":7200}
 @app.get("/v1/me")
 def me(user:User=Depends(current_user)): return public_user(user)
