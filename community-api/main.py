@@ -831,6 +831,17 @@ def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_sessio
             if not target: raise HTTPException(409,"Reported account no longer exists")
             if target.id==user.id: raise HTTPException(409,"A moderator cannot action their own account through a report")
             target.is_active=False
+            # A suspended account must not leave pending invitations dormant
+            # until a possible later reactivation. The target user row is
+            # already locked, which serializes this with pair-locked request
+            # creation and acceptance.
+            pending_requests=db.scalars(select(FriendRequest).where(
+                FriendRequest.status=="pending",
+                or_(FriendRequest.sender_id==target.id,
+                    FriendRequest.recipient_id==target.id)
+            ).with_for_update()).all()
+            for request in pending_requests:
+                request.status="rejected"
         elif report.target_type=="post":
             target=db.get(Post,report.target_id)
             if not target: raise HTTPException(409,"Reported post no longer exists")

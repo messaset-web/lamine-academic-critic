@@ -799,11 +799,15 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     reporter_token=register("suspendreporter@example.com","suspendreporter")
     target_token=register("suspendtarget@example.com","suspendtarget")
     friend_token=register("suspendfriend@example.com","suspendfriend")
+    pending_peer_token=register("suspendpendingpeer@example.com","suspendpendingpeer")
     reporter={"Authorization":f"Bearer {reporter_token}"}
     target={"Authorization":f"Bearer {target_token}"}
     friend={"Authorization":f"Bearer {friend_token}"}
+    pending_peer={"Authorization":f"Bearer {pending_peer_token}"}
     target_id=client.get("/v1/me",headers=target).json()["id"]
     friend_id=client.get("/v1/me",headers=friend).json()["id"]
+    pending_request=client.post(f"/v1/friend-requests/{target_id}",headers=pending_peer)
+    assert pending_request.status_code==201, pending_request.text
     public_post=client.post("/v1/posts",headers=target,json={
         "body":"This public post must disappear when its author is suspended.",
         "visibility":"public"
@@ -835,6 +839,15 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     assert client.post(f"/v1/messages/{target_id}",headers=friend,json={"body":"After suspension"}).status_code==403
     assert client.post(f"/v1/users/{target_id}/follow",headers=friend).status_code==404
     assert client.post(f"/v1/friend-requests/{target_id}",headers=friend).status_code==404
+    # Pending requests involving a suspended account are terminally rejected,
+    # rather than silently resurfacing if the account is later reactivated.
+    with main.SessionLocal() as db:
+        stored_request=db.get(main.FriendRequest,pending_request.json()["id"])
+        assert stored_request is not None
+        assert stored_request.status=="rejected"
+    assert client.post(
+        f"/v1/friend-requests/{pending_request.json()['id']}/accept",headers=target
+    ).status_code==401
     # Suspension must also remove public content and notifications generated
     # by the unavailable account from other members' ordinary views.
     assert all(item["id"]!=public_post.json()["id"]
