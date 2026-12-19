@@ -1633,3 +1633,38 @@ def test_session_tokens_require_complete_and_strictly_typed_claims():
         assert response.status_code==401, claims
         assert response.json()=={"detail":"Invalid or expired session"}
 
+
+def test_private_profiles_are_excluded_from_discovery_and_social_graph():
+    private_token=register("discoverprivate@example.com","discoverprivate")
+    viewer_token=register("discoverviewer@example.com","discoverviewer")
+    private={"Authorization":f"Bearer {private_token}"}
+    viewer={"Authorization":f"Bearer {viewer_token}"}
+    private_id=client.get("/v1/me",headers=private).json()["id"]
+    viewer_id=client.get("/v1/me",headers=viewer).json()["id"]
+
+    assert client.patch("/v1/me",headers=private,json={
+        "display_name":"Hidden Writer Name",
+        "bio":"Private biography",
+        "profile_visibility":"private",
+    }).status_code==200
+    post=client.post("/v1/posts",headers=private,json={
+        "body":"A public poem from a private-profile writer",
+        "visibility":"public",
+    })
+    assert post.status_code==201
+    # Create an incoming follow edge so the graph must apply profile privacy,
+    # rather than simply omitting users with no relationship.
+    assert client.post(f"/v1/users/{private_id}/follow",headers=viewer).status_code==204
+
+    discovery=client.get("/v1/discover/writers",headers=viewer)
+    assert discovery.status_code==200, discovery.text
+    assert all(item["user"]["id"]!=private_id for item in discovery.json()["items"])
+    assert "Hidden Writer Name" not in discovery.text
+    assert "Private biography" not in discovery.text
+
+    graph=client.get("/v1/graph/me",headers=viewer)
+    assert graph.status_code==200, graph.text
+    assert all(node["id"]!=private_id for node in graph.json()["nodes"])
+    assert all(edge["source"]!=private_id and edge["target"]!=private_id
+        for edge in graph.json()["edges"])
+    assert viewer_id in [node["id"] for node in graph.json()["nodes"]]
