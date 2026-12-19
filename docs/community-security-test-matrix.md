@@ -124,3 +124,9 @@ The live demo is a single-browser localStorage simulation. Its JavaScript checks
 - Persistent login throttling is still **not implemented**. Do not expose public registration or production login until a shared, atomic limiter is configured and tested across multiple API instances.
 - A safe limiter requires an explicitly trusted client-IP extraction strategy for the hosting proxy, keyed pseudonymous identifiers (not raw email/IP storage), per-account and per-source controls, bounded retention, 429/Retry-After behavior, and concurrency tests against PostgreSQL. Do not trust arbitrary client-supplied X-Forwarded-For values.
 - The PostgreSQL integration job now proves the shared pair-lock helper and pending-request unique index only; it does not prove proxy identity, multi-instance rate limiting, or all endpoint-level relationship races.
+
+## CORS origin configuration (isolated branch)
+
+- `COMMUNITY_CORS_ORIGINS` accepts only explicit HTTP/HTTPS browser origins; wildcard origins, URL paths, credentials, query strings, fragments, whitespace/control characters, missing hosts, malformed ports, and out-of-range ports fail closed at startup.
+- The allowlist remains empty by default. When configured, credentials are enabled only for those exact origins; CORS is not an authentication or authorization mechanism.
+- Regression tests cover valid default/custom ports and each rejected origin form. Deployment must still set the exact trusted frontend origin; no production origin is assumed in code.
