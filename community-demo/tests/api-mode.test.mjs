@@ -124,3 +124,10 @@ test("feed authors open the same privacy-aware writer profile panel", () => {
   assert.match(mode, /api-writer-detail/);
   assert.match(mode, /جارٍ تحميل الملف الشخصي/);
 });
+
+test("writer profile navigation is shared and the detail panel can be closed safely", () => {
+  assert.match(mode, /view\.addEventListener\("click", \(\) => showWriterProfile\(user\.username\)\)/);
+  assert.match(mode, /close\.textContent = "إغلاق الملف"/);
+  assert.match(mode, /detail\.hidden = true; detail\.replaceChildren\(\)/);
+  assert.match(mode, /api-writer-detail"\)\.replaceChildren\(\)/);
+});
