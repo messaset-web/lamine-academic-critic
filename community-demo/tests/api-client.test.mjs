@@ -100,3 +100,24 @@ test("moderation client methods send filtered queue, review payload and audit re
   assert.match(calls[2].url, /\/v1\/moderation\/reports\/19\/audit$/);
   assert.equal(calls.every(call => call.options.headers.Authorization === "Bearer " + "z".repeat(48)), true);
 });
+
+test("registration adapter sends the required display_name field", async () => {
+  let call;
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => {
+      call = { url, options };
+      return response(201, { user: { username: "writer" }, access_token: "r".repeat(48) });
+    }
+  });
+  await api.register("writer@example.test", "writer", "a-long-test-password", "Writer Name");
+  assert.ok(call.url.endsWith("/v1/auth/register"));
+  assert.equal(call.options.method, "POST");
+  assert.equal(call.options.headers.Authorization, undefined);
+  assert.deepEqual(JSON.parse(call.options.body), {
+    email: "writer@example.test",
+    username: "writer",
+    password: "a-long-test-password",
+    display_name: "Writer Name"
+  });
+});
