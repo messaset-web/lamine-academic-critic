@@ -25,7 +25,8 @@ def test_logout_revokes_all_existing_tokens_and_new_login_works():
     assert client.get("/v1/me",headers=headers).status_code==401
     login=client.post("/v1/auth/login",json={"email":"logoutwriter@example.com","password":"strong-test-password-123"})
     assert login.status_code==200, login.text
-    fresh={"Authorization":f"Bearer {login.json()[\"access_token\"]}"}
+    fresh_token=login.json()["access_token"]
+    fresh={"Authorization":f"Bearer {fresh_token}"}
     assert client.get("/v1/me",headers=fresh).status_code==200
     assert client.get("/v1/me",headers=headers).status_code==401
 
