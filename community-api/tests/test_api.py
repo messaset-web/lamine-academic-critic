@@ -333,3 +333,33 @@ def test_block_is_mutual_in_visibility_and_blocks_reverse_direction_too():
     assert all(item["id"]!=second_post_id for item in client.get("/v1/feed",headers=first).json()["items"])
     assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==404
     assert client.post(f"/v1/friend-requests/{second_id}",headers=first).status_code==404
+
+
+
+def test_reports_accept_valid_visible_targets_and_reject_duplicates_or_private_targets():
+    reporter_token=register("reporter@example.com","reporter")
+    author_token=register("reportauthor@example.com","reportauthor")
+    outsider_token=register("reportoutsider@example.com","reportoutsider")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    outsider={"Authorization":f"Bearer {outsider_token}"}
+
+    post=client.post("/v1/posts",headers=author,json={"body":"Public literary work","visibility":"public"})
+    assert post.status_code==201, post.text
+    payload={"target_type":"post","target_id":post.json()["id"],"reason":"harassment","details":"Please review this comment thread."}
+    created=client.post("/v1/reports",headers=reporter,json=payload)
+    assert created.status_code==201, created.text
+    assert created.json()["status"]=="pending"
+    assert client.post("/v1/reports",headers=reporter,json=payload).status_code==409
+
+    private=client.post("/v1/posts",headers=author,json={"body":"Private work","visibility":"private"})
+    assert private.status_code==201
+    hidden_payload={"target_type":"post","target_id":private.json()["id"],"reason":"spam"}
+    assert client.post("/v1/reports",headers=outsider,json=hidden_payload).status_code==404
+
+    reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    self_payload={"target_type":"user","target_id":reporter_id,"reason":"other"}
+    assert client.post("/v1/reports",headers=reporter,json=self_payload).status_code==404
+
+    malformed={"target_type":"account","target_id":reporter_id,"reason":"spam"}
+    assert client.post("/v1/reports",headers=reporter,json=malformed).status_code==422
