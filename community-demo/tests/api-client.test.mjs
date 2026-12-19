@@ -1,0 +1,77 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { readFile } = require("node:fs/promises");
+
+const source = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
+const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
+const { LiteraryCommunityApi } = await import(moduleUrl);
+
+function response(status, payload, type = "application/json") {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: { get: name => name.toLowerCase() === "content-type" ? type : null },
+    json: async () => payload,
+    text: async () => typeof payload === "string" ? payload : JSON.stringify(payload)
+  };
+}
+
+test("rejects insecure non-local API origins and malformed configuration", () => {
+  assert.throws(() => new LiteraryCommunityApi({ baseUrl: "http://api.example.com" }), /HTTPS/);
+  assert.throws(() => new LiteraryCommunityApi({ baseUrl: "https://user:pass@example.com" }), /credentials/);
+  assert.throws(() => new LiteraryCommunityApi({ baseUrl: "https://example.com?token=x" }), /query/);
+});
+
+test("login stores token only in instance memory and authenticated requests omit cookies", async () => {
+  const calls = [];
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      if (url.endsWith("/v1/auth/login")) return response(200, { access_token: "x".repeat(48), token_type: "bearer" });
+      return response(200, { items: [] });
+    }
+  });
+  await api.login("writer@example.test", "not-a-real-password");
+  assert.equal(api.authenticated, true);
+  await api.feed({ limit: 5, offset: 10 });
+  assert.equal(calls[0].options.headers.Authorization, undefined);
+  assert.equal(calls[1].options.headers.Authorization, "Bearer " + "x".repeat(48));
+  assert.equal(calls[1].options.credentials, "omit");
+  assert.equal(calls[1].options.cache, "no-store");
+  assert.equal(calls[1].options.redirect, "error");
+  assert.match(calls[1].url, /limit=5/);
+  assert.match(calls[1].url, /offset=10/);
+});
+
+test("clears the in-memory session after an unauthorized response", async () => {
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async () => response(401, { detail: "Not authenticated" })
+  });
+  api.setToken("y".repeat(48));
+  await assert.rejects(api.me(), error => error.status === 401);
+  assert.equal(api.authenticated, false);
+});
+
+test("returns null for 204 and rejects unexpected non-JSON response bodies", async () => {
+  const api = new LiteraryCommunityApi({
+    baseUrl: "http://localhost:8000",
+    fetchImpl: async (_url, options) => options.method === "DELETE"
+      ? response(204, null, "")
+      : response(200, "plain text", "text/plain")
+  });
+  assert.equal(await api.deletePost(7), null);
+  await assert.rejects(api.me(), /unexpected response format/);
+});
+
+test("encodes identifiers and message text as JSON rather than URL fragments", async () => {
+  let call;
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => { call = { url, options }; return response(201, { id: 1 }); }
+  });
+  await api.sendMessage("person/with space", "مرحبا");
+  assert.match(call.url, /person%2Fwith%20space/);
+  assert.equal(JSON.parse(call.options.body).body, "مرحبا");
+});
