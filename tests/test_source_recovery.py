@@ -210,10 +210,12 @@ class SourceRecoveryTests(unittest.TestCase):
                 {
                     "title": "دراسة في الرواية الجزائرية الحديثة",
                     "url": "https://mirror.example/unrelated",
+                    "content": "محتوى عن موضوع آخر لا يتصل بالدراسة المطلوبة. " * 8,
                 },
                 {
                     "title": "دراسة في الرواية الجزائرية الحديثة",
                     "url": "https://repository.example/handle/123",
+                    "content": "النص الكامل لدراسة في الرواية الجزائرية الحديثة وتحليلها النقدي. " * 8,
                 },
             ]}),
             response({"results": [
