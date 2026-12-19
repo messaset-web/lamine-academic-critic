@@ -68,7 +68,7 @@ test("API client exposes the privacy-filtered graph and friend-only message endp
   assert.match(client, /socialGraph\(\{ limit = 100 \} = \{\}\)/);
   assert.match(client, /messages\(peerId, \{ limit = 50, offset = 0 \} = \{\}\)/);
   assert.match(client, /sendMessage\(peerId, body\)/);
-  assert.match(mode, /edge\.type === "friend"/);
+  assert.match(mode, /\.filter\(edge => edge\?\.type === "friend"\)/);
   assert.match(mode, /state\.api\.messages\(peerId, \{ limit: 50 \}\)/);
   assert.match(mode, /state\.api\.sendMessage\(peerId, body\)/);
   assert.match(mode, /لا يمكن مراسلة غير الأصدقاء/);
