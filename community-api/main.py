@@ -576,6 +576,8 @@ def like(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_us
     return None
 @app.delete("/v1/posts/{post_id}/like",status_code=204)
 def unlike(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    post=db.get(Post,post_id)
+    if not post or not visible(post,user,db): raise HTTPException(404,"Post not found")
     row=db.scalar(select(Reaction).where(Reaction.post_id==post_id,Reaction.user_id==user.id))
     if row: db.delete(row); db.commit()
     return None
