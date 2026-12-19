@@ -30,6 +30,16 @@ CREATE INDEX IF NOT EXISTS ix_community_account_tokens_user_id ON community_acco
 CREATE INDEX IF NOT EXISTS ix_community_account_tokens_token_digest ON community_account_tokens(token_digest);
 CREATE INDEX IF NOT EXISTS ix_community_account_tokens_user_purpose_created ON community_account_tokens(user_id,purpose,created_at);
 CREATE INDEX IF NOT EXISTS ix_community_account_tokens_expiry ON community_account_tokens(expires_at);
+CREATE TABLE IF NOT EXISTS community_account_token_requests (
+  id BIGSERIAL PRIMARY KEY,
+  email_key VARCHAR(64) NOT NULL,
+  ip_key VARCHAR(64) NOT NULL,
+  purpose VARCHAR(24) NOT NULL CHECK(purpose IN ('register','verify_email','reset_password')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_community_account_token_requests_email_purpose_created ON community_account_token_requests(email_key,purpose,created_at);
+CREATE INDEX IF NOT EXISTS ix_community_account_token_requests_ip_created ON community_account_token_requests(ip_key,created_at);
+CREATE INDEX IF NOT EXISTS ix_community_account_token_requests_created ON community_account_token_requests(created_at);
 CREATE TABLE IF NOT EXISTS community_posts (id BIGSERIAL PRIMARY KEY,author_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,title VARCHAR(180) NOT NULL DEFAULT '',body TEXT NOT NULL,category VARCHAR(24) NOT NULL DEFAULT 'other',visibility VARCHAR(16) NOT NULL DEFAULT 'public',created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_community_posts_author ON community_posts(author_id);
 CREATE INDEX IF NOT EXISTS ix_community_posts_visibility ON community_posts(visibility);

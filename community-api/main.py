@@ -17,6 +17,8 @@ from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.pool import StaticPool
+from account_token_lifecycle import issue_account_token, consume_account_token
+from mail_delivery import configured_mail_sender, MailConfigurationError
 
 DATABASE_URL=os.environ.get("DATABASE_URL","")
 JWT_SECRET=os.environ.get("COMMUNITY_JWT_SECRET","")
@@ -112,6 +114,20 @@ class AccountToken(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),nullable=False)
     expires_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
     consumed_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+class AccountTokenRequest(Base):
+    """Hashed identifiers for account-token request throttling; never stores raw email/IP."""
+    __tablename__="community_account_token_requests"
+    __table_args__=(
+        Index("ix_community_account_token_requests_email_purpose_created","email_key","purpose","created_at"),
+        Index("ix_community_account_token_requests_ip_created","ip_key","created_at"),
+        Index("ix_community_account_token_requests_created","created_at"),
+    )
+    id:Mapped[int]=mapped_column(primary_key=True)
+    email_key:Mapped[str]=mapped_column(String(64),nullable=False)
+    ip_key:Mapped[str]=mapped_column(String(64),nullable=False)
+    purpose:Mapped[str]=mapped_column(String(24),nullable=False)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),nullable=False)
+
 class Post(Base):
     __tablename__="community_posts"
     __table_args__=(CheckConstraint("category IN ('poetry','criticism','prose','thought','other')",name="ck_community_posts_category"),CheckConstraint("visibility IN ('public','followers','friends','private')",name="ck_community_posts_visibility"),Index("ix_community_posts_created_id","created_at","id"))
@@ -271,6 +287,16 @@ class RegisterIn(BaseModel):
         if len(value)<2:
             raise ValueError("Display name must contain at least two non-whitespace characters")
         return value
+class OneTimeTokenIn(BaseModel):
+    token:str=Field(min_length=20,max_length=512)
+
+class PasswordResetIn(BaseModel):
+    token:str=Field(min_length=20,max_length=512)
+    new_password:str=Field(min_length=12,max_length=128)
+
+class PasswordResetRequestIn(BaseModel):
+    email:EmailStr
+
 class LoginIn(BaseModel):
     email:EmailStr
     password:str=Field(min_length=1,max_length=128)
@@ -453,18 +479,132 @@ def readyz(db:Session=Depends(db_session)):
     except SQLAlchemyError:
         raise HTTPException(503,"Backend dependencies are not ready")
     return {"status":"ready","service":"literary-community-api"}
+def account_request_keys(email:str,remote_host:str)->tuple[str,str]:
+    normalized=email.strip().lower()
+    email_key=hmac.new(JWT_SECRET.encode(),("account-email:"+normalized).encode(),hashlib.sha256).hexdigest()
+    ip_key=hmac.new(JWT_SECRET.encode(),("account-ip:"+remote_host).encode(),hashlib.sha256).hexdigest()
+    return email_key,ip_key
+
+def enforce_account_request_limit(db:Session,email_key:str,ip_key:str,purpose:str)->None:
+    now=datetime.now(timezone.utc)
+    if db.get_bind().dialect.name=="postgresql":
+        lock_keys={
+            int.from_bytes(hmac.new(JWT_SECRET.encode(),("account-request-lock:"+key).encode(),hashlib.sha256).digest()[:8],"big",signed=True)
+            for key in (email_key,ip_key)
+        }
+        for lock_key in sorted(lock_keys):
+            db.execute(sql_text("SELECT pg_advisory_xact_lock(:lock_key)"),{"lock_key":lock_key})
+    cutoff=now-timedelta(minutes=15)
+    by_email=db.scalar(select(func.count()).select_from(AccountTokenRequest).where(
+        AccountTokenRequest.email_key==email_key,
+        AccountTokenRequest.purpose==purpose,
+        AccountTokenRequest.created_at>=cutoff,
+    )) or 0
+    by_ip=db.scalar(select(func.count()).select_from(AccountTokenRequest).where(
+        AccountTokenRequest.ip_key==ip_key,
+        AccountTokenRequest.created_at>=cutoff,
+    )) or 0
+    if by_email>=5 or by_ip>=20:
+        raise HTTPException(429,"Too many account requests. Try again later.",headers={"Retry-After":"900"})
+    db.add(AccountTokenRequest(email_key=email_key,ip_key=ip_key,purpose=purpose,created_at=now))
+    db.execute(delete(AccountTokenRequest).where(AccountTokenRequest.created_at<now-timedelta(days=1)))
+
 @app.post("/v1/auth/register",status_code=201)
-def register(data:RegisterIn,db:Session=Depends(db_session)):
-    if is_production_environment() or os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").lower()!="true": raise HTTPException(503,"Registration is disabled until email verification is configured")
+def register(data:RegisterIn,request:Request,db:Session=Depends(db_session)):
+    production=is_production_environment()
+    verified_signup=os.getenv("COMMUNITY_ALLOW_VERIFIED_SIGNUP","false").strip().lower()=="true"
+    legacy_test_signup=(not production and os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").strip().lower()=="true")
+    if production and not verified_signup:
+        raise HTTPException(503,"Registration is disabled until email verification is configured")
+    if not production and not verified_signup and not legacy_test_signup:
+        raise HTTPException(503,"Registration is disabled until email verification is configured")
+    sender=None
+    if verified_signup:
+        try:
+            sender=configured_mail_sender()
+        except MailConfigurationError:
+            raise HTTPException(503,"Account email delivery is not configured")
+        if sender is None:
+            raise HTTPException(503,"Account email delivery is not enabled")
     email=str(data.email).lower(); username=data.username.lower()
-    if db.scalar(select(User.id).where((User.email==email)|(User.username==username))): raise HTTPException(409,"Email or username is already registered")
+    email_key,ip_key=account_request_keys(email,request.client.host if request.client else "unknown")
+    enforce_account_request_limit(db,email_key,ip_key,"register")
+    if db.scalar(select(User.id).where((User.email==email)|(User.username==username))):
+        db.rollback()
+        raise HTTPException(409,"Email or username is already registered")
     user=User(email=email,username=username,display_name=data.display_name.strip(),password_hash=password_hash.hash(data.password))
     db.add(user)
-    try: db.commit()
+    try:
+        db.flush()
+        if verified_signup:
+            raw=issue_account_token(db,user,AccountToken,"verify_email")
+        db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(409,"Email or username is already registered")
+    if verified_signup:
+        try:
+            sender.send_account_link(user.email,"verify_email",raw)
+        except Exception:
+            # Remove the unverified account and its token if delivery failed.
+            db.delete(user)
+            db.commit()
+            raise HTTPException(503,"Unable to deliver verification email. Please try again.")
+        return {"message":"Account created. Check your email to verify the address before signing in."}
     return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200,"notice":"Testing only: email verification and password recovery are not implemented."}
+
+@app.post("/v1/auth/verify-email")
+def verify_email(data:OneTimeTokenIn,db:Session=Depends(db_session)):
+    user=consume_account_token(db,data.token,AccountToken,User,"verify_email")
+    if user is None:
+        db.rollback()
+        raise HTTPException(400,"Verification link is invalid, expired, or already used")
+    db.commit()
+    return {"message":"Email verified. You can now sign in."}
+
+@app.post("/v1/auth/password-reset/request",status_code=202)
+def request_password_reset(data:PasswordResetRequestIn,request:Request,db:Session=Depends(db_session)):
+    email=str(data.email).lower()
+    email_key,ip_key=account_request_keys(email,request.client.host if request.client else "unknown")
+    enforce_account_request_limit(db,email_key,ip_key,"reset_password")
+    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.email_verified==True))
+    if not user:
+        db.commit()
+        return {"message":"If the account is eligible, password reset instructions will be sent."}
+    try:
+        sender=configured_mail_sender()
+    except MailConfigurationError:
+        db.rollback()
+        raise HTTPException(503,"Account email delivery is not configured")
+    if sender is None:
+        db.rollback()
+        raise HTTPException(503,"Account email delivery is not enabled")
+    raw=issue_account_token(db,user,AccountToken,"reset_password")
+    db.commit()
+    try:
+        sender.send_account_link(user.email,"reset_password",raw)
+    except Exception:
+        db.execute(delete(AccountToken).where(
+            AccountToken.user_id==user.id,
+            AccountToken.purpose=="reset_password",
+            AccountToken.consumed_at.is_(None),
+        ))
+        db.commit()
+    return {"message":"If the account is eligible, password reset instructions will be sent."}
+
+@app.post("/v1/auth/password-reset/confirm")
+def confirm_password_reset(data:PasswordResetIn,db:Session=Depends(db_session)):
+    encoded=password_hash.hash(data.new_password)
+    user=consume_account_token(
+        db,data.token,AccountToken,User,"reset_password",
+        new_password_hash=encoded,
+    )
+    if user is None:
+        db.rollback()
+        raise HTTPException(400,"Password reset link is invalid, expired, or already used")
+    db.commit()
+    return {"message":"Password reset. Please sign in with your new password."}
+
 @app.post("/v1/auth/login")
 def login(data:LoginIn,request:Request,db:Session=Depends(db_session)):
     # HMAC identifiers so raw email addresses and client IPs are never stored
@@ -506,7 +646,8 @@ def login(data:LoginIn,request:Request,db:Session=Depends(db_session)):
         # Still perform a dummy verification before returning the generic denial.
         password_hash.verify(data.password,DUMMY_PASSWORD_HASH)
         password_valid=False
-    if not user or not password_valid or not user.is_active:
+    allow_unverified_test=(not is_production_environment() and os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").strip().lower()=="true")
+    if not user or not password_valid or not user.is_active or (not user.email_verified and not allow_unverified_test):
         db.add(LoginAttempt(email_key=email_key,ip_key=ip_key,created_at=now))
         # Bound table growth while retaining enough history for the 15-minute window.
         db.execute(delete(LoginAttempt).where(LoginAttempt.created_at<now-timedelta(days=1)))
