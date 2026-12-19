@@ -51,6 +51,8 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           <section class="api-social-tools">
             <div class="api-profile-head"><h2>اكتشاف الكتّاب</h2><button id="api-discover-refresh" class="api-button secondary" type="button">تحديث</button></div>
             <div id="api-writers" aria-live="polite"></div>
+            <div class="api-profile-head"><h2>الحسابات المحظورة</h2><button id="api-blocks-refresh" class="api-button secondary" type="button">تحديث القائمة</button></div>
+            <div id="api-blocks" aria-live="polite"></div>
             <div class="api-profile-head"><h2>طلبات الصداقة الواردة</h2><button id="api-friends-refresh" class="api-button secondary" type="button">تحديث الطلبات</button></div>
             <div id="api-friend-requests" aria-live="polite"></div>
             <div class="api-profile-head"><h2>المراسلات الخاصة</h2><button id="api-messages-refresh" class="api-button secondary" type="button">تحديث المحادثة</button></div>
@@ -193,6 +195,45 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         catch (error) { message(error.message || "تعذرت المتابعة.", true); }
         finally { setBusy(false); }
       });
+      const block = document.createElement("button"); block.type = "button"; block.className = "api-button secondary"; block.textContent = "حظر الكاتب";
+      block.addEventListener("click", async () => {
+        if (state.busy || !window.confirm("هل تريد حظر هذا الحساب؟ سيُمنع التواصل المتبادل وتختفي العلاقة والمنشورات المتبادلة.")) return;
+        setBusy(true);
+        try {
+          await state.api.block(user.id);
+          card.remove();
+          if (String($("api-message-peer").value) === String(user.id)) {
+            $("api-message-peer").value = "";
+            $("api-message-thread").textContent = "تعذر استمرار المحادثة بعد الحظر.";
+          }
+          await loadFriends();
+          await loadBlocks();
+          message("تم حظر الحساب وتحديث قائمة الأصدقاء.");
+        } catch (error) { message(error.message || "تعذر حظر الحساب.", true); }
+        finally { setBusy(false); }
+      });
+      const reportForm = document.createElement("form"); reportForm.className = "api-comment-form";
+      const reason = document.createElement("select"); reason.setAttribute("aria-label", "سبب الإبلاغ");
+      for (const [value,label] of [["harassment","مضايقة"],["hate","خطاب كراهية"],["spam","رسائل مزعجة"],["privacy","انتهاك الخصوصية"],["impersonation","انتحال شخصية"],["other","سبب آخر"]]) {
+        const option = document.createElement("option"); option.value = value; option.textContent = label; reason.append(option);
+      }
+      const details = document.createElement("textarea"); details.rows = 2; details.maxLength = 1000;
+      details.required = true; details.placeholder = "اشرح سبب الإبلاغ بإيجاز…"; details.setAttribute("aria-label", "تفاصيل الإبلاغ");
+      const reportSubmit = document.createElement("button"); reportSubmit.type = "submit"; reportSubmit.className = "api-button secondary"; reportSubmit.textContent = "إرسال بلاغ للمراجعة";
+      reportForm.append(reason, details, reportSubmit);
+      reportForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const explanation = details.value.trim();
+        if (!explanation || state.busy) return;
+        setBusy(true);
+        try {
+          await state.api.report({ target_type: "user", target_id: user.id, reason: reason.value, details: explanation });
+          reportForm.replaceChildren();
+          const sent = document.createElement("p"); sent.textContent = "وصل البلاغ إلى قائمة المراجعة."; reportForm.append(sent);
+          message("أُرسل البلاغ للمراجعة. لا يعني ذلك اتخاذ إجراء تلقائيًا.");
+        } catch (error) { message(error.message || "تعذر إرسال البلاغ.", true); }
+        finally { setBusy(false); }
+      });
       const friend = document.createElement("button"); friend.type = "button"; friend.className = "api-button secondary"; friend.textContent = "طلب صداقة";
       friend.addEventListener("click", async () => {
         if (state.busy) return; setBusy(true);
@@ -200,7 +241,25 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         catch (error) { message(error.message || "تعذر إرسال طلب الصداقة.", true); }
         finally { setBusy(false); }
       });
-      card.append(name, bio, follow, friend); host.append(card);
+      card.append(name, bio, follow, friend, block, reportForm); host.append(card);
+    }
+  }
+  async function loadBlocks() {
+    const result = await state.api.blocks();
+    if (!result || !Array.isArray(result.items)) throw new Error("The API returned an invalid block list");
+    const host = $("api-blocks"); host.replaceChildren();
+    if (!result.items.length) { host.textContent = "لا توجد حسابات محظورة."; return; }
+    for (const user of result.items) {
+      const row = document.createElement("article"); row.className = "api-post";
+      const name = document.createElement("strong"); name.textContent = user.display_name || user.username || "كاتب";
+      const unblock = document.createElement("button"); unblock.type = "button"; unblock.className = "api-button secondary"; unblock.textContent = "إلغاء الحظر";
+      unblock.addEventListener("click", async () => {
+        if (state.busy) return; setBusy(true);
+        try { await state.api.unblock(user.id); row.remove(); message("أُلغي الحظر. لا تعود العلاقات السابقة تلقائيًا."); }
+        catch (error) { message(error.message || "تعذر إلغاء الحظر.", true); }
+        finally { setBusy(false); }
+      });
+      row.append(name, unblock); host.append(row);
     }
   }
   async function loadFriendRequests() {
@@ -308,7 +367,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       showProfile(profile);
       $("api-password").value = "";
       await loadFeed();
-      const optionalResults = await Promise.allSettled([loadWriters(), loadFriendRequests(), loadNotifications(), loadFriends()]);
+      const optionalResults = await Promise.allSettled([loadWriters(), loadFriendRequests(), loadNotifications(), loadFriends(), loadBlocks()]);
       const failedOptional = optionalResults.filter(result => result.status === "rejected").length;
       message(failedOptional
         ? "تم الدخول وتحميل الساحة. تعذر تحميل بعض الأقسام الثانوية؛ يمكنك تحديثها منفردة."
@@ -357,6 +416,12 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     if (state.busy) return; setBusy(true);
     try { await loadWriters(); message("تم تحديث اقتراحات الكتّاب."); }
     catch (error) { message(error.message || "تعذر تحديث الكتّاب.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-blocks-refresh").addEventListener("click", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadBlocks(); message("تم تحديث قائمة الحظر."); }
+    catch (error) { message(error.message || "تعذر تحديث قائمة الحظر.", true); }
     finally { setBusy(false); }
   });
   $("api-friends-refresh").addEventListener("click", async () => {
