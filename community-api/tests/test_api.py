@@ -518,3 +518,35 @@ def test_comment_listing_requires_post_visibility_and_filters_moderated_comments
     reader_view=client.get(f"/v1/posts/{post_id}/comments",headers=reader).json()["items"]
     assert any(item["id"]==second.json()["id"] for item in owner_view)
     assert all(item["id"]!=second.json()["id"] for item in reader_view)
+
+
+def test_moderation_queue_filters_and_paginates_and_audit_is_restricted(monkeypatch):
+    reporter_token=register("queueuser@example.com","queueuser")
+    author_token=register("queueauthor@example.com","queueauthor")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    post_ids=[]
+    for body in ("First report target","Second report target"):
+        post=client.post("/v1/posts",headers=author,json={"body":body,"visibility":"public"})
+        assert post.status_code==201, post.text
+        post_ids.append(post.json()["id"])
+    reports=[]
+    for post_id in post_ids:
+        created=client.post("/v1/reports",headers=reporter,json={
+            "target_type":"post","target_id":post_id,"reason":"spam"
+        })
+        assert created.status_code==201, created.text
+        reports.append(created.json()["id"])
+    assert client.get(f"/v1/moderation/reports/{reports[0]}/audit",headers=reporter).status_code==403
+    moderator_id=client.get("/v1/me",headers=reporter).json()["id"]
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(moderator_id))
+    reviewed=client.patch(f"/v1/moderation/reports/{reports[0]}",headers=reporter,
+        json={"status":"reviewed","note":"Checked context."})
+    assert reviewed.status_code==200, reviewed.text
+    pending=client.get("/v1/moderation/reports?status=pending&limit=1&offset=0",headers=reporter)
+    assert pending.status_code==200, pending.text
+    assert [item["id"] for item in pending.json()["items"]]==[reports[1]]
+    assert pending.json()["limit"]==1 and pending.json()["offset"]==0
+    reviewed_queue=client.get("/v1/moderation/reports?status=reviewed",headers=reporter)
+    assert [item["id"] for item in reviewed_queue.json()["items"]]==[reports[0]]
+    assert client.get("/v1/moderation/reports?status=unknown",headers=reporter).status_code==422
