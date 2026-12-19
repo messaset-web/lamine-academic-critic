@@ -89,7 +89,7 @@ CREATE INDEX IF NOT EXISTS ix_community_report_audit_report_created_id
 
 
 -- Defense in depth: enforce profile and post enum values in PostgreSQL too.
-DO $ BEGIN
+DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_community_users_profile_visibility' AND conrelid='community_users'::regclass) THEN
     ALTER TABLE community_users ADD CONSTRAINT ck_community_users_profile_visibility
       CHECK(profile_visibility IN ('public','followers','friends','private'));
@@ -102,7 +102,7 @@ DO $ BEGIN
     ALTER TABLE community_posts ADD CONSTRAINT ck_community_posts_visibility
       CHECK(visibility IN ('public','followers','friends','private'));
   END IF;
-END $;
+END $$;
 
 -- Forward-compatible columns for moderator enforcement on existing installations.
 ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS moderation_hidden BOOLEAN NOT NULL DEFAULT FALSE;

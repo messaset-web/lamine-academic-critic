@@ -49,4 +49,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt pytest
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
+      - run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
       - run: pytest -q tests/test_postgres_locking.py
