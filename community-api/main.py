@@ -167,12 +167,51 @@ class PostIn(BaseModel):
     body:str=Field(min_length=1,max_length=20000)
     category:str=Field(default="other",pattern=r"^(poetry|criticism|prose|thought|other)$")
     visibility:str=Field(default="public",pattern=r"^(public|followers|friends|private)$")
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls,value:str)->str:
+        return value.strip()
+
+    @field_validator("body")
+    @classmethod
+    def post_body_must_contain_text(cls,value:str)->str:
+        value=value.strip()
+        if not value:
+            raise ValueError("Post body cannot be empty")
+        return value
+
 class PostUpdateIn(BaseModel):
     title:str|None=Field(default=None,max_length=180)
     body:str|None=Field(default=None,min_length=1,max_length=20000)
     category:str|None=Field(default=None,pattern=r"^(poetry|criticism|prose|thought|other)$")
     visibility:str|None=Field(default=None,pattern=r"^(public|followers|friends|private)$")
-class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
+
+    @field_validator("title")
+    @classmethod
+    def normalize_optional_title(cls,value:str|None)->str|None:
+        return value.strip() if value is not None else None
+
+    @field_validator("body")
+    @classmethod
+    def updated_post_body_must_contain_text(cls,value:str|None)->str|None:
+        if value is None:
+            return None
+        value=value.strip()
+        if not value:
+            raise ValueError("Post body cannot be empty")
+        return value
+
+class CommentIn(BaseModel):
+    body:str=Field(min_length=1,max_length=1000)
+
+    @field_validator("body")
+    @classmethod
+    def comment_body_must_contain_text(cls,value:str)->str:
+        value=value.strip()
+        if not value:
+            raise ValueError("Comment cannot be empty")
+        return value
 class MessageIn(BaseModel):
     body:str=Field(min_length=1,max_length=4000)
 
