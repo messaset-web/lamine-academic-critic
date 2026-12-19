@@ -103,6 +103,11 @@ class PostIn(BaseModel):
     body:str=Field(min_length=1,max_length=20000)
     category:str=Field(default="other",pattern=r"^(poetry|criticism|prose|thought|other)$")
     visibility:str=Field(default="public",pattern=r"^(public|followers|friends|private)$")
+class PostUpdateIn(BaseModel):
+    title:str|None=Field(default=None,max_length=180)
+    body:str|None=Field(default=None,min_length=1,max_length=20000)
+    category:str|None=Field(default=None,pattern=r"^(poetry|criticism|prose|thought|other)$")
+    visibility:str|None=Field(default=None,pattern=r"^(public|followers|friends|private)$")
 class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
 class MessageIn(BaseModel): body:str=Field(min_length=1,max_length=4000)
 class ProfileUpdateIn(BaseModel):
@@ -176,6 +181,27 @@ def create_post(data:PostIn,db:Session=Depends(db_session),user:User=Depends(cur
     p=Post(author_id=user.id,title=data.title.strip(),body=data.body.strip(),category=data.category,visibility=data.visibility)
     db.add(p); db.commit(); db.refresh(p)
     return {"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(user),"created_at":p.created_at}
+@app.patch("/v1/posts/{post_id}")
+def update_post(post_id:int,data:PostUpdateIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    post=db.get(Post,post_id)
+    if not post: raise HTTPException(404,"Post not found")
+    if post.author_id!=user.id: raise HTTPException(403,"Only the author can edit this post")
+    changes=data.model_dump(exclude_unset=True)
+    if not changes: raise HTTPException(400,"No changes supplied")
+    for key,value in changes.items():
+        if isinstance(value,str):
+            value=value.strip()
+            if key=="body" and not value: raise HTTPException(422,"Post body cannot be empty")
+        setattr(post,key,value)
+    db.commit(); db.refresh(post)
+    return {"id":post.id,"title":post.title,"body":post.body,"category":post.category,"visibility":post.visibility,"author":public_user(user),"created_at":post.created_at}
+@app.delete("/v1/posts/{post_id}",status_code=204)
+def delete_post(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    post=db.get(Post,post_id)
+    if not post: raise HTTPException(404,"Post not found")
+    if post.author_id!=user.id: raise HTTPException(403,"Only the author can delete this post")
+    db.delete(post); db.commit()
+    return None
 @app.get("/v1/feed")
 def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     limit=max(1,min(limit,50)); offset=max(0,offset); posts=db.scalars(select(Post).order_by(Post.created_at.desc(),Post.id.desc()).offset(offset).limit(limit)).all(); items=[]
@@ -227,6 +253,22 @@ def add_comment(post_id:int,data:CommentIn,db:Session=Depends(db_session),user:U
     if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
     c=Comment(post_id=post_id,author_id=user.id,body=data.body.strip()); db.add(c); notify(db,p.author_id,user.id,"comment",post_id); db.commit(); db.refresh(c)
     return {"id":c.id,"post_id":post_id,"author":public_user(user),"body":c.body,"created_at":c.created_at}
+@app.patch("/v1/comments/{comment_id}")
+def update_comment(comment_id:int,data:CommentIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    comment=db.get(Comment,comment_id)
+    if not comment: raise HTTPException(404,"Comment not found")
+    if comment.author_id!=user.id: raise HTTPException(403,"Only the comment author can edit it")
+    comment.body=data.body.strip()
+    if not comment.body: raise HTTPException(422,"Comment cannot be empty")
+    db.commit(); db.refresh(comment)
+    return {"id":comment.id,"post_id":comment.post_id,"body":comment.body,"author":public_user(user),"created_at":comment.created_at}
+@app.delete("/v1/comments/{comment_id}",status_code=204)
+def delete_comment(comment_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    comment=db.get(Comment,comment_id)
+    if not comment: raise HTTPException(404,"Comment not found")
+    if comment.author_id!=user.id: raise HTTPException(403,"Only the comment author can delete it")
+    db.delete(comment); db.commit()
+    return None
 @app.post("/v1/posts/{post_id}/like",status_code=204)
 def like(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     p=db.get(Post,post_id)
