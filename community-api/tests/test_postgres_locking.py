@@ -1303,3 +1303,123 @@ def test_report_submission_rejects_post_deleted_while_waiting_for_target_lock(mo
         finally:
             setup.close()
             monkeypatch.setattr(main, "lock_user", original_lock_user)
+
+
+
+def test_comment_report_rejects_when_parent_post_is_deleted_while_waiting_for_lock(monkeypatch):
+    """A comment report must not survive deletion of its parent post."""
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    reporter_id = author_id = post_id = comment_id = None
+    reporter_locked = threading.Event()
+    outcomes = []
+    original_lock_user = main.lock_user
+    thread = None
+    try:
+        reporter = main.User(
+            email=f"comment-report-r-{suffix}@example.test",
+            username=f"commentreportr{suffix}",
+            display_name="Comment Reporter",
+            password_hash="test-only",
+        )
+        author = main.User(
+            email=f"comment-report-a-{suffix}@example.test",
+            username=f"commentreporta{suffix}",
+            display_name="Comment Author",
+            password_hash="test-only",
+        )
+        setup.add_all([reporter, author])
+        setup.commit()
+        reporter_id, author_id = reporter.id, author.id
+        post = main.Post(author_id=author_id, body="Parent post", visibility="public")
+        setup.add(post)
+        setup.commit()
+        post_id = post.id
+        comment = main.Comment(
+            post_id=post_id, author_id=author_id, body="Comment to report"
+        )
+        setup.add(comment)
+        setup.commit()
+        comment_id = comment.id
+
+        # Hold the parent row: comment reporting must lock parent before child,
+        # matching the parent-then-cascade deletion order.
+        setup.execute(
+            main.select(main.Post).where(main.Post.id == post_id).with_for_update()
+        ).scalar_one()
+
+        def signal_reporter_lock(db, user_id):
+            original_lock_user(db, user_id)
+            reporter_locked.set()
+
+        monkeypatch.setattr(main, "lock_user", signal_reporter_lock)
+
+        def submit():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, reporter_id)
+                main.submit_report(
+                    main.ReportIn(
+                        target_type="comment",
+                        target_id=comment_id,
+                        reason="spam",
+                        details="Parent deletion race",
+                    ),
+                    db,
+                    actor,
+                )
+                outcomes.append("created")
+            except main.HTTPException as exc:
+                db.rollback()
+                outcomes.append(("rejected", exc.status_code))
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(("unexpected", f"{type(exc).__name__}:{exc}"))
+            finally:
+                db.close()
+
+        thread = threading.Thread(target=submit, daemon=True)
+        thread.start()
+        assert reporter_locked.wait(timeout=5), "comment report did not acquire reporter quota lock"
+
+        # Delete the parent and let the database cascade-delete its comment.
+        setup.execute(
+            main.delete(main.Post).where(main.Post.id == post_id)
+        )
+        setup.commit()
+        thread.join(timeout=10)
+        assert not thread.is_alive(), "comment report transaction did not finish"
+        assert outcomes == [("rejected", 404)], outcomes
+        assert setup.scalar(main.select(main.func.count(main.Report.id)).where(
+            main.Report.reporter_id == reporter_id,
+            main.Report.target_type == "comment",
+            main.Report.target_id == comment_id,
+        )) == 0
+    finally:
+        if thread is not None:
+            thread.join(timeout=5)
+        try:
+            if comment_id is not None:
+                setup.query(main.Report).filter(
+                    main.Report.target_type == "comment",
+                    main.Report.target_id == comment_id,
+                ).delete(synchronize_session=False)
+            if reporter_id is not None:
+                setup.query(main.Report).filter(
+                    main.Report.reporter_id == reporter_id
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(
+                    main.User.id == reporter_id
+                ).delete(synchronize_session=False)
+            if post_id is not None:
+                setup.query(main.Post).filter(
+                    main.Post.id == post_id
+                ).delete(synchronize_session=False)
+            if author_id is not None:
+                setup.query(main.User).filter(
+                    main.User.id == author_id
+                ).delete(synchronize_session=False)
+            setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "lock_user", original_lock_user)
