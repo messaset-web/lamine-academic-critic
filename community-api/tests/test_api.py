@@ -1,4 +1,6 @@
 import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ["DATABASE_URL"]="sqlite://"
 os.environ["COMMUNITY_JWT_SECRET"]="test-only-secret-that-is-at-least-32-characters-long"
 
