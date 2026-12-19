@@ -70,7 +70,7 @@ test('message text and writer names stay escaped in chat rendering', () => {
     'p1',
     () => ({ name: 'Writer <svg onload=alert(1)>' }),
     esc
-  );
+  )();
   assert.equal(render.includes('<img'), false);
   assert.equal(render.includes('<svg'), false);
   assert.ok(render.includes('&lt;img'));
@@ -102,7 +102,7 @@ test('report target, reason, details and identifiers stay escaped', () => {
     },
     esc,
     p => p.visibility
-  );
+  )();
   assert.equal(render.includes('<img'), false);
   assert.ok(render.includes('&lt;img'));
   assert.ok(render.includes('data-id="x&quot;&gt;&lt;img'));
