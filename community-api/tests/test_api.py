@@ -450,3 +450,39 @@ def test_login_rejects_deactivated_accounts():
     assert response.json()["detail"]=="Incorrect email or password"
     # A previously issued token is also rejected after account deactivation.
     assert client.get("/v1/me",headers={"Authorization":f"Bearer {token}"}).status_code==401
+
+
+def test_comment_listing_requires_post_visibility_and_filters_moderated_comments():
+    author_token=register("commentlistowner@example.com","commentlistowner")
+    reader_token=register("commentlistreader@example.com","commentlistreader")
+    outsider_token=register("commentlistoutsider@example.com","commentlistoutsider")
+    owner={"Authorization":f"Bearer {author_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+    outsider={"Authorization":f"Bearer {outsider_token}"}
+    post=client.post("/v1/posts",headers=owner,json={"body":"Comment listing target","visibility":"followers"})
+    assert post.status_code==201
+    post_id=post.json()["id"]
+    assert client.get(f"/v1/posts/{post_id}/comments",headers=outsider).status_code==404
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    assert client.post(f"/v1/users/{owner_id}/follow",headers=reader).status_code==204
+    first=client.post(f"/v1/posts/{post_id}/comments",headers=reader,json={"body":"Visible comment"})
+    second=client.post(f"/v1/posts/{post_id}/comments",headers=owner,json={"body":"Owner comment"})
+    assert first.status_code==201 and second.status_code==201
+    listed=client.get(f"/v1/posts/{post_id}/comments?limit=1&offset=0",headers=reader)
+    assert listed.status_code==200, listed.text
+    assert len(listed.json()["items"])==1
+    assert listed.json()["items"][0]["body"]=="Visible comment"
+    assert listed.json()["limit"]==1 and listed.json()["offset"]==0
+    # The owner may still inspect a comment hidden by moderation; unrelated readers may not.
+    from main import Comment
+    db=next(__import__("main").db_session())
+    try:
+        hidden=db.get(Comment,second.json()["id"])
+        hidden.moderation_hidden=True
+        db.commit()
+    finally:
+        db.close()
+    owner_view=client.get(f"/v1/posts/{post_id}/comments",headers=owner).json()["items"]
+    reader_view=client.get(f"/v1/posts/{post_id}/comments",headers=reader).json()["items"]
+    assert any(item["id"]==second.json()["id"] for item in owner_view)
+    assert all(item["id"]!=second.json()["id"] for item in reader_view)
