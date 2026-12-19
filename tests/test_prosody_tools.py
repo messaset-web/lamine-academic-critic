@@ -105,7 +105,7 @@ class ProsodyToolsTests(unittest.TestCase):
         self.assertTrue(data["reviewed"])
         self.assertEqual(data["report"], "التقطيع بعد المراجعة.")
         self.assertIn("لا تبدأ بافتراض البحر", gemini.call_args_list[0].args[0])
-        self.assertIn("أعد تقطيع النص الأصلي", gemini.call_args_list[1].args[0])
+        self.assertIn("أعد فحص كل شطر", gemini.call_args_list[1].args[0])
 
     @patch("prosody_tools._call_gemini")
     def test_does_not_return_unreviewed_draft_when_second_pass_fails(self, gemini):
