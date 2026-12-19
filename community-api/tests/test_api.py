@@ -802,6 +802,9 @@ def test_account_export_is_authenticated_complete_and_scoped_to_requester():
 
     response=client.get("/v1/me/export",headers=owner)
     assert response.status_code==200, response.text
+    assert response.headers["cache-control"]=="private, no-store, max-age=0"
+    assert response.headers["pragma"]=="no-cache"
+    assert response.headers["x-content-type-options"]=="nosniff"
     data=response.json()
     assert data["format"]=="literary-community-account-export-v1"
     assert data["profile"]["email"]=="exportowner@example.com"
