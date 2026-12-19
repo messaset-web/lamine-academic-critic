@@ -328,7 +328,7 @@ def visible(p:Post,u:User,db:Session)->bool:
 def healthz(): return {"status":"ok","service":"literary-community-api","version":"0.1.0"}
 @app.post("/v1/auth/register",status_code=201)
 def register(data:RegisterIn,db:Session=Depends(db_session)):
-    if os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").lower()!="true": raise HTTPException(503,"Registration is disabled until email verification is configured")
+    if os.getenv("COMMUNITY_ENV","").lower()=="production" or os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").lower()!="true": raise HTTPException(503,"Registration is disabled until email verification is configured")
     email=str(data.email).lower(); username=data.username.lower()
     if db.scalar(select(User.id).where((User.email==email)|(User.username==username))): raise HTTPException(409,"Email or username is already registered")
     user=User(email=email,username=username,display_name=data.display_name.strip(),password_hash=password_hash.hash(data.password))
