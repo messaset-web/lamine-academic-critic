@@ -425,7 +425,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const accept = document.createElement("button"); accept.type = "button"; accept.className = "api-button"; accept.textContent = "قبول";
       accept.addEventListener("click", async () => {
         if (state.busy) return; setBusy(true);
-        try { await state.api.acceptFriendRequest(item.id); card.remove(); message("قُبل طلب الصداقة."); }
+        try { await state.api.acceptFriendRequest(item.id); card.remove(); await loadFriends(); message("قُبل طلب الصداقة وتم تحديث قائمة المراسلات."); }
         catch (error) { message(error.message || "تعذر قبول الطلب.", true); }
         finally { setBusy(false); }
       });
@@ -550,8 +550,17 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     for (const item of result.items) {
       const line = document.createElement("div"); line.className = "api-post";
       const actor = item.actor?.display_name || item.actor?.username || "النظام";
-      const label = document.createElement("span"); label.textContent = actor + " " + (labels[item.kind] || "لديك إشعار");
-      line.append(label);
+      const label = document.createElement("span"); label.textContent = " " + (labels[item.kind] || "لديك إشعار");
+      if (item.actor?.username) {
+        const actorLink = document.createElement("button");
+        actorLink.type = "button"; actorLink.className = "api-button secondary api-author-link";
+        actorLink.textContent = actor;
+        actorLink.addEventListener("click", () => showWriterProfile(item.actor.username));
+        line.append(actorLink, label);
+      } else {
+        label.textContent = actor + label.textContent;
+        line.append(label);
+      }
       if (!item.is_read) {
         const read = document.createElement("button"); read.type = "button"; read.className = "api-button secondary"; read.textContent = "تعليم كمقروء";
         read.addEventListener("click", async () => {
