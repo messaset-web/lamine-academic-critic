@@ -187,3 +187,53 @@ test('all direct save call sites guard subsequent success UI and navigation', ()
   assert.equal(unchecked.length, 0, 'every mutation path must stop when persistence fails');
   assert.ok((script.match(/if\(!save\(\)\)return;/g) || []).length >= 21);
 });
+
+
+test('normalization removes orphaned and duplicate social relationships without losing valid records', () => {
+  const h = makeHarness({ getItem: () => null, setItem: () => {} });
+  const loaded = h.normalizeState({
+    me: { name: 'Writer', username: 'writer_01' },
+    people: [{ id: 'p1', name: 'Reader', username: 'reader_01' }],
+    posts: [{ id: 'u1', author: 'me', title: 'Work', body: 'Poem', public: false,
+      comments: [{ by: 'Reader', author: 'p1', text: 'Valid comment' }, null],
+      revisions: [{ title: 'Old', body: 'Old text' }] }],
+    friendRequests: [
+      { id: 'f1', from: 'p1', to: 'me', status: 'pending' },
+      { id: 'f2', from: 'ghost', to: 'me', status: 'pending' },
+      { id: 'f3', from: 'me', to: 'me', status: 'pending' },
+      { id: 'f4', from: 'p1', to: 'me', status: 'pending' }
+    ],
+    friendships: [
+      { a: 'me', b: 'p1' },
+      { a: 'p1', b: 'me' },
+      { a: 'me', b: 'ghost' },
+      { a: 'me', b: 'me' }
+    ],
+    messages: [
+      { with: 'p1', items: [{ from: 'me', text: 'Valid' }, { from: 'ghost', text: 'Orphan sender' }] },
+      { with: 'ghost', items: [{ from: 'me', text: 'Orphan conversation' }] }
+    ],
+    notifications: [
+      { id: 'n1', to: 'me', actor: 'p1', text: 'Valid notice' },
+      { id: 'n2', to: 'ghost', actor: 'p1', text: 'Orphan recipient' }
+    ],
+    reports: [
+      { id: 'r1', reporter: 'me', targetType: 'post', postId: 'u1', reason: 'Valid', status: 'pending' },
+      { id: 'r2', reporter: 'ghost', targetType: 'post', postId: 'u1', reason: 'Orphan reporter' }
+    ],
+    trash: [
+      { id: 't1', author: 'me', title: 'Deleted', body: 'Keep' },
+      { id: 't2', author: 'ghost', title: 'Foreign', body: 'Remove' }
+    ]
+  });
+  assert.equal(loaded.friendRequests.length, 1);
+  assert.equal(loaded.friendships.length, 1);
+  assert.equal(loaded.friendships[0].key, 'me|p1');
+  assert.equal(loaded.messages.length, 1);
+  assert.deepEqual(loaded.messages[0].items.map(x => x.text), ['Valid']);
+  assert.equal(loaded.notifications.length, 1);
+  assert.equal(loaded.reports.length, 1);
+  assert.equal(loaded.trash.length, 1);
+  assert.equal(loaded.posts[0].comments.length, 1);
+  assert.equal(loaded.posts[0].revisions[0].body, 'Old text');
+});
