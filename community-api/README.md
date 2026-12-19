@@ -12,6 +12,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 - Follow/unfollow, comments, and idempotent likes.
 - Friend requests with recipient-only accept/reject actions.
 - Private direct messages restricted to accepted friends; conversation reads are restricted to the two participants.
+- Private per-user notifications for follows, comments, likes, friend requests/acceptance, and direct messages; paginated inbox and recipient-only read actions.
 - Bounded input validation, parameterized ORM queries, explicit CORS allowlist.
 - Separate community-prefixed database tables.
 
