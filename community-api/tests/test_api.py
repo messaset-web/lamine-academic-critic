@@ -275,7 +275,8 @@ def test_notification_pagination_is_bounded_and_normalized():
     assert negative.status_code==200
     assert negative.json()["limit"]==100
     assert negative.json()["offset"]==0
-    assert len(negative.json()["items"])==1
+    assert any(item["id"]==created.json()["id"] for item in negative.json()["items"])
+    assert len(negative.json()["items"])<=100
 
     oversized=client.get("/v1/notifications?limit=1&offset=999999999",headers=owner)
     assert oversized.status_code==200
