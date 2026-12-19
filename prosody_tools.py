@@ -22,33 +22,18 @@ SHADDA = "ّ"
 
 
 def _prosody_structure(text):
-    """Parse explicit hemistich boundaries and report ambiguous line layouts."""
+    """Parse explicit hemistich boundaries and reject mixed ambiguous layouts."""
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
     pairs = []
     warnings = []
     if any("|" in line for line in lines):
-        unseparated = []
         for index, line in enumerate(lines, 1):
             if "|" not in line:
-                unseparated.append((index, line))
-                continue
+                return [], ["تنسيق القصيدة مختلط: بعض الأسطر تستخدم | وبعضها لا. استخدم الفاصل في جميع الأبيات أو ضع كل شطر في سطر مستقل."]
             parts = [part.strip() for part in line.split("|")]
             if len(parts) != 2 or not all(parts):
                 return [], [f"السطر {index}: يجب أن يحتوي فاصل تشطير واحداً بين شطرين غير فارغين."]
             pairs.append({"line": index, "sadr": parts[0], "ajuz": parts[1], "boundary": "explicit"})
-        if len(unseparated) % 2:
-            return [], ["توجد أسطر بلا فاصل تشطير ولا يمكن إقرانها كلها؛ افصل كل بيت بالرمز |."]
-        for offset in range(0, len(unseparated), 2):
-            first_index, first_line = unseparated[offset]
-            _, second_line = unseparated[offset + 1]
-            pairs.append({
-                "line": first_index,
-                "sadr": first_line,
-                "ajuz": second_line,
-                "boundary": "paired_lines"
-            })
-        if unseparated:
-            warnings.append("بعض الأسطر بلا فاصل؛ أُقرنت كل سطرين متتاليين بوصفهما شطري بيت، فتحقق من هذا التقسيم.")
     else:
         if len(lines) % 2:
             return [], ["عدد الأسطر فردي؛ أضف الشطر الناقص أو استخدم | لتحديد كل بيت."]
@@ -62,8 +47,6 @@ def _prosody_structure(text):
         if pairs:
             warnings.append("اعتُبر كل سطر شطراً مستقلاً، واقترنت الأسطر المتتالية لتكوين الأبيات؛ راجع هذا التقسيم.")
     return pairs, warnings
-
-
 def _prosody_syllable_pattern(hemistich):
     """Derive a cautious syllable-weight sequence from explicitly vocalized Arabic.
 
