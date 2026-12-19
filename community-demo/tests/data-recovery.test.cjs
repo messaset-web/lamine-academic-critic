@@ -65,7 +65,7 @@ test('repairs malformed records while retaining valid posts', () => {
   assert.equal(loaded.posts[0].likes, 0);
   assert.equal(loaded.posts[0].visibility, 'private');
   assert.deepEqual(loaded.posts[0].comments, []);
-  assert.deepEqual(loaded.messages[0].items, []);
+  assert.equal(loaded.messages.length, 0, 'a chat without a valid participant is discarded safely');
 });
 
 test('backs up invalid JSON before returning a clean demo state', () => {
