@@ -1239,6 +1239,13 @@ def test_account_export_is_authenticated_complete_and_scoped_to_requester():
     assert all(item["sender_id"]!=client.get("/v1/me",headers=outsider).json()["id"] for item in data["messages"])
     assert client.get("/v1/me/export").status_code==401
     assert client.get("/v1/me/export",headers=peer).json()["profile"]["email"]=="exportpeer@example.com"
+    # The export is user data, never authentication material or moderator-only state.
+    serialized_export=str(data)
+    assert "password_hash" not in serialized_export
+    assert "token_version" not in serialized_export
+    assert "access_token" not in serialized_export
+    assert "moderator_audit" not in serialized_export
+    assert "Moderator-only audit notes" in data["exclusions"][0]
 
 
 
