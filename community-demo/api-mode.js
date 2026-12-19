@@ -146,12 +146,18 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const handle = document.createElement("p"); handle.textContent = "@" + profile.username;
       const about = document.createElement("p"); about.textContent = profile.bio || "لم يضف الكاتب نبذة بعد.";
       const visibility = document.createElement("p"); visibility.textContent = "خصوصية الملف: " + (profile.profile_visibility || "غير محددة");
-      detail.append(title, handle, about, visibility);
+      const close = document.createElement("button");
+      close.type = "button"; close.className = "api-button secondary"; close.textContent = "إغلاق الملف";
+      close.addEventListener("click", () => { detail.hidden = true; detail.replaceChildren(); });
+      detail.append(title, handle, about, visibility, close);
     } catch (error) {
       detail.replaceChildren();
       const notice = document.createElement("p");
       notice.textContent = error.message || "تعذر عرض الملف الشخصي؛ قد تمنع إعدادات الخصوصية ذلك.";
-      detail.append(notice);
+      const close = document.createElement("button");
+      close.type = "button"; close.className = "api-button secondary"; close.textContent = "إغلاق";
+      close.addEventListener("click", () => { detail.hidden = true; detail.replaceChildren(); });
+      detail.append(notice, close);
     } finally { setBusy(false); }
   }
   function renderFeed() {
@@ -280,25 +286,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const card = document.createElement("article"); card.className = "api-post";
       const name = document.createElement("strong"); name.textContent = user.display_name || user.username || "كاتب";
       const view = document.createElement("button"); view.type = "button"; view.className = "api-button secondary"; view.textContent = "عرض الملف الشخصي";
-      view.addEventListener("click", async () => {
-        if (state.busy) return;
-        setBusy(true);
-        const detail = $("api-writer-detail");
-        try {
-          const profile = await state.api.profile(user.username);
-          detail.replaceChildren();
-          const title = document.createElement("h3"); title.textContent = profile.display_name || profile.username || "كاتب";
-          const handle = document.createElement("p"); handle.textContent = "@" + profile.username;
-          const about = document.createElement("p"); about.textContent = profile.bio || "لم يضف الكاتب نبذة بعد.";
-          const visibility = document.createElement("p"); visibility.textContent = "خصوصية الملف: " + (profile.profile_visibility || "غير محددة");
-          detail.append(title, handle, about, visibility);
-          detail.hidden = false;
-        } catch (error) {
-          detail.replaceChildren();
-          const notice = document.createElement("p"); notice.textContent = error.message || "تعذر عرض الملف الشخصي؛ قد تكون إعدادات الخصوصية تمنع ذلك.";
-          detail.append(notice); detail.hidden = false;
-        } finally { setBusy(false); }
-      });
+      view.addEventListener("click", () => showWriterProfile(user.username));
       const bio = document.createElement("p"); bio.className = "api-status"; bio.textContent = user.bio || "لم يضف الكاتب نبذة بعد.";
       const follow = document.createElement("button"); follow.type = "button"; follow.className = "api-button secondary"; follow.textContent = "متابعة";
       follow.addEventListener("click", async () => {
@@ -592,6 +580,6 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     $("api-password").value = ""; $("api-profile-panel").hidden = true;
     $("api-community-panel").hidden = true; $("api-login-panel").hidden = true;
     $("api-connection").textContent = "انتهت الجلسة. يمكنك الاتصال مجددًا.";
-    $("api-feed").replaceChildren(); message("تم مسح رمز الجلسة من ذاكرة الصفحة.");
+    $("api-feed").replaceChildren(); $("api-writer-detail").replaceChildren(); $("api-writer-detail").hidden = true; message("تم مسح رمز الجلسة من ذاكرة الصفحة.");
   });
 }
