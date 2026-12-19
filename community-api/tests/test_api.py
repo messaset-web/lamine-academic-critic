@@ -1,4 +1,6 @@
 import os
+import pytest
+from sqlalchemy.exc import IntegrityError
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ["DATABASE_URL"]="sqlite://"
@@ -1314,3 +1316,27 @@ def test_unknown_email_wrong_password_and_inactive_account_share_login_error():
     ]
     assert all(response.status_code == 401 for response in attempts)
     assert all(response.json() == {"detail": "Incorrect email or password"} for response in attempts)
+
+
+def test_database_constraints_reject_invalid_profile_and_post_enums():
+    token=register("dbconstraints@example.com","dbconstraints")
+    headers={"Authorization":f"Bearer {token}"}
+    user_id=client.get("/v1/me",headers=headers).json()["id"]
+
+    from main import SessionLocal, User, Post
+    with SessionLocal() as db:
+        user=db.get(User,user_id)
+        user.profile_visibility="secret"
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        db.add(Post(author_id=user_id,body="Invalid category must fail",category="secret",visibility="public"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
+
+        db.add(Post(author_id=user_id,body="Invalid visibility must fail",category="poetry",visibility="secret"))
+        with pytest.raises(IntegrityError):
+            db.commit()
+        db.rollback()
