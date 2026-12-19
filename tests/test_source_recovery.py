@@ -24,6 +24,31 @@ class SourceRecoveryTests(unittest.TestCase):
         self.assertIn("بنية بيانات غير متوقعة", str(caught.exception))
         self.assertEqual(post.call_count, 1)
 
+    @patch("source_recovery.requests.post")
+    def test_non_list_extract_results_are_treated_as_unavailable(self, post):
+        post.return_value = response({"results": {"url": "https://journal.example/paper"}})
+        result = enrich_sources_with_recovery([{
+            "title": "",
+            "url": "https://journal.example/paper",
+        }], "tvly-test")
+        self.assertEqual(result[0]["page_status"], "unavailable")
+        self.assertEqual(result[0]["page_content"], "")
+        self.assertEqual(post.call_count, 1)
+
+    @patch("source_recovery.requests.post")
+    def test_non_list_recovery_search_results_are_skipped(self, post):
+        post.side_effect = [
+            response({"results": []}),
+            response({"results": {"title": "fake", "url": "https://other.example/paper"}}),
+        ]
+        result = enrich_sources_with_recovery([{
+            "title": "دراسة في الرواية الجزائرية",
+            "url": "https://journal.example/paper",
+        }], "tvly-test")
+        self.assertEqual(result[0]["page_status"], "unavailable")
+        self.assertEqual(result[0]["alternate_url"], "")
+        self.assertEqual(post.call_count, 2)
+
     def test_rejects_nonpublic_hosts_and_ip_literals(self):
         for url in (
             "https://127.0.0.1/private",
