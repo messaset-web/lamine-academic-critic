@@ -347,6 +347,13 @@ def test_discovery_and_recommendation_ignore_moderation_hidden_activity():
         json={"body":"A comment later hidden by moderation"}
     )
     assert comment.status_code==201
+    visible_but_blocked_comment=client.post(
+        f"/v1/posts/{visible_post.json()['id']}/comments",headers=commenter,
+        json={"body":"A comment by a participant blocked by the viewer"}
+    )
+    assert visible_but_blocked_comment.status_code==201
+    commenter_id=client.get("/v1/me",headers=commenter).json()["id"]
+    assert client.post(f"/v1/users/{commenter_id}/block",headers=viewer).status_code==204
 
     with SessionLocal() as db:
         post=db.get(Post,hidden_post.json()["id"])
