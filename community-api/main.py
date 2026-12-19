@@ -66,7 +66,7 @@ class User(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Post(Base):
     __tablename__="community_posts"
-    __table_args__=(CheckConstraint("category IN ('poetry','criticism','prose','thought','other')",name="ck_community_posts_category"),CheckConstraint("visibility IN ('public','followers','friends','private')",name="ck_community_posts_visibility"))
+    __table_args__=(CheckConstraint("category IN ('poetry','criticism','prose','thought','other')",name="ck_community_posts_category"),CheckConstraint("visibility IN ('public','followers','friends','private')",name="ck_community_posts_visibility"),Index("ix_community_posts_created_id","created_at","id"))
     id:Mapped[int]=mapped_column(primary_key=True)
     author_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     title:Mapped[str]=mapped_column(String(180),default="")
@@ -90,6 +90,7 @@ class Block(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Comment(Base):
     __tablename__="community_comments"
+    __table_args__=(Index("ix_community_comments_post_created_id","post_id","created_at","id"),)
     id:Mapped[int]=mapped_column(primary_key=True)
     post_id:Mapped[int]=mapped_column(ForeignKey("community_posts.id",ondelete="CASCADE"),index=True)
     author_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
