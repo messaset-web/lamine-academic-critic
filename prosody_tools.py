@@ -37,15 +37,28 @@ def _prosody_structure(text):
     pairs = []
     warnings = []
     if any("|" in line for line in lines):
+        unseparated = []
         for index, line in enumerate(lines, 1):
             if "|" not in line:
-                warnings.append(f"السطر {index}: لا يحتوي فاصل التشطير | رغم وجود فواصل في أسطر أخرى.")
+                unseparated.append((index, line))
                 continue
             parts = [part.strip() for part in line.split("|")]
             if len(parts) != 2 or not all(parts):
-                warnings.append(f"السطر {index}: يجب أن يحتوي فاصل تشطير واحداً بين شطرين غير فارغين.")
-                continue
+                return [], [f"السطر {index}: يجب أن يحتوي فاصل تشطير واحداً بين شطرين غير فارغين."]
             pairs.append({"line": index, "sadr": parts[0], "ajuz": parts[1], "boundary": "explicit"})
+        if len(unseparated) % 2:
+            return [], ["توجد أسطر بلا فاصل تشطير ولا يمكن إقرانها كلها؛ افصل كل بيت بالرمز |."]
+        for offset in range(0, len(unseparated), 2):
+            first_index, first_line = unseparated[offset]
+            _, second_line = unseparated[offset + 1]
+            pairs.append({
+                "line": first_index,
+                "sadr": first_line,
+                "ajuz": second_line,
+                "boundary": "paired_lines"
+            })
+        if unseparated:
+            warnings.append("بعض الأسطر بلا فاصل؛ أُقرنت كل سطرين متتاليين بوصفهما شطري بيت، فتحقق من هذا التقسيم.")
     else:
         if len(lines) % 2:
             warnings.append("عدد الأسطر فردي؛ لا يمكن إقران جميع الأشطر دون تخمين.")
@@ -90,7 +103,7 @@ def _prosody_vocalization_audit(hemistich):
         "sukun_count": sukun,
         "tanween_count": tanween,
         "fully_vocalized": bool(letters and marked == letters),
-        "reliable_automatic_syllabification": bool(letters and marked == letters)
+        "complete_diacritic_coverage": bool(letters and marked == letters)
     }
 
 
