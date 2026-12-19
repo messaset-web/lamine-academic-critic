@@ -53,3 +53,17 @@ This is a backend foundation, not a finished social network. The existing commun
 - Self-reports and reports of hidden or blocked content are rejected; duplicate pending reports for the same target by the same reporter return `409`.
 - Submission is capped at 10 reports per account per hour.
 - Reports are private records. Moderator review endpoints are closed by default. A trusted operator must set `COMMUNITY_MODERATOR_USER_IDS` to a comma-separated list of numeric user IDs in the server environment; there is no self-service role assignment. `GET /v1/moderation/reports` lists reports with optional status filtering, `PATCH /v1/moderation/reports/{id}` records a decision (reviewed, dismissed, actioned), and `GET /v1/moderation/reports/{id}/audit` exposes its decision history. Each decision writes an audit record. An `actioned` decision hides a reported post or comment from other users, or deactivates a reported account. These actions are consequential and must be reserved for verified moderators. Hidden posts remain visible to their author for appeal context, but not to other users.
+
+
+## Browser API adapter (integration foundation)
+
+The isolated demo directory includes `community-demo/api-client.js`, an ES module adapter for the current API routes. It provides typed convenience methods for authentication, profiles, feed, posts, comments, likes, follows, friendship requests, messages, notifications, blocking, and reports.
+
+Security properties of this adapter:
+- The bearer token is held in JavaScript memory only and is cleared on a 401 response; it is never persisted to browser storage.
+- Requests use `credentials: "omit"`, `cache: "no-store"`, and reject redirects.
+- The configured API URL must use HTTPS outside localhost.
+- Request timeouts and response-format checks are enforced.
+- The adapter does not activate registration, persist a session, or connect the existing localStorage demo automatically.
+
+This is an integration building block, not completed end-to-end integration. Before the demo uses it, the app needs an explicit login/session UI, a trusted API-origin configuration, API response mapping, loading/error states, and browser-to-API integration tests. Keep the current local demo behavior clearly labelled until those checks pass. Never store the bearer token in localStorage or expose server secrets in this module.
