@@ -603,7 +603,7 @@ def unblock_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(
 @app.get("/v1/me/blocks")
 def list_blocked_users(db:Session=Depends(db_session),user:User=Depends(current_user)):
     rows=db.scalars(select(Block).where(Block.blocker_id==user.id).order_by(Block.created_at.desc()).limit(200)).all()
-    return {"items":[public_user(target) for row in rows if (target:=db.get(User,row.blocked_id)) and target.is_active],"limit":200}
+    return {"items":[profile_user_for_viewer(target,user,db) for row in rows if (target:=db.get(User,row.blocked_id)) and target.is_active],"limit":200}
 @app.post("/v1/users/{target_id}/follow",status_code=204)
 def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
