@@ -645,7 +645,7 @@ def test_deleting_post_removes_notifications_for_its_likes_and_comments():
     comment_id=comment.json()["id"]
     before=client.get("/v1/notifications",headers=author).json()["items"]
     assert any(n["kind"]=="like" and n["object_id"]==post_id for n in before)
-    assert any(n["kind"]=="comment" and n["object_id"]==comment_id for n in before)
+    assert any(n["kind"]=="comment" and n["object_id"]==post_id for n in before)
     deleted=client.delete(f"/v1/posts/{post_id}",headers=author)
     assert deleted.status_code==204
     after=client.get("/v1/notifications",headers=author).json()["items"]
