@@ -16,6 +16,20 @@ def register(email, username):
     assert response.status_code==201, response.text
     return response.json()["access_token"]
 
+def test_logout_revokes_all_existing_tokens_and_new_login_works():
+    token=register("logoutwriter@example.com","logoutwriter")
+    headers={"Authorization":f"Bearer {token}"}
+    assert client.get("/v1/me",headers=headers).status_code==200
+    logged_out=client.post("/v1/auth/logout",headers=headers)
+    assert logged_out.status_code==204
+    assert client.get("/v1/me",headers=headers).status_code==401
+    login=client.post("/v1/auth/login",json={"email":"logoutwriter@example.com","password":"strong-test-password-123"})
+    assert login.status_code==200, login.text
+    fresh={"Authorization":f"Bearer {login.json()[\"access_token\"]}"}
+    assert client.get("/v1/me",headers=fresh).status_code==200
+    assert client.get("/v1/me",headers=headers).status_code==401
+
+
 def test_accounts_posts_visibility_and_follow_flow():
     author_token=register("writer@example.com","writer")
     reader_token=register("reader@example.com","reader")
