@@ -129,6 +129,31 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     }
     return line;
   }
+  async function showWriterProfile(username) {
+    if (!username || state.busy) return;
+    const detail = $("api-writer-detail");
+    if (!detail) return;
+    setBusy(true);
+    detail.replaceChildren();
+    const loading = document.createElement("p");
+    loading.textContent = "جارٍ تحميل الملف الشخصي…";
+    detail.append(loading);
+    detail.hidden = false;
+    try {
+      const profile = await state.api.profile(username);
+      detail.replaceChildren();
+      const title = document.createElement("h3"); title.textContent = profile.display_name || profile.username || "كاتب";
+      const handle = document.createElement("p"); handle.textContent = "@" + profile.username;
+      const about = document.createElement("p"); about.textContent = profile.bio || "لم يضف الكاتب نبذة بعد.";
+      const visibility = document.createElement("p"); visibility.textContent = "خصوصية الملف: " + (profile.profile_visibility || "غير محددة");
+      detail.append(title, handle, about, visibility);
+    } catch (error) {
+      detail.replaceChildren();
+      const notice = document.createElement("p");
+      notice.textContent = error.message || "تعذر عرض الملف الشخصي؛ قد تمنع إعدادات الخصوصية ذلك.";
+      detail.append(notice);
+    } finally { setBusy(false); }
+  }
   function renderFeed() {
     const feed = $("api-feed");
     feed.replaceChildren();
@@ -144,9 +169,12 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       article.className = "api-post";
       const heading = document.createElement("h3");
       heading.textContent = post.title || "نص بلا عنوان";
-      const author = document.createElement("p");
-      author.className = "api-status";
-      author.textContent = post.author?.display_name || post.author?.username || "كاتب";
+      const author = document.createElement("button");
+      author.type = "button";
+      author.className = "api-button secondary api-author-link";
+      author.textContent = (post.author?.display_name || post.author?.username || "كاتب") + " · عرض الملف";
+      author.disabled = !post.author?.username;
+      author.addEventListener("click", () => showWriterProfile(post.author?.username));
       const body = document.createElement("p");
       body.className = "api-post-body";
       body.textContent = post.body || "";
