@@ -11,6 +11,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from pwdlib import PasswordHash
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, select, func, or_, and_, delete
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
 DATABASE_URL=os.environ.get("DATABASE_URL","")
@@ -258,6 +259,14 @@ def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User
 def notify(db:Session,recipient_id:int,actor_id:int|None,kind:str,object_id:int|None=None,related_id:int|None=None)->None:
     if recipient_id!=actor_id:
         db.add(Notification(recipient_id=recipient_id,actor_id=actor_id,kind=kind,object_id=object_id,related_id=related_id))
+def commit_unique_or_conflict(db:Session,detail:str)->None:
+    """Convert concurrent duplicate writes into a stable conflict response."""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,detail)
+
 def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio,"profile_visibility":u.profile_visibility}
 def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
@@ -713,7 +722,8 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
     if is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
-        db.add(Follow(follower_id=user.id,followed_id=target_id)); notify(db,target_id,user.id,"follow"); db.commit()
+        db.add(Follow(follower_id=user.id,followed_id=target_id)); notify(db,target_id,user.id,"follow")
+        commit_unique_or_conflict(db,"You are already following this writer")
     return None
 @app.delete("/v1/users/{target_id}/follow",status_code=204)
 def unfollow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -782,7 +792,8 @@ def like(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_us
     p=db.get(Post,post_id)
     if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
     if not db.scalar(select(Reaction.id).where(Reaction.post_id==post_id,Reaction.user_id==user.id)):
-        db.add(Reaction(post_id=post_id,user_id=user.id)); notify(db,p.author_id,user.id,"like",post_id); db.commit()
+        db.add(Reaction(post_id=post_id,user_id=user.id)); notify(db,p.author_id,user.id,"like",post_id)
+        commit_unique_or_conflict(db,"This post was already liked")
     return None
 @app.delete("/v1/posts/{post_id}/like",status_code=204)
 def unlike(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
