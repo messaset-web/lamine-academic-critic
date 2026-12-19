@@ -80,3 +80,10 @@ The current schema adds nullable `community_notifications.related_id` and non-nu
 - `GET /v1/me/export` returns a JSON export scoped to the authenticated account, including profile data, authored posts/comments, reactions, relationships, participant messages, received notifications, reports filed, and blocks.
 - The export includes conversation messages where the requester is either participant; those shared records can contain another participant's text. Moderator-only audit notes and internal security logs are excluded.
 - Permanent account deletion is **not implemented**. Do not hard-delete a user row: current foreign-key cascades could destroy shared conversation history and moderation records. See `docs/community-account-data-lifecycle.md` for the required tombstone, content, messaging, report-retention, backup-expiry, and release-gate policy.
+
+
+## Browser-origin security
+
+- If browser access is enabled, set `COMMUNITY_CORS_ORIGINS` to a comma-separated allowlist of exact `http://` or `https://` origins (scheme, host, and optional port only).
+- Wildcards, URL paths (including a trailing slash), credentials, query strings, fragments, and non-HTTP schemes are rejected at startup. Credentialed CORS must never be paired with a wildcard or broad URL pattern.
+- Keep the setting empty when browser access is not required. CORS is a browser boundary, not authentication or authorization; API routes must continue enforcing bearer-token permissions independently.
