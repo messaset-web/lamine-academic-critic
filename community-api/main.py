@@ -297,12 +297,7 @@ def update_me(data:ProfileUpdateIn,db:Session=Depends(db_session),user:User=Depe
 @app.get("/v1/users/{username}")
 def get_profile(username:str,db:Session=Depends(db_session),viewer:User=Depends(current_user)):
     owner=db.scalar(select(User).where(User.username==username.lower(),User.is_active==True))
-    if not owner or (owner.id!=viewer.id and is_blocked(owner.id,viewer.id,db)): raise HTTPException(404,"Profile not found")
-    if owner.id!=viewer.id and owner.profile_visibility=="private": raise HTTPException(404,"Profile not found")
-    if owner.id!=viewer.id and owner.profile_visibility=="followers":
-        follows=db.scalar(select(Follow.id).where(Follow.follower_id==viewer.id,Follow.followed_id==owner.id))
-        if not follows: raise HTTPException(404,"Profile not found")
-    if owner.id!=viewer.id and owner.profile_visibility=="friends" and not are_friends(viewer.id,owner.id,db):
+    if not owner or not can_view_profile(owner,viewer,db):
         raise HTTPException(404,"Profile not found")
     return public_user(owner)
 @app.post("/v1/posts",status_code=201)
@@ -348,7 +343,7 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
             if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":p.created_at})
     return {"items":items,"limit":limit,"offset":offset}
 def profile_user_for_viewer(owner:User,viewer:User,db:Session)->dict:
-    """Preserve profile privacy in relationship-request payloads."""
+    """Return full public fields only when the viewer may access this profile."""
     if can_view_profile(owner,viewer,db):
         return public_user(owner)
     return {"id":owner.id,"username":owner.username,"display_name":"كاتب خاص",
