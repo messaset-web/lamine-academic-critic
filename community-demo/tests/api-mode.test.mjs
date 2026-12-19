@@ -62,3 +62,8 @@ test("API client exposes writer discovery and existing relationship and notifica
   assert.match(mode, /state\.api\.markNotificationRead\(item\.id\)/);
   assert.match(mode, /state\.api\.markAllNotificationsRead\(\)/);
 });
+
+test("optional social panels cannot invalidate a successful login and feed load", () => {
+  assert.match(mode, /await loadFeed\(\);\s*const optionalResults = await Promise\.allSettled/);
+  assert.match(mode, /تعذر تحميل بعض الأقسام الثانوية/);
+});
