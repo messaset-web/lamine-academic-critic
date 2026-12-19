@@ -26,6 +26,7 @@
 <div id="modalRoot"></div>
 <script>
 const KEY='lamine-literary-community-demo-v1';
+let lastSavedSnapshot=null;
 const seed={me:{name:'لمين مساسط',username:'lamine_messat',bio:'كاتب ومهتم بالنقد الأدبي'},people:[{id:'p1',name:'سلمى بن عيسى',username:'salma_benissa',bio:'شاعرة · الجزائر',following:true},{id:'p2',name:'ياسين مراد',username:'yassine_mourad',bio:'باحث في السرد',following:false},{id:'p3',name:'نور الهدى',username:'nour_houda',bio:'قارئة ومترجمة',following:false}],posts:[
 {id:'s1',author:'p1',title:'نافذة على المعنى',body:'كلما فتحتُ نافذةً\nدخلتْ عليّ قصيدةٌ\nتبحث عن بيتٍ لا يسكنه أحد.',likes:8,liked:false,comments:[{by:'ياسين مراد',text:'صورة موحية وجميلة.'}],time:'منذ ساعة',public:true},
 {id:'s2',author:'p2',title:'في مديح القراءة',body:'نقرأ كي لا تصبح الأشياء نهائية.\nفالكتاب الجيد لا يمنحنا جواباً فقط، بل يعلّمنا كيف نصغي إلى السؤال.',likes:12,liked:false,comments:[],time:'منذ 3 ساعات',public:true},
@@ -45,6 +46,7 @@ if(!['everyone','followers','friends','nobody'].includes(state.me.friendRequestP
 state.people.forEach(p=>{if(!['public','followers','friends','private'].includes(p.profileVisibility))p.profileVisibility='public';if(!['everyone','followers','friends','nobody'].includes(p.friendRequestPolicy))p.friendRequestPolicy='everyone'});
 state.posts.forEach(p=>{if(!['public','followers','friends','private'].includes(p.visibility))p.visibility=p.public?'public':'private';p.public=p.visibility==='public';if(!['everyone','followers','friends','nobody'].includes(p.commentPolicy))p.commentPolicy=state.me.defaultCommentPolicy||'everyone'});
 state.people.forEach((p,i)=>{if(!p.username)p.username=['salma_benissa','yassine_mourad','nour_houda'][i]||('writer_'+String(i+1))});
+lastSavedSnapshot=JSON.stringify(state);
 function isRecord(v){return !!v&&typeof v==='object'&&!Array.isArray(v)}
 function normalizeState(raw){
  const base=structuredClone(seed);
@@ -80,7 +82,7 @@ function load(){
   return normalizeState(null);
  }
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true}catch(e){alert("تعذر الحفظ في هذا المتصفح. قد تكون مساحة التخزين ممتلئة.");return false}}
+function save(){try{const serialized=JSON.stringify(state);localStorage.setItem(KEY,serialized);lastSavedSnapshot=serialized;return true}catch(e){try{if(lastSavedSnapshot!==null)state=normalizeState(JSON.parse(lastSavedSnapshot))}catch(restoreError){}alert("تعذر الحفظ في هذا المتصفح. أُعيدت الحالة السابقة داخل الصفحة؛ انسخ أعمالك المهمة احتياطياً.");return false}}
 function addNotice(to,type,text,ref,allowSelf=false,actor=null){if(!to||(to==='me'&&!allowSelf))return;state.notifications.unshift({id:'n'+Date.now()+Math.random().toString(16).slice(2),to,type,text,ref,actor,createdAt:new Date().toISOString(),read:false});if(state.notifications.length>100)state.notifications.length=100}
 function showNotifications(){let mine=state.notifications.filter(n=>n.to==='me');modal('<h2>الإشعارات التجريبية</h2><p class="muted">تُحفظ على هذا الجهاز فقط، ولا تُرسل عبر الإنترنت. اضغط على الإشعار للانتقال إلى موضعه.</p>'+(mine.length?mine.map(n=>'<button class="comment notice-link" data-open-notice="'+esc(n.id)+'" style="display:block;width:100%;text-align:right;border:0;border-bottom:1px solid var(--line);background:transparent;padding:11px 3px;cursor:pointer;color:var(--ink)"><b>'+(n.read?'':'● ')+'</b>'+esc(n.text)+'<div class="muted">'+esc(new Date(n.createdAt).toLocaleString('ar-DZ'))+'</div></button>').join(''):'<div class="empty">لا توجد إشعارات بعد.</div>')+'<div class="modal-actions"><button class="btn" data-close>إغلاق</button><button class="btn primary" id="markNoticesRead">تعليم الكل كمقروء</button></div>');document.getElementById('markNoticesRead').onclick=()=>{mine.forEach(n=>n.read=true);save();closeModal();render()};document.querySelectorAll('[data-open-notice]').forEach(b=>b.onclick=()=>{let n=state.notifications.find(x=>x.id===b.dataset.openNotice&&x.to==='me');if(!n)return;n.read=true;save();closeModal();if(n.type==='friend_request'||n.type==='friend_accepted'){view='friends';render();return}if(n.type==='follow'&&n.actor){selectedWriter=n.actor;view='writer';render();return}let p=n.ref&&state.posts.find(x=>x.id===n.ref);if(p){view=p.author==='me'?'library':'feed';render();document.getElementById('post-'+p.id)?.scrollIntoView({behavior:'smooth',block:'center'})}else{view='feed';render()}})}function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function person(id){return id==='me'?state.me:state.people.find(p=>p.id===id)||{name:'كاتب'} }
