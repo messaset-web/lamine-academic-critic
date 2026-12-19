@@ -363,3 +363,29 @@ def test_reports_accept_valid_visible_targets_and_reject_duplicates_or_private_t
 
     malformed={"target_type":"account","target_id":reporter_id,"reason":"spam"}
     assert client.post("/v1/reports",headers=reporter,json=malformed).status_code==422
+
+
+def test_moderation_review_is_closed_by_default_and_audited_when_allowlisted(monkeypatch):
+    reporter_token=register("modreporter@example.com","modreporter")
+    author_token=register("modauthor@example.com","modauthor")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    post=client.post("/v1/posts",headers=author,json={"body":"Reported public text","visibility":"public"})
+    assert post.status_code==201
+    created=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"post","target_id":post.json()["id"],"reason":"spam"
+    })
+    assert created.status_code==201
+    report_id=created.json()["id"]
+    reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    assert client.get("/v1/moderation/reports",headers=reporter).status_code==403
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
+    queue=client.get("/v1/moderation/reports",headers=reporter)
+    assert queue.status_code==200, queue.text
+    assert any(item["id"]==report_id for item in queue.json()["items"])
+    reviewed=client.patch(f"/v1/moderation/reports/{report_id}",headers=reporter,
+        json={"status":"dismissed","note":"Reviewed; no policy violation found."})
+    assert reviewed.status_code==200, reviewed.text
+    assert reviewed.json()["status"]=="dismissed"
+    assert client.patch(f"/v1/moderation/reports/{report_id}",headers=reporter,
+        json={"status":"actioned"}).status_code==409
