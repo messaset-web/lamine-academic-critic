@@ -727,6 +727,15 @@ def test_private_messages_are_scoped_ordered_and_reject_inactive_peers():
     assert latest.status_code==200, latest.text
     assert [item["body"] for item in latest.json()["items"]]==["message two","message three"]
     assert all(item["sender_id"]==first_id and item["recipient_id"]==second_id for item in latest.json()["items"])
+    assert latest.json()["limit"]==2 and latest.json()["offset"]==0
+    older=client.get(f"/v1/messages/{first_id}?limit=2&offset=2",headers=second)
+    assert older.status_code==200, older.text
+    assert [item["body"] for item in older.json()["items"]]==["message one"]
+    assert older.json()["offset"]==2
+    # Negative offsets are safely normalized rather than passed to the database.
+    normalized=client.get(f"/v1/messages/{first_id}?limit=1&offset=-5",headers=second)
+    assert normalized.status_code==200
+    assert normalized.json()["offset"]==0
     # An unrelated account cannot read the pair's conversation.
     assert client.get(f"/v1/messages/{first_id}",headers=outsider).status_code==403
 
