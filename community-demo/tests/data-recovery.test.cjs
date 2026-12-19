@@ -23,7 +23,7 @@ function makeHarness(storage, initialState = null) {
   const api = new Function(
     'seed', 'structuredClone', 'friendshipKey', 'KEY', 'localStorage', 'initialState', 'alert',
     'let state = initialState || {}; let lastSavedSnapshot = JSON.stringify(state);' +
-    helpers + '; return { normalizeState, load, save, cleanupPostReferences, cleanupCommentReports, getState: () => state };'
+    helpers + '; return { normalizeState, load, save, eraseDemoAccountData, cleanupPostReferences, cleanupCommentReports, getState: () => state };'
   )(
     seed,
     structuredClone,
@@ -297,4 +297,59 @@ test('recovery drops reports for comments that no longer exist but keeps valid c
     ]
   });
   assert.deepEqual(loaded.reports.map(r => r.id), ['r1', 'r3']);
+});
+
+
+test('account erasure removes only the demo user's data and preserves unrelated community records', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const initial = {
+    me: { name: 'Writer', username: 'writer_01', bio: 'Bio' },
+    people: [{ id: 'p1', name: 'Reader', following: true, followsMe: true }],
+    posts: [
+      { id: 'mine', author: 'me', title: 'Mine', body: 'My poem', visibility: 'public', likes: 4, liked: false, comments: [] },
+      { id: 'theirs', author: 'p1', title: 'Theirs', body: 'Their poem', visibility: 'public', likes: 3, liked: true,
+        comments: [{ id: 'c1', author: 'me', by: 'Writer', text: 'My comment' }, { id: 'c2', author: 'p1', by: 'Reader', text: 'Their comment' }] }
+    ],
+    trash: [{ id: 'old-mine', author: 'me', title: 'Old', body: 'Deleted work' }],
+    messages: [{ with: 'p1', items: [{ from: 'me', text: 'Private' }] }],
+    notifications: [
+      { id: 'n1', to: 'me', actor: 'p1', ref: 'theirs', text: 'For me' },
+      { id: 'n2', to: 'p1', actor: 'me', ref: 'theirs', text: 'By me' },
+      { id: 'n3', to: 'p1', actor: 'p1', ref: 'theirs', text: 'Unrelated' },
+      { id: 'n4', to: 'p1', actor: 'p1', ref: 'mine', text: 'About my work' }
+    ],
+    reports: [
+      { id: 'r1', reporter: 'me', postId: 'theirs', reason: 'Mine' },
+      { id: 'r2', reporter: 'p1', postId: 'mine', reason: 'About my work' },
+      { id: 'r3', reporter: 'p1', postId: 'theirs', reason: 'Unrelated' }
+    ],
+    friendRequests: [{ id: 'f1', from: 'p1', to: 'me', status: 'pending' }],
+    friendships: [{ a: 'me', b: 'p1' }]
+  };
+  const h = makeHarness(storage, initial);
+  assert.equal(h.eraseDemoAccountData(), true);
+  const result = h.getState();
+  assert.deepEqual(result.posts.map(p => p.id), ['theirs']);
+  assert.deepEqual(result.posts[0].comments.map(x => x.id), ['c2']);
+  assert.equal(result.posts[0].likes, 2, 'the erased user's like is removed without touching other likes');
+  assert.deepEqual(result.trash, []);
+  assert.deepEqual(result.messages, []);
+  assert.deepEqual(result.notifications.map(x => x.id), ['n3']);
+  assert.deepEqual(result.reports.map(x => x.id), ['r3']);
+  assert.deepEqual(result.friendRequests, []);
+  assert.deepEqual(result.friendships, []);
+  assert.equal(result.me.username, 'demo_user');
+});
+
+test('account erasure rolls back all in-memory changes when persistence fails', () => {
+  const initial = {
+    me: { name: 'Writer', username: 'writer_01' }, people: [],
+    posts: [{ id: 'mine', author: 'me', title: 'Mine', body: 'Keep this', visibility: 'private' }],
+    trash: [], messages: [], notifications: [], reports: [], friendRequests: [], friendships: []
+  };
+  const h = makeHarness({ getItem: () => null, setItem: () => { throw new Error('quota exceeded'); } }, initial);
+  const before = JSON.stringify(h.getState());
+  assert.equal(h.eraseDemoAccountData(), false);
+  assert.equal(JSON.stringify(h.getState()), before);
 });
