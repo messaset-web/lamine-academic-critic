@@ -133,11 +133,53 @@ def _prosody_vocalization_audit(hemistich):
         for _, marks in tokens
     )
     letters = len(tokens)
-    ratio = round(marked / letters, 3) if letters else 0.0
+    # A bare ا/و/ي can function as a long-vowel letter only when it is
+    # adjacent to a compatible short vowel in the same written word.
+    inferred_long_vowels = []
+    for index, (letter, marks) in enumerate(tokens):
+        if letter not in "اوى" or marks or index == 0:
+            continue
+        previous_letter, previous_marks = tokens[index - 1]
+        previous_match_end = None
+        current_match_start = None
+        # Re-check spans so whitespace/punctuation cannot be crossed.
+        span_matches = list(re.finditer(
+            r"([\\u0621-\\u063A\\u0641-\\u064A])([\\u064B-\\u065F\\u0670]*)",
+            unicodedata.normalize("NFC", hemistich or "")
+        ))
+        previous_match_end = span_matches[index - 1].end()
+        current_match_start = span_matches[index].start()
+        adjacent = previous_match_end == current_match_start
+        compatible = (
+            (letter == "ا" and "َ" in previous_marks)
+            or (letter == "و" and "ُ" in previous_marks)
+            or (letter == "ي" and "ِ" in previous_marks)
+        )
+        if adjacent and compatible:
+            inferred_long_vowels.append(index + 1)
+
+    unmarked_letters = [
+        {"index": index + 1, "letter": letter}
+        for index, (letter, marks) in enumerate(tokens)
+        if not (
+            any(mark in marks for mark in SHORT_VOWELS)
+            or SUKUN in marks
+            or any(mark in marks for mark in TANWEEN)
+        )
+    ]
+    inferred_set = set(inferred_long_vowels)
+    unresolved_unmarked_letters = [
+        item for item in unmarked_letters if item["index"] not in inferred_set
+    ]
+    effective_marked = marked + len(inferred_long_vowels)
+    ratio = round(effective_marked / letters, 3) if letters else 0.0
     complete = syllabification["pattern"] is not None
     return {
         "arabic_letters": letters,
         "explicitly_vocalized_letters": marked,
+        "inferred_long_vowel_letters": inferred_long_vowels,
+        "unmarked_letters": unmarked_letters,
+        "unresolved_unmarked_letters": unresolved_unmarked_letters,
         "vocalization_coverage": ratio,
         "shadda_count": shaddas,
         "sukun_count": sukun,
