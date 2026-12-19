@@ -62,6 +62,21 @@ Every test must be executed against a non-production database using three identi
 | Moderation | Ordinary user assigns self moderator/admin role | Denied |
 | Abuse controls | Anonymous or user exceeds configured rate limit | Rejected without bypassing shared limits |
 
+## Backend checks currently implemented in the isolated API suite
+
+The following checks have executable regression coverage in `community-api/tests/test_api.py`:
+
+- Bearer-token authentication, invalid credentials, and rejection of inactive accounts at both login and authenticated-request time.
+- Public/followers/friends/private post visibility and private-profile visibility.
+- Recipient-only friend-request acceptance and participant-only direct-message access.
+- Owner-only post/comment edits and deletions.
+- Private notification inbox and recipient-only read actions.
+- Blocking behavior across profile visibility and social interactions.
+- Report intake constraints, moderator-only review, moderation enforcement, and audit retrieval.
+- Hidden-post visibility: the author retains appeal context while unrelated readers cannot see the post.
+
+These checks run against an isolated SQLite test database. They are not evidence of PostgreSQL migration correctness, multi-instance rate limiting, email verification, password recovery, browser/API integration, or production readiness. CI success confirms only that the listed automated checks passed.
+
 ## C. Database and migration gates
 
 - Enable row-level security on every user-owned table before inserting user data.
