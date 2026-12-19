@@ -54,6 +54,13 @@ class Follow(Base):
     id:Mapped[int]=mapped_column(primary_key=True)
     follower_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     followed_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+class Block(Base):
+    __tablename__="community_blocks"
+    __table_args__=(UniqueConstraint("blocker_id","blocked_id"),)
+    id:Mapped[int]=mapped_column(primary_key=True)
+    blocker_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+    blocked_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Comment(Base):
     __tablename__="community_comments"
     id:Mapped[int]=mapped_column(primary_key=True)
@@ -134,7 +141,11 @@ def notify(db:Session,recipient_id:int,actor_id:int|None,kind:str,object_id:int|
     if recipient_id!=actor_id:
         db.add(Notification(recipient_id=recipient_id,actor_id=actor_id,kind=kind,object_id=object_id))
 def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio,"profile_visibility":u.profile_visibility}
+def is_blocked(a:int,b:int,db:Session)->bool:
+    if a==b: return False
+    return db.scalar(select(Block.id).where(((Block.blocker_id==a)&(Block.blocked_id==b))|((Block.blocker_id==b)&(Block.blocked_id==a)))) is not None
 def visible(p:Post,u:User,db:Session)->bool:
+    if p.author_id!=u.id and is_blocked(p.author_id,u.id,db): return False
     if p.visibility=="public" or p.author_id==u.id: return True
     if p.visibility=="followers": return db.scalar(select(Follow.id).where(Follow.follower_id==u.id,Follow.followed_id==p.author_id)) is not None
     if p.visibility=="friends": return are_friends(u.id,p.author_id,db)
@@ -168,7 +179,7 @@ def update_me(data:ProfileUpdateIn,db:Session=Depends(db_session),user:User=Depe
 @app.get("/v1/users/{username}")
 def get_profile(username:str,db:Session=Depends(db_session),viewer:User=Depends(current_user)):
     owner=db.scalar(select(User).where(User.username==username.lower(),User.is_active==True))
-    if not owner: raise HTTPException(404,"Profile not found")
+    if not owner or (owner.id!=viewer.id and is_blocked(owner.id,viewer.id,db)): raise HTTPException(404,"Profile not found")
     if owner.id!=viewer.id and owner.profile_visibility=="private": raise HTTPException(404,"Profile not found")
     if owner.id!=viewer.id and owner.profile_visibility=="followers":
         follows=db.scalar(select(Follow.id).where(Follow.follower_id==viewer.id,Follow.followed_id==owner.id))
@@ -347,11 +358,34 @@ def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends
     for row in rows: row.is_read=True
     if rows: db.commit()
     return None
+@app.post("/v1/users/{target_id}/block",status_code=204)
+def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    if target_id==user.id: raise HTTPException(400,"You cannot block yourself")
+    target=db.get(User,target_id)
+    if not target or not target.is_active: raise HTTPException(404,"User not found")
+    if not db.scalar(select(Block.id).where(Block.blocker_id==user.id,Block.blocked_id==target_id)):
+        db.add(Block(blocker_id=user.id,blocked_id=target_id))
+        db.execute(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id))))
+        for relation in db.scalars(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id)))).all(): db.delete(relation)
+        for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="pending",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id))))).all(): request.status="rejected"
+        for request in db.scalars(select(FriendRequest).where(FriendRequest.status=="accepted",(((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id))|((FriendRequest.sender_id==target_id)&(FriendRequest.recipient_id==user.id))))).all(): request.status="rejected"
+        db.commit()
+    return None
+@app.delete("/v1/users/{target_id}/block",status_code=204)
+def unblock_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    row=db.scalar(select(Block).where(Block.blocker_id==user.id,Block.blocked_id==target_id))
+    if row: db.delete(row); db.commit()
+    return None
+@app.get("/v1/me/blocks")
+def list_blocked_users(db:Session=Depends(db_session),user:User=Depends(current_user)):
+    rows=db.scalars(select(Block).where(Block.blocker_id==user.id).order_by(Block.created_at.desc()).limit(200)).all()
+    return {"items":[public_user(target) for row in rows if (target:=db.get(User,row.blocked_id)) and target.is_active],"limit":200}
 @app.post("/v1/users/{target_id}/follow",status_code=204)
 def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
     target=db.get(User,target_id)
     if not target: raise HTTPException(404,"User not found")
+    if is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
         db.add(Follow(follower_id=user.id,followed_id=target_id)); notify(db,target_id,user.id,"follow"); db.commit()
@@ -406,7 +440,7 @@ def are_friends(a:int,b:int,db:Session)->bool:
 def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot add yourself")
     target=db.get(User,target_id)
-    if not target or not target.is_active: raise HTTPException(404,"User not found")
+    if not target or not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if are_friends(user.id,target_id,db): raise HTTPException(409,"Already friends")
     pending=db.scalar(select(FriendRequest).where(FriendRequest.status=="pending",(
         ((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id)) |
@@ -434,7 +468,7 @@ def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
     return {"id":req.id,"status":req.status}
 @app.get("/v1/messages/{peer_id}")
 def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    if peer_id==user.id or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship")
+    if peer_id==user.id or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship and no active block")
     limit=max(1,min(limit,100))
     rows=db.scalars(select(DirectMessage).where(
         ((DirectMessage.sender_id==user.id)&(DirectMessage.recipient_id==peer_id)) |
