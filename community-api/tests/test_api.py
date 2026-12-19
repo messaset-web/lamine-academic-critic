@@ -149,6 +149,46 @@ def test_notifications_are_private_and_can_be_marked_read():
     assert all(item["is_read"] for item in refreshed.json()["items"])
 
 
+def test_writer_discovery_uses_mutual_connections_and_respects_privacy():
+    viewer_token=register("discoverviewer@example.com","discoverviewer")
+    mutual_token=register("discovermutual@example.com","discovermutual")
+    shared_token=register("discovershared@example.com","discovershared")
+    active_token=register("discoveractive@example.com","discoveractive")
+    private_token=register("discoverprivate@example.com","discoverprivate")
+    already_token=register("discoveralready@example.com","discoveralready")
+    viewer={"Authorization":f"Bearer {viewer_token}"}
+    mutual={"Authorization":f"Bearer {mutual_token}"}
+    shared={"Authorization":f"Bearer {shared_token}"}
+    active={"Authorization":f"Bearer {active_token}"}
+    private={"Authorization":f"Bearer {private_token}"}
+    already={"Authorization":f"Bearer {already_token}"}
+
+    viewer_id=client.get("/v1/me",headers=viewer).json()["id"]
+    mutual_id=client.get("/v1/me",headers=mutual).json()["id"]
+    shared_id=client.get("/v1/me",headers=shared).json()["id"]
+    already_id=client.get("/v1/me",headers=already).json()["id"]
+
+    # Viewer and suggested writer follow the same literary account.
+    assert client.post(f"/v1/users/{shared_id}/follow",headers=viewer).status_code==204
+    assert client.post(f"/v1/users/{shared_id}/follow",headers=mutual).status_code==204
+    assert client.post(f"/v1/users/{already_id}/follow",headers=viewer).status_code==204
+    assert client.post("/v1/posts",headers=active,json={"body":"A public literary work","category":"poetry","visibility":"public"}).status_code==201
+    assert client.patch("/v1/me",headers=private,json={"display_name":"Hidden Writer","bio":"","profile_visibility":"private"}).status_code==200
+
+    result=client.get("/v1/discover/writers?limit=20",headers=viewer)
+    assert result.status_code==200, result.text
+    data=result.json()
+    suggested={item["user"]["id"]:item for item in data["items"]}
+    assert mutual_id in suggested
+    assert suggested[mutual_id]["mutual_connections"]==1
+    assert already_id not in suggested
+    assert viewer_id not in suggested
+    assert client.get("/v1/users/discoverprivate",headers=viewer).status_code==404
+    assert "discoverprivate" not in {item["user"]["username"] for item in data["items"]}
+    assert data["algorithm"]=="mutual-connections-public-activity-v1"
+    assert data["bounded"] is True
+
+
 def test_recommended_feed_prioritizes_relationships_and_respects_visibility():
     viewer_token=register("rankviewer@example.com","rankviewer")
     stranger_token=register("rankstranger@example.com","rankstranger")
