@@ -75,6 +75,21 @@ class ProsodyToolsTests(unittest.TestCase):
             prosody_tools._prosody_syllable_pattern("قَالَ")["pattern"],
             "–⏑"
         )
+        audit = prosody_tools._prosody_vocalization_audit("قَالَ")
+        self.assertEqual(audit["inferred_long_vowel_letters"], [2])
+        self.assertEqual(audit["unresolved_unmarked_letters"], [])
+        self.assertEqual(audit["vocalization_coverage"], 1.0)
+
+    def test_vocalization_audit_lists_unresolved_unmarked_letters(self):
+        audit = prosody_tools._prosody_vocalization_audit("قَالَ كتب")
+        self.assertEqual(
+            audit["unresolved_unmarked_letters"],
+            [
+                {"index": 4, "letter": "ك"},
+                {"index": 5, "letter": "ت"},
+                {"index": 6, "letter": "ب"},
+            ]
+        )
 
     def test_pattern_consistency_compares_sadr_and_ajuz_separately(self):
         audit = [
