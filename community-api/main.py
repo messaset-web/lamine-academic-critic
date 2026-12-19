@@ -516,7 +516,10 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
     else:
         target=db.get(Comment,data.target_id)
         post=db.get(Post,target.post_id) if target else None
-        if not target or target.author_id==user.id or not post or not visible(post,user,db):
+        author=db.get(User,target.author_id) if target else None
+        if (not target or target.author_id==user.id or not post or not visible(post,user,db)
+            or not author or not author.is_active or is_blocked(user.id,author.id,db)
+            or (target.moderation_hidden and post.author_id!=user.id)):
             raise HTTPException(404,"Report target not found")
     duplicate=db.scalar(select(Report.id).where(
         Report.reporter_id==user.id,Report.target_type==data.target_type,
