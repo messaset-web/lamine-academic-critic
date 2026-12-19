@@ -1425,3 +1425,18 @@ def test_unfollow_and_unblock_keep_pair_relationship_state_consistent():
     assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==404
     assert client.delete(f"/v1/users/{second_id}/block",headers=first).status_code==204
     assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==204
+
+
+def test_cors_origin_configuration_rejects_wildcards_and_non_origin_urls():
+    assert main.parse_cors_origins("https://literary.example, https://app.example:8443") == [
+        "https://literary.example", "https://app.example:8443"
+    ]
+    for unsafe in (
+        "*",
+        "https://literary.example/community",
+        "https://user:password@literary.example",
+        "https://literary.example?mode=api",
+        "ftp://literary.example",
+    ):
+        with pytest.raises(RuntimeError, match="COMMUNITY_CORS_ORIGINS"):
+            main.parse_cors_origins(unsafe)
