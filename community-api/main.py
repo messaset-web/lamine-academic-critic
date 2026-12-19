@@ -173,7 +173,16 @@ class PostUpdateIn(BaseModel):
     category:str|None=Field(default=None,pattern=r"^(poetry|criticism|prose|thought|other)$")
     visibility:str|None=Field(default=None,pattern=r"^(public|followers|friends|private)$")
 class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
-class MessageIn(BaseModel): body:str=Field(min_length=1,max_length=4000)
+class MessageIn(BaseModel):
+    body:str=Field(min_length=1,max_length=4000)
+
+    @field_validator("body")
+    @classmethod
+    def message_body_must_contain_text(cls,value:str)->str:
+        value=value.strip()
+        if not value:
+            raise ValueError("Message cannot be empty")
+        return value
 class ProfileUpdateIn(BaseModel):
     display_name:str=Field(min_length=2,max_length=80)
     bio:str=Field(default="",max_length=500)
