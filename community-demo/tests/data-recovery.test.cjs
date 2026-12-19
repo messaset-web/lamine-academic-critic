@@ -367,7 +367,8 @@ test("demo export includes the user's own data and excludes other authors privat
         liked: true, comments: [{ id: 'c1', author: 'me', text: 'My response', createdAt: '2026-12-19T10:00:00Z' }] }
     ],
     trash: [{ id: 'archived', author: 'me', title: 'Archived', body: 'Archived poem',
-      revisions: [{ title: 'Old archived', body: 'Old archived text' }] },
+      revisions: [{ title: 'Old archived', body: 'Old archived text' }],
+      comments: [{ id: 'c3', author: 'me', text: 'My note on archived work', createdAt: '2026-12-19T11:00:00Z' }] },
       { id: 'foreign-trash', author: 'p1', title: 'Other archive', body: 'Not mine' }],
     messages: [{ with: 'p1', items: [{ from: 'me', text: 'My message' }, { from: 'p1', text: 'Their reply' }] }],
     notifications: [{ id: 'n1', to: 'me', text: 'For me' }, { id: 'n2', to: 'p1', text: 'Not mine' }],
