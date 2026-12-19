@@ -94,7 +94,14 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     line.className = "api-comment-line";
     const content = document.createElement("p");
     const author = item.author?.display_name || item.author?.username || "كاتب";
-    content.textContent = author + ": " + (item.body || "");
+    const authorLink = document.createElement("button");
+    authorLink.type = "button";
+    authorLink.className = "api-button secondary api-author-link";
+    authorLink.textContent = author;
+    authorLink.disabled = !item.author?.username;
+    authorLink.addEventListener("click", () => showWriterProfile(item.author?.username));
+    const bodyText = document.createTextNode(": " + (item.body || ""));
+    content.append(authorLink, bodyText);
     line.append(content);
     if (Number(item.author?.id) === Number(state.profile.id)) {
       const edit = document.createElement("button");
@@ -108,7 +115,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         try {
           const updated = await state.api.updateComment(item.id, next.trim());
           item.body = updated.body;
-          content.textContent = author + ": " + updated.body;
+          bodyText.textContent = ": " + updated.body;
           message("تم تعديل تعليقك.");
         } catch (error) { message(error.message || "تعذر تعديل التعليق.", true); }
         finally { setBusy(false); }
