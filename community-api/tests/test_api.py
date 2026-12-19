@@ -804,6 +804,13 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     friend={"Authorization":f"Bearer {friend_token}"}
     target_id=client.get("/v1/me",headers=target).json()["id"]
     friend_id=client.get("/v1/me",headers=friend).json()["id"]
+    public_post=client.post("/v1/posts",headers=target,json={
+        "body":"This public post must disappear when its author is suspended.",
+        "visibility":"public"
+    })
+    assert public_post.status_code==201, public_post.text
+    assert any(item["id"]==public_post.json()["id"]
+        for item in client.get("/v1/feed",headers=friend).json()["items"])
 
     # Establish a real conversation before suspension; afterward neither side
     # may continue using the suspended account as a messaging peer.
@@ -826,6 +833,14 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     assert client.get("/v1/users/suspendtarget",headers=friend).status_code==404
     assert client.get(f"/v1/messages/{target_id}",headers=friend).status_code==403
     assert client.post(f"/v1/messages/{target_id}",headers=friend,json={"body":"After suspension"}).status_code==403
+    # Suspension must also remove public content and notifications generated
+    # by the unavailable account from other members' ordinary views.
+    assert all(item["id"]!=public_post.json()["id"]
+        for item in client.get("/v1/feed",headers=friend).json()["items"])
+    notifications=client.get("/v1/notifications",headers=friend)
+    assert notifications.status_code==200, notifications.text
+    assert all(item["actor"] is None or item["actor"]["id"]!=target_id
+        for item in notifications.json()["items"])
     discovered=client.get("/v1/discover/writers",headers=friend)
     assert discovered.status_code==200, discovered.text
     assert all(item["user"]["id"]!=target_id for item in discovered.json()["items"])
