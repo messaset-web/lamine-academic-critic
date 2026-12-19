@@ -47,8 +47,8 @@ class ProsodyToolsTests(unittest.TestCase):
         structure, error = prosody_tools._prosody_preflight(
             "قَدْ أَتَى شِعْرٌ\nوَفِي الْقَلْبِ نُورٌ\nشَطْرٌ زَائِدٌ"
         )
-        self.assertIsNone(error)
-        self.assertTrue(any("فردي" in warning for warning in structure["warnings"]))
+        self.assertIsNone(structure)
+        self.assertIn("فردي", error["error"])
 
     def test_vocalization_audit_does_not_claim_unvocalized_text_is_certain(self):
         audit = prosody_tools._prosody_vocalization_audit("هذا شعر")
