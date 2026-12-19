@@ -2399,13 +2399,15 @@ def test_account_deletion_avoids_preexisting_tombstone_placeholder_collisions():
     headers={"Authorization":f"Bearer {token}"}
     user_id=client.get("/v1/me",headers=headers).json()["id"]
     with SessionLocal() as db:
-        db.add(User(
+        legacy=User(
             email=f"deleted-{user_id}@deleted.invalid",
             username=f"deleted-{user_id}",
             display_name="Legacy Reserved Collision",
             password_hash="test-only",
-        ))
+        )
+        db.add(legacy)
         db.commit()
+        legacy_id=legacy.id
 
     response=client.request("DELETE","/v1/me",headers=headers,json={
         "current_password":"strong-test-password-123"
@@ -2418,3 +2420,5 @@ def test_account_deletion_avoids_preexisting_tombstone_placeholder_collisions():
         assert tombstone.email.startswith(f"deleted-{user_id}-")
         assert tombstone.username!="deleted-"+str(user_id)
         assert tombstone.email!=f"deleted-{user_id}@deleted.invalid"
+        db.delete(db.get(User,legacy_id))
+        db.commit()
