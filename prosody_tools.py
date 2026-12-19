@@ -55,7 +55,7 @@ def _prosody_syllable_pattern(hemistich):
     """
     normalized = unicodedata.normalize("NFC", hemistich or "")
     matches = list(re.finditer(
-        r"([\\u0621-\\u063A\\u0641-\\u064A])([\\u064B-\\u065F\\u0670]*)",
+        r"([\u0621-\u063A\u0641-\u064A])([\u064B-\u065F\u0670]*)",
         normalized
     ))
     tokens = [(match.group(1), match.group(2)) for match in matches]
