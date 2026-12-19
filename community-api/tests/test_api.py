@@ -452,6 +452,38 @@ def test_login_rejects_deactivated_accounts():
     assert client.get("/v1/me",headers={"Authorization":f"Bearer {token}"}).status_code==401
 
 
+def test_post_and_comment_mutations_are_owner_only():
+    owner_token=register("contentowner@example.com","contentowner")
+    other_token=register("contentother@example.com","contentother")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    other={"Authorization":f"Bearer {other_token}"}
+
+    post=client.post("/v1/posts",headers=owner,json={"title":"Original title","body":"Original body","visibility":"public"})
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+    assert client.patch(f"/v1/posts/{post_id}",headers=other,json={"body":"Hijacked body"}).status_code==403
+    edited=client.patch(f"/v1/posts/{post_id}",headers=owner,json={"title":"Revised title","body":"Revised body"})
+    assert edited.status_code==200, edited.text
+    assert edited.json()["title"]=="Revised title"
+    assert edited.json()["body"]=="Revised body"
+
+    comment=client.post(f"/v1/posts/{post_id}/comments",headers=owner,json={"body":"Original comment"})
+    assert comment.status_code==201, comment.text
+    comment_id=comment.json()["id"]
+    assert client.patch(f"/v1/comments/{comment_id}",headers=other,json={"body":"Hijacked comment"}).status_code==403
+    changed=client.patch(f"/v1/comments/{comment_id}",headers=owner,json={"body":"Revised comment"})
+    assert changed.status_code==200, changed.text
+    assert changed.json()["body"]=="Revised comment"
+    assert client.delete(f"/v1/comments/{comment_id}",headers=other).status_code==403
+    assert client.delete(f"/v1/comments/{comment_id}",headers=owner).status_code==204
+
+    second=client.post("/v1/posts",headers=owner,json={"body":"Post to delete","visibility":"public"})
+    assert second.status_code==201
+    second_id=second.json()["id"]
+    assert client.delete(f"/v1/posts/{second_id}",headers=other).status_code==403
+    assert client.delete(f"/v1/posts/{second_id}",headers=owner).status_code==204
+
+
 def test_comment_listing_requires_post_visibility_and_filters_moderated_comments():
     author_token=register("commentlistowner@example.com","commentlistowner")
     reader_token=register("commentlistreader@example.com","commentlistreader")
