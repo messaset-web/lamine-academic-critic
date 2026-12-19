@@ -74,6 +74,20 @@ test("API client exposes the privacy-filtered graph and friend-only message endp
   assert.match(mode, /لا يمكن مراسلة غير الأصدقاء/);
 });
 
+test("API mode supports user reporting, blocking, and reversible block management", async () => {
+  const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
+  assert.match(client, /block\(userId\)/);
+  assert.match(client, /unblock\(userId\)/);
+  assert.match(client, /blocks\(\)/);
+  assert.match(client, /report\(report\)/);
+  assert.match(mode, /state\.api\.block\(user\.id\)/);
+  assert.match(mode, /state\.api\.unblock\(user\.id\)/);
+  assert.match(mode, /state\.api\.blocks\(\)/);
+  assert.match(mode, /state\.api\.report\(\{ target_type: "user", target_id: user\.id/);
+  assert.match(mode, /لا يعني ذلك اتخاذ إجراء تلقائيًا/);
+  assert.match(mode, /لا تعود العلاقات السابقة تلقائيًا/);
+});
+
 test("optional social panels cannot invalidate a successful login and feed load", () => {
   assert.match(mode, /await loadFeed\(\);\s*const optionalResults = await Promise\.allSettled/);
   assert.match(mode, /تعذر تحميل بعض الأقسام الثانوية/);
