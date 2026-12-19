@@ -44,3 +44,10 @@ test("API mode exposes server-backed like and comment retrieval actions", () => 
   assert.match(mode, /state\.api\.like\(post\.id\)/);
   assert.match(mode, /state\.api\.comments\(post\.id\)/);
 });
+
+test("API mode submits comments through the authenticated backend", () => {
+  assert.match(mode, /state\.api\.addComment\(post\.id, body\)/);
+  assert.match(mode, /aria-label", "اكتب تعليقًا"/);
+  assert.match(mode, /commentInput\.maxLength = 1000/);
+  assert.match(mode, /created\.body/);
+});
