@@ -183,7 +183,8 @@ def enrich_sources_with_recovery(sources, api_key):
         search_results = search_payload.get("results")
         if not isinstance(search_results, list):
             continue
-        ranked_results = []
+        best = None
+        best_score = 0.0
         seen_candidate_urls = set()
         for result in search_results:
             if not isinstance(result, dict):
@@ -198,23 +199,27 @@ def enrich_sources_with_recovery(sources, api_key):
                 continue
             seen_candidate_urls.add(candidate_key)
             score = _title_similarity(title, result.get("title"))
-            if score >= 0.76:
-                ranked_results.append({
-                    "source": source,
-                    "url": candidate_url,
-                    "title": str(result.get("title") or "").strip()[:240],
-                    "score": score,
-                })
-        # Keep several title matches: the highest-ranked result may be an unrelated
-        # page with a coincidentally similar heading. Content validation decides.
-        candidates.extend(sorted(ranked_results, key=lambda item: item["score"], reverse=True)[:4])
+            if score < 0.76:
+                continue
+            # When Tavily supplies a snippet, use it to reject a title lookalike
+            # before spending an extraction slot. Missing snippets retain the
+            # previous title-only selection behavior.
+            snippet = result.get("content")
+            if isinstance(snippet, str) and snippet.strip() and not _content_supports_title(title, snippet):
+                continue
+            if score > best_score:
+                best = result
+                best_score = score
+        if best:
+            candidates.append({
+                "source": source,
+                "url": _safe_source_url(best.get("url")),
+                "title": str(best.get("title") or "").strip()[:240],
+                "score": best_score,
+            })
 
     alternate_pages = _extract_pages([item["url"] for item in candidates], api_key)
-    recovered_sources = set()
-    for candidate in sorted(candidates, key=lambda item: item["score"], reverse=True):
-        source_id = id(candidate["source"])
-        if source_id in recovered_sources:
-            continue
+    for candidate in candidates:
         page = alternate_pages.get(_url_key(candidate["url"]))
         if not page or not _content_supports_title(candidate["source"].get("title"), page):
             continue
@@ -223,7 +228,6 @@ def enrich_sources_with_recovery(sources, api_key):
         source["page_status"] = "recovered_alternative"
         source["alternate_url"] = candidate["url"]
         source["alternate_title"] = candidate["title"]
-        recovered_sources.add(source_id)
 
     for source in enriched:
         if source["page_status"] == "accessible":
