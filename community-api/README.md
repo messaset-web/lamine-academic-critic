@@ -6,9 +6,9 @@ This service is separate from the critic app and the browser-only demo. It is no
 
 - PostgreSQL-backed accounts with Argon2 password hashing.
 - Short-lived signed bearer tokens (2 hours).
-- Authenticated profile endpoint.
+- Editable writer profiles with public, followers-only, friends-only, and private visibility.
 - Literary post creation and paginated feed.
-- Public, followers-only, and private post visibility checks.
+- Public, followers-only, friends-only, and private post visibility checks.
 - Follow/unfollow, comments, and idempotent likes.
 - Friend requests with recipient-only accept/reject actions.
 - Private direct messages restricted to accepted friends; conversation reads are restricted to the two participants.
