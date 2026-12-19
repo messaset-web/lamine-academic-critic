@@ -375,8 +375,9 @@ def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
     return db.scalar(select(Block.id).where(((Block.blocker_id==a)&(Block.blocked_id==b))|((Block.blocker_id==b)&(Block.blocked_id==a)))) is not None
 def lock_user_pair(db:Session,a:int,b:int)->None:
-    """Serialize relationship mutations for a user pair on databases supporting row locks."""
-    db.scalars(select(User.id).where(User.id.in_((a,b))).order_by(User.id).with_for_update()).all()
+    """Serialize pair operations and refresh both account states after waiting for row locks."""
+    db.scalars(select(User).where(User.id.in_((a,b))).order_by(User.id)
+        .with_for_update().execution_options(populate_existing=True)).all()
 
 def lock_user(db:Session,user_id:int)->None:
     """Serialize per-account quota checks across concurrent PostgreSQL transactions."""
@@ -825,7 +826,8 @@ def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_sessio
     if report.status!="pending": raise HTTPException(409,"Report has already been reviewed")
     if data.status=="actioned":
         if report.target_type=="user":
-            target=db.get(User,report.target_id)
+            target=db.scalar(select(User).where(User.id==report.target_id)
+                .with_for_update().execution_options(populate_existing=True))
             if not target: raise HTTPException(409,"Reported account no longer exists")
             if target.id==user.id: raise HTTPException(409,"A moderator cannot action their own account through a report")
             target.is_active=False
@@ -875,7 +877,8 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
     target=db.get(User,target_id)
     if not target or not target.is_active: raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
-    if is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
+    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
         db.add(Follow(follower_id=user.id,followed_id=target_id)); notify(db,target_id,user.id,"follow")
@@ -973,7 +976,8 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
     target=db.get(User,target_id)
     if not target or not target.is_active: raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
-    if is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
+    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if are_friends(user.id,target_id,db): raise HTTPException(409,"Already friends")
     pending=db.scalar(select(FriendRequest).where(FriendRequest.status=="pending",(
         ((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id)) |
@@ -1033,6 +1037,8 @@ def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_ses
     # makes a completed block take effect before a concurrent read can return
     # private conversation content.
     lock_user_pair(db,user.id,peer_id)
+    if not user.is_active or not peer.is_active:
+        raise HTTPException(403,"Messaging requires active accounts, an accepted friendship, and no active block")
     if is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db):
         raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
