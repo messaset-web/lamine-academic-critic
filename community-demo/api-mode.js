@@ -53,6 +53,10 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             <div id="api-writers" aria-live="polite"></div>
             <div class="api-profile-head"><h2>طلبات الصداقة الواردة</h2><button id="api-friends-refresh" class="api-button secondary" type="button">تحديث الطلبات</button></div>
             <div id="api-friend-requests" aria-live="polite"></div>
+            <div class="api-profile-head"><h2>المراسلات الخاصة</h2><button id="api-messages-refresh" class="api-button secondary" type="button">تحديث المحادثة</button></div>
+            <label for="api-message-peer">اختر صديقًا لإظهار المحادثة</label><select id="api-message-peer"><option value="">اختر صديقًا</option></select>
+            <div id="api-message-thread" class="api-comments" aria-live="polite"></div>
+            <form id="api-message-form" class="api-comment-form"><input id="api-message-body" type="text" maxlength="2000" required aria-label="اكتب رسالة خاصة" placeholder="اكتب رسالة…"><button class="api-button secondary" type="submit">إرسال</button></form>
             <div class="api-profile-head"><h2>الإشعارات</h2><button id="api-notifications-refresh" class="api-button secondary" type="button">تحديث الإشعارات</button></div>
             <div id="api-notifications" aria-live="polite"></div>
             <button id="api-notifications-read-all" class="api-button secondary" type="button">تعليم الكل كمقروء</button>
@@ -224,6 +228,36 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       card.append(name, accept, reject); host.append(card);
     }
   }
+  async function loadFriends() {
+    const graph = await state.api.socialGraph({ limit: 100 });
+    if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error("The API returned an invalid social graph");
+    const friendIds = new Set(graph.edges.filter(edge => edge.type === "friend").map(edge => edge.source === state.profile.id ? edge.target : edge.source));
+    const select = $("api-message-peer");
+    const selected = select.value;
+    select.replaceChildren();
+    const placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "اختر صديقًا"; select.append(placeholder);
+    for (const person of graph.nodes) {
+      if (!friendIds.has(person.id)) continue;
+      const option = document.createElement("option"); option.value = String(person.id);
+      option.textContent = person.display_name || person.username || ("كاتب #" + person.id);
+      select.append(option);
+    }
+    if ([...select.options].some(option => option.value === selected)) select.value = selected;
+    else $("api-message-thread").textContent = "اختر صديقًا لعرض المراسلات. لا يمكن مراسلة غير الأصدقاء.";
+  }
+  async function loadMessages() {
+    const peerId = $("api-message-peer").value;
+    const host = $("api-message-thread"); host.replaceChildren();
+    if (!peerId) { host.textContent = "اختر صديقًا لعرض المراسلات."; return; }
+    const result = await state.api.messages(peerId, { limit: 50 });
+    if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid messages");
+    if (!result.items.length) { host.textContent = "لا توجد رسائل بعد. يمكنك بدء المحادثة."; return; }
+    for (const item of result.items) {
+      const line = document.createElement("p");
+      line.textContent = (Number(item.sender_id) === Number(state.profile.id) ? "أنت: " : "الصديق: ") + item.body;
+      host.append(line);
+    }
+  }
   async function loadNotifications() {
     const result = await state.api.notifications({ limit: 30 });
     if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid notifications");
@@ -274,7 +308,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       showProfile(profile);
       $("api-password").value = "";
       await loadFeed();
-      const optionalResults = await Promise.allSettled([loadWriters(), loadFriendRequests(), loadNotifications()]);
+      const optionalResults = await Promise.allSettled([loadWriters(), loadFriendRequests(), loadNotifications(), loadFriends()]);
       const failedOptional = optionalResults.filter(result => result.status === "rejected").length;
       message(failedOptional
         ? "تم الدخول وتحميل الساحة. تعذر تحميل بعض الأقسام الثانوية؛ يمكنك تحديثها منفردة."
@@ -329,6 +363,32 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     if (state.busy) return; setBusy(true);
     try { await loadFriendRequests(); message("تم تحديث طلبات الصداقة."); }
     catch (error) { message(error.message || "تعذر تحديث الطلبات.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-message-peer").addEventListener("change", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadMessages(); }
+    catch (error) { message(error.message || "تعذر تحميل المحادثة.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-messages-refresh").addEventListener("click", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadMessages(); message("تم تحديث المحادثة."); }
+    catch (error) { message(error.message || "تعذر تحديث المحادثة.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-message-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const peerId = $("api-message-peer").value;
+    const body = $("api-message-body").value.trim();
+    if (!peerId || !body || state.busy) return;
+    setBusy(true);
+    try {
+      await state.api.sendMessage(peerId, body);
+      $("api-message-body").value = "";
+      await loadMessages();
+      message("أُرسلت الرسالة إلى صديقك.");
+    } catch (error) { message(error.message || "تعذر إرسال الرسالة.", true); }
     finally { setBusy(false); }
   });
   $("api-notifications-refresh").addEventListener("click", async () => {
