@@ -61,8 +61,8 @@ def _prosody_structure(text):
             warnings.append("بعض الأسطر بلا فاصل؛ أُقرنت كل سطرين متتاليين بوصفهما شطري بيت، فتحقق من هذا التقسيم.")
     else:
         if len(lines) % 2:
-            warnings.append("عدد الأسطر فردي؛ لا يمكن إقران جميع الأشطر دون تخمين.")
-        for offset in range(0, len(lines) - 1, 2):
+            return [], ["عدد الأسطر فردي؛ أضف الشطر الناقص أو استخدم | لتحديد كل بيت."]
+        for offset in range(0, len(lines), 2):
             pairs.append({
                 "line": offset // 2 + 1,
                 "sadr": lines[offset],
