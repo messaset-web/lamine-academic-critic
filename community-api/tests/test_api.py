@@ -2,6 +2,7 @@ import os
 import pytest
 from sqlalchemy.exc import IntegrityError
 import sys
+from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ["DATABASE_URL"]="sqlite://"
 os.environ["COMMUNITY_JWT_SECRET"]="test-only-secret-that-is-at-least-32-characters-long"
@@ -23,6 +24,10 @@ def test_notification_related_lookup_index_matches_postgres_schema():
     indexes={index.name:tuple(column.name for column in index.columns)
              for index in main.Notification.__table__.indexes}
     assert indexes["ix_community_notifications_related"]==("kind","related_id")
+
+    schema=(Path(__file__).resolve().parents[1]/"schema.sql").read_text()
+    assert ("CREATE INDEX IF NOT EXISTS ix_community_notifications_related\n"
+            "  ON community_notifications(kind, related_id);") in schema
 
 
 def test_readiness_probe_checks_database_and_health_probe_remains_lightweight():
