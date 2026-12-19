@@ -322,9 +322,31 @@ def token_for(uid:int,version:int=0)->str:
     return jwt.encode({"sub":str(uid),"ver":version,"iat":now,"exp":now+timedelta(hours=2)},JWT_SECRET,algorithm="HS256")
 def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User:
     try:
-        claims=jwt.decode(token,JWT_SECRET,algorithms=["HS256"])
-        uid=int(claims["sub"]); token_version=int(claims.get("ver",0))
-    except (jwt.PyJWTError,KeyError,ValueError,TypeError): raise HTTPException(401,"Invalid or expired session",headers={"WWW-Authenticate":"Bearer"})
+        # Require the complete claim set emitted by token_for. In particular,
+        # never treat a token without a version as a current version-0 session.
+        claims=jwt.decode(
+            token,
+            JWT_SECRET,
+            algorithms=["HS256"],
+            options={"require":["sub","ver","iat","exp"]},
+        )
+        subject=claims["sub"]
+        token_version=claims["ver"]
+        if (
+            not isinstance(subject,str)
+            or not subject.isascii()
+            or not subject.isdecimal()
+            or str(int(subject)) != subject
+            or not isinstance(token_version,int)
+            or isinstance(token_version,bool)
+            or token_version < 0
+        ):
+            raise ValueError("Invalid session claims")
+        uid=int(subject)
+        if uid <= 0:
+            raise ValueError("Invalid user identifier")
+    except (jwt.PyJWTError,KeyError,ValueError,TypeError,OverflowError):
+        raise HTTPException(401,"Invalid or expired session",headers={"WWW-Authenticate":"Bearer"})
     user=db.get(User,uid)
     if not user or not user.is_active: raise HTTPException(401,"Account unavailable")
     if token_version != user.token_version: raise HTTPException(401,"Session has been revoked",headers={"WWW-Authenticate":"Bearer"})

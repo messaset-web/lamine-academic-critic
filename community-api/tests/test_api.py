@@ -1590,3 +1590,35 @@ def test_authenticated_api_responses_are_never_cached():
     assert feed.status_code==200
     assert feed.headers["cache-control"]=="private, no-store, max-age=0"
     assert feed.headers["x-content-type-options"]=="nosniff"
+
+def test_session_tokens_require_complete_and_strictly_typed_claims():
+    from datetime import datetime, timedelta, timezone
+    import jwt
+
+    now=datetime.now(timezone.utc)
+    valid={
+        "sub":"1",
+        "ver":0,
+        "iat":now,
+        "exp":now+timedelta(minutes=5),
+    }
+    malformed=[
+        {key:value for key,value in valid.items() if key!="sub"},
+        {key:value for key,value in valid.items() if key!="ver"},
+        {key:value for key,value in valid.items() if key!="iat"},
+        {key:value for key,value in valid.items() if key!="exp"},
+        {**valid,"sub":"01"},
+        {**valid,"sub":"1.0"},
+        {**valid,"sub":"١"},
+        {**valid,"sub":"0"},
+        {**valid,"ver":True},
+        {**valid,"ver":"0"},
+        {**valid,"ver":-1},
+    ]
+
+    for claims in malformed:
+        token=jwt.encode(claims,main.JWT_SECRET,algorithm="HS256")
+        response=client.get("/v1/me",headers={"Authorization":f"Bearer {token}"})
+        assert response.status_code==401, claims
+        assert response.json()=={"detail":"Invalid or expired session"}
+
