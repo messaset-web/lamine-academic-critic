@@ -84,7 +84,7 @@ test('trash titles, bodies and identifiers stay escaped', () => {
   )(
     { trash: [{ author: 'me', id: attack, title: attack, body: attack, deletedAt: '2026-12-19T10:00:00Z' }] },
     esc
-  );
+  )();
   assert.equal(render.includes('<img'), false);
   assert.ok(render.includes('data-restore-post="x&quot;&gt;&lt;img'));
   assert.ok(render.includes('&lt;img'));
