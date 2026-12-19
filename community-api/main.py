@@ -112,6 +112,27 @@ class Report(Base):
     status:Mapped[str]=mapped_column(String(12),default="pending",index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
 
+class ReportAudit(Base):
+    __tablename__="community_report_audit"
+    id:Mapped[int]=mapped_column(primary_key=True)
+    report_id:Mapped[int]=mapped_column(ForeignKey("community_reports.id",ondelete="CASCADE"),index=True)
+    moderator_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="RESTRICT"),index=True)
+    previous_status:Mapped[str]=mapped_column(String(12))
+    new_status:Mapped[str]=mapped_column(String(12))
+    note:Mapped[str]=mapped_column(String(1000),default="")
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
+
+class ReportReviewIn(BaseModel):
+    status:str=Field(pattern=r"^(reviewed|dismissed|actioned)$")
+    note:str=Field(default="",max_length=1000)
+
+def require_moderator(user:User)->None:
+    """Closed by default; IDs must be provisioned by a trusted operator via server env."""
+    raw=os.getenv("COMMUNITY_MODERATOR_USER_IDS","")
+    allowed={part.strip() for part in raw.split(",") if part.strip().isdigit()}
+    if str(user.id) not in allowed:
+        raise HTTPException(403,"Moderator access is not configured for this account")
+
 class ReportIn(BaseModel):
     target_type:str=Field(pattern=r"^(user|post|comment)$")
     target_id:int=Field(gt=0)
@@ -414,6 +435,29 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
         reason=data.reason,details=data.details.strip())
     db.add(report); db.commit(); db.refresh(report)
     return {"id":report.id,"status":report.status,"notice":"Report received; moderator review tools are not yet available."}
+
+@app.get("/v1/moderation/reports")
+def moderation_reports(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    require_moderator(user)
+    limit=max(1,min(limit,100)); offset=max(0,offset)
+    rows=db.scalars(select(Report).order_by(Report.created_at.desc(),Report.id.desc()).offset(offset).limit(limit)).all()
+    return {"items":[{"id":r.id,"reporter":public_user(db.get(User,r.reporter_id)),
+        "target_type":r.target_type,"target_id":r.target_id,"reason":r.reason,
+        "details":r.details,"status":r.status,"created_at":r.created_at} for r in rows],
+        "limit":limit,"offset":offset}
+
+@app.patch("/v1/moderation/reports/{report_id}")
+def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    require_moderator(user)
+    report=db.get(Report,report_id)
+    if not report: raise HTTPException(404,"Report not found")
+    if report.status!="pending": raise HTTPException(409,"Report has already been reviewed")
+    previous=report.status
+    report.status=data.status
+    db.add(ReportAudit(report_id=report.id,moderator_id=user.id,previous_status=previous,
+        new_status=data.status,note=data.note.strip()))
+    db.commit(); db.refresh(report)
+    return {"id":report.id,"status":report.status}
 
 @app.post("/v1/users/{target_id}/block",status_code=204)
 def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
