@@ -754,29 +754,43 @@ def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends
     return None
 @app.post("/v1/reports",status_code=201)
 def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    """Accept a bounded user report for authorized moderator review."""
-    # Lock the reporter row before counting so concurrent requests cannot all
-    # observe the same under-limit count and exceed the hourly account quota.
-    lock_user(db,user.id)
+    """Accept a bounded report while serializing it with target deletion."""
+    # User-target reports use the same deterministic pair-lock order as social
+    # mutations. Other reports lock the reporter for quota accounting first.
+    if data.target_type=="user":
+        lock_user_pair(db,user.id,data.target_id)
+        if not user.is_active:
+            raise HTTPException(401,"Inactive account")
+    else:
+        lock_user(db,user.id)
     now=datetime.now(timezone.utc)
     recent=db.scalar(select(func.count(Report.id)).where(
         Report.reporter_id==user.id,Report.created_at>=now-timedelta(hours=1)
     )) or 0
     if recent>=10: raise HTTPException(429,"Report limit reached; try again later")
     if data.target_type=="user":
-        target=db.get(User,data.target_id)
+        target=db.scalar(select(User).where(User.id==data.target_id)
+            .execution_options(populate_existing=True))
         if not target or not target.is_active or target.id==user.id or is_blocked(user.id,target.id,db):
             raise HTTPException(404,"Report target not found")
     elif data.target_type=="post":
-        target=db.get(Post,data.target_id)
+        target=db.scalar(select(Post).where(Post.id==data.target_id)
+            .with_for_update().execution_options(populate_existing=True))
         if not target or target.author_id==user.id or not visible(target,user,db):
             raise HTTPException(404,"Report target not found")
     else:
-        target=db.get(Comment,data.target_id)
-        post=db.get(Post,target.post_id) if target else None
+        # Post deletion locks the parent before cascading to comments. Acquire
+        # locks in that same order, then refresh the comment after waiting.
+        initial=db.get(Comment,data.target_id)
+        post_id=initial.post_id if initial else None
+        post=db.scalar(select(Post).where(Post.id==post_id)
+            .with_for_update().execution_options(populate_existing=True)) if post_id else None
+        target=db.scalar(select(Comment).where(Comment.id==data.target_id)
+            .with_for_update().execution_options(populate_existing=True))
         author=db.get(User,target.author_id) if target else None
-        if (not target or target.author_id==user.id or not post or not visible(post,user,db)
-            or not author or not author.is_active or is_blocked(user.id,author.id,db)
+        if (not target or target.post_id!=post_id or not post or target.author_id==user.id
+            or not visible(post,user,db) or not author or not author.is_active
+            or is_blocked(user.id,author.id,db)
             or (target.moderation_hidden and post.author_id!=user.id)):
             raise HTTPException(404,"Report target not found")
     duplicate=db.scalar(select(Report.id).where(
