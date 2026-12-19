@@ -335,6 +335,10 @@ def lock_user_pair(db:Session,a:int,b:int)->None:
     """Serialize relationship mutations for a user pair on databases supporting row locks."""
     db.scalars(select(User.id).where(User.id.in_((a,b))).order_by(User.id).with_for_update()).all()
 
+def lock_user(db:Session,user_id:int)->None:
+    """Serialize per-account quota checks across concurrent PostgreSQL transactions."""
+    db.scalar(select(User.id).where(User.id==user_id).with_for_update())
+
 def notification_actor_visible(recipient_id:int):
     """Shared visibility predicate for listing and acknowledging notifications."""
     return and_(
@@ -707,6 +711,9 @@ def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends
 @app.post("/v1/reports",status_code=201)
 def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     """Accept a bounded user report for authorized moderator review."""
+    # Lock the reporter row before counting so concurrent requests cannot all
+    # observe the same under-limit count and exceed the hourly account quota.
+    lock_user(db,user.id)
     now=datetime.now(timezone.utc)
     recent=db.scalar(select(func.count(Report.id)).where(
         Report.reporter_id==user.id,Report.created_at>=now-timedelta(hours=1)
