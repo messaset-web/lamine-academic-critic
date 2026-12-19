@@ -347,6 +347,13 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
             author=db.get(User,p.author_id)
             if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(author),"created_at":p.created_at})
     return {"items":items,"limit":limit,"offset":offset}
+def profile_user_for_viewer(owner:User,viewer:User,db:Session)->dict:
+    """Preserve profile privacy in relationship-request payloads."""
+    if can_view_profile(owner,viewer,db):
+        return public_user(owner)
+    return {"id":owner.id,"username":owner.username,"display_name":"كاتب خاص",
+        "bio":"","profile_visibility":owner.profile_visibility}
+
 def can_view_profile(owner:User,viewer:User,db:Session)->bool:
     if owner.id!=viewer.id and is_blocked(owner.id,viewer.id,db): return False
     if owner.id==viewer.id or owner.profile_visibility=="public": return True
@@ -690,11 +697,11 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
     if pending: raise HTTPException(409,"A pending request already exists")
     req=FriendRequest(sender_id=user.id,recipient_id=target_id,status="pending")
     db.add(req); db.flush(); notify(db,target_id,user.id,"friend_request",req.id); db.commit(); db.refresh(req)
-    return {"id":req.id,"status":req.status,"sender":public_user(user),"recipient":public_user(target),"created_at":req.created_at}
+    return {"id":req.id,"status":req.status,"sender":public_user(user),"recipient":profile_user_for_viewer(target,user,db),"created_at":req.created_at}
 @app.get("/v1/friend-requests/incoming")
 def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_user)):
     rows=db.scalars(select(FriendRequest).where(FriendRequest.recipient_id==user.id,FriendRequest.status=="pending").order_by(FriendRequest.created_at.desc()).limit(100)).all()
-    return {"items":[{"id":r.id,"sender":public_user(sender),"created_at":r.created_at} for r in rows if (sender:=db.get(User,r.sender_id)) and sender.is_active and not is_blocked(user.id,sender.id,db)]}
+    return {"items":[{"id":r.id,"sender":profile_user_for_viewer(sender,user,db),"created_at":r.created_at} for r in rows if (sender:=db.get(User,r.sender_id)) and sender.is_active and not is_blocked(user.id,sender.id,db)]}
 @app.post("/v1/friend-requests/{request_id}/accept")
 def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     req=db.get(FriendRequest,request_id)
