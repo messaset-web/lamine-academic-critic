@@ -53,16 +53,19 @@ def _prosody_syllable_pattern(hemistich):
     This is a phonetic aid, not a meter classifier. Ambiguous or incompletely
     vocalized material returns no pattern rather than an invented reading.
     """
-    tokens = re.findall(
-        r"([\u0621-\u063A\u0641-\u064A])([\u064B-\u065F\u0670]*)",
-        unicodedata.normalize("NFC", hemistich or "")
-    )
+    normalized = unicodedata.normalize("NFC", hemistich or "")
+    matches = list(re.finditer(
+        r"([\\u0621-\\u063A\\u0641-\\u064A])([\\u064B-\\u065F\\u0670]*)",
+        normalized
+    ))
+    tokens = [(match.group(1), match.group(2)) for match in matches]
     if not tokens:
         return {"pattern": None, "syllables": [], "reason": "لا توجد حروف عربية قابلة للتقطيع."}
 
     phonemes = []
     for index, (letter, marks) in enumerate(tokens):
-        if letter in "اىوي" and not marks and phonemes and phonemes[-1] == "V":
+        same_word = index > 0 and normalized[matches[index - 1].end():matches[index].start()] == ""
+        if letter in "اىوي" and not marks and same_word and phonemes and phonemes[-1] == "V":
             previous = tokens[index - 1][1] if index else ""
             compatible = (
                 (letter in "اى" and "َ" in previous)
