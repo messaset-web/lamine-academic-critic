@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 import jwt
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field
@@ -228,8 +228,11 @@ def login(data:LoginIn,db:Session=Depends(db_session)):
 @app.get("/v1/me")
 def me(user:User=Depends(current_user)): return public_user(user)
 @app.get("/v1/me/export")
-def export_my_data(db:Session=Depends(db_session),user:User=Depends(current_user)):
+def export_my_data(response:Response,db:Session=Depends(db_session),user:User=Depends(current_user)):
     """Return a JSON export scoped exclusively to the authenticated account."""
+    response.headers["Cache-Control"]="private, no-store, max-age=0"
+    response.headers["Pragma"]="no-cache"
+    response.headers["X-Content-Type-Options"]="nosniff"
     uid=user.id
     posts=db.scalars(select(Post).where(Post.author_id==uid).order_by(Post.created_at.asc(),Post.id.asc())).all()
     comments=db.scalars(select(Comment).where(Comment.author_id==uid).order_by(Comment.created_at.asc(),Comment.id.asc())).all()
