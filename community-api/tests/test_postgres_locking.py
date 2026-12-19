@@ -81,6 +81,120 @@ def test_pending_friend_request_pair_index_is_unique_and_partial():
             db.close()
 
 
+
+def test_block_waits_for_inflight_follow_and_revokes_it(monkeypatch):
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    first_id = second_id = None
+    follow_paused = threading.Event()
+    allow_follow_commit = threading.Event()
+    block_started = threading.Event()
+    block_finished = threading.Event()
+    errors = []
+    follow_thread = block_thread = None
+    original_notify = main.notify
+
+    try:
+        first = main.User(
+            email=f"race-a-{suffix}@example.test",
+            username=f"racea{suffix}",
+            display_name="Race A",
+            password_hash="test-only",
+        )
+        second = main.User(
+            email=f"race-b-{suffix}@example.test",
+            username=f"raceb{suffix}",
+            display_name="Race B",
+            password_hash="test-only",
+        )
+        setup.add_all([first, second])
+        setup.commit()
+        first_id, second_id = first.id, second.id
+
+        def pause_follow_notification(db, recipient_id, actor_id, kind, object_id=None, related_id=None):
+            original_notify(db, recipient_id, actor_id, kind, object_id, related_id)
+            if kind == "follow":
+                follow_paused.set()
+                if not allow_follow_commit.wait(timeout=5):
+                    raise TimeoutError("follow test was not released")
+
+        monkeypatch.setattr(main, "notify", pause_follow_notification)
+
+        def run_follow():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, first_id)
+                main.follow(second_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+
+        def run_block():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, second_id)
+                block_started.set()
+                main.block_user(first_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                block_finished.set()
+                db.close()
+
+        follow_thread = threading.Thread(target=run_follow, daemon=True)
+        follow_thread.start()
+        assert follow_paused.wait(timeout=5), "follow did not reach its pre-commit pause"
+
+        block_thread = threading.Thread(target=run_block, daemon=True)
+        block_thread.start()
+        assert block_started.wait(timeout=5), "block request did not start"
+        assert not block_finished.wait(timeout=0.3), "block bypassed the in-flight follow row lock"
+
+        allow_follow_commit.set()
+        follow_thread.join(timeout=5)
+        block_thread.join(timeout=5)
+        assert not follow_thread.is_alive(), "follow transaction did not finish"
+        assert not block_thread.is_alive(), "block transaction did not finish"
+        assert not errors, f"relationship endpoint failed: {errors!r}"
+
+        check = main.SessionLocal()
+        try:
+            assert check.scalar(main.select(main.Block.id).where(
+                main.Block.blocker_id == second_id, main.Block.blocked_id == first_id
+            )) is not None
+            assert check.scalar(main.select(main.Follow.id).where(
+                main.Follow.follower_id == first_id, main.Follow.followed_id == second_id
+            )) is None
+        finally:
+            check.close()
+    finally:
+        allow_follow_commit.set()
+        if follow_thread is not None:
+            follow_thread.join(timeout=5)
+        if block_thread is not None:
+            block_thread.join(timeout=5)
+        try:
+            if first_id is not None and second_id is not None:
+                setup.query(main.Notification).filter(
+                    main.Notification.actor_id.in_([first_id, second_id]),
+                    main.Notification.recipient_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Follow).filter(
+                    main.Follow.follower_id.in_([first_id, second_id]),
+                    main.Follow.followed_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Block).filter(
+                    main.Block.blocker_id.in_([first_id, second_id]),
+                    main.Block.blocked_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id.in_([first_id, second_id])).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "notify", original_notify)
+
+
 def test_lock_user_pair_serializes_independent_transactions():
     suffix = uuid.uuid4().hex[:12]
     db = main.SessionLocal()
