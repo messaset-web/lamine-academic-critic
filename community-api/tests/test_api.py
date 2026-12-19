@@ -1897,27 +1897,43 @@ def test_request_payload_limits_accept_exact_maximum_and_reject_overflow():
 
 
 def test_report_audit_history_is_bounded_and_paginated(monkeypatch):
+    from datetime import datetime, timezone
+    from main import ReportAudit, SessionLocal
+
     reporter_token=register("auditpage_reporter@example.com","auditpage_reporter")
+    author_token=register("auditpage_author@example.com","auditpage_author")
     reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
     reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
     monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
-    report_ids=[]
-    for index in range(3):
-        created=client.post("/v1/reports",headers=reporter,json={
-            "target_type":"user","target_id":reporter_id+10000+index,"reason":"spam"
-        })
-        assert created.status_code==201, created.text
-        report_ids.append(created.json()["id"])
-        reviewed=client.patch(f"/v1/moderation/reports/{report_ids[-1]}",headers=reporter,
-            json={"status":"reviewed","note":f"Audit entry {index}"})
-        assert reviewed.status_code==200, reviewed.text
+    post=client.post("/v1/posts",headers=author,json={
+        "body":"A real target for audit pagination","visibility":"public"
+    })
+    assert post.status_code==201, post.text
+    created=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"post","target_id":post.json()["id"],"reason":"spam"
+    })
+    assert created.status_code==201, created.text
+    report_id=created.json()["id"]
 
-    first=client.get(f"/v1/moderation/reports/{report_ids[0]}/audit?limit=1&offset=0",headers=reporter)
+    with SessionLocal() as db:
+        for index in range(3):
+            db.add(ReportAudit(report_id=report_id,moderator_id=reporter_id,
+                previous_status="pending",new_status="reviewed",
+                note=f"Audit entry {index}",created_at=datetime.now(timezone.utc)))
+        db.commit()
+
+    first=client.get(f"/v1/moderation/reports/{report_id}/audit?limit=1&offset=0",headers=reporter)
     assert first.status_code==200, first.text
     assert len(first.json()["items"])==1
     assert first.json()["limit"]==1 and first.json()["offset"]==0
 
-    oversized=client.get(f"/v1/moderation/reports/{report_ids[0]}/audit?limit=999999&offset=-5",headers=reporter)
+    second=client.get(f"/v1/moderation/reports/{report_id}/audit?limit=1&offset=1",headers=reporter)
+    assert second.status_code==200, second.text
+    assert len(second.json()["items"])==1
+    assert second.json()["items"][0]["id"]!=first.json()["items"][0]["id"]
+
+    oversized=client.get(f"/v1/moderation/reports/{report_id}/audit?limit=999999&offset=-5",headers=reporter)
     assert oversized.status_code==200, oversized.text
     assert oversized.json()["limit"]==100 and oversized.json()["offset"]==0
-    assert len(oversized.json()["items"])==1
+    assert len(oversized.json()["items"])==3
