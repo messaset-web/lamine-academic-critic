@@ -1025,3 +1025,23 @@ def test_blocked_pending_friend_request_cannot_be_rejected():
     assert client.post(f"/v1/users/{sender_id}/block",headers=recipient).status_code==204
     rejected=client.post(f"/v1/friend-requests/{request.json()['id']}/reject",headers=recipient)
     assert rejected.status_code==404
+
+
+def test_registration_and_profile_update_reject_whitespace_only_display_names():
+    rejected=client.post("/v1/auth/register",json={
+        "email":"blankname@example.com",
+        "username":"blankname",
+        "display_name":"   ",
+        "password":"strong-test-password-123"
+    })
+    assert rejected.status_code==422
+
+    token=register("displaynameowner@example.com","displaynameowner")
+    headers={"Authorization":f"Bearer {token}"}
+    updated=client.patch("/v1/me",headers=headers,json={
+        "display_name":"   ",
+        "bio":"Still unchanged",
+        "profile_visibility":"public"
+    })
+    assert updated.status_code==422
+    assert client.get("/v1/me",headers=headers).json()["display_name"]=="Displaynameowner"
