@@ -777,8 +777,11 @@ def test_login_rejects_deactivated_accounts():
     response=client.post("/v1/auth/login",json={"email":"disabled-login@example.com","password":"strong-test-password-123"})
     assert response.status_code==401
     assert response.json()["detail"]=="Incorrect email or password"
-    # A previously issued token is also rejected after account deactivation.
-    assert client.get("/v1/me",headers={"Authorization":f"Bearer {token}"}).status_code==401
+    # A previously issued token is also rejected after account deactivation,
+    # including access to sensitive account-data export.
+    headers={"Authorization":f"Bearer {token}"}
+    assert client.get("/v1/me",headers=headers).status_code==401
+    assert client.get("/v1/me/export",headers=headers).status_code==401
 
 
 def test_post_and_comment_mutations_are_owner_only_with_author_owned_comment():
