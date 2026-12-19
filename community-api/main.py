@@ -332,6 +332,8 @@ def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User
         )
         subject=claims["sub"]
         token_version=claims["ver"]
+        issued_at=claims["iat"]
+        expires_at=claims["exp"]
         if (
             not isinstance(subject,str)
             or not subject.isascii()
@@ -340,6 +342,12 @@ def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User
             or not isinstance(token_version,int)
             or isinstance(token_version,bool)
             or token_version < 0
+            or not isinstance(issued_at,int)
+            or isinstance(issued_at,bool)
+            or not isinstance(expires_at,int)
+            or isinstance(expires_at,bool)
+            or expires_at <= issued_at
+            or expires_at - issued_at > 7200
         ):
             raise ValueError("Invalid session claims")
         uid=int(subject)

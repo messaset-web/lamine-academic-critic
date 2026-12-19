@@ -1614,6 +1614,10 @@ def test_session_tokens_require_complete_and_strictly_typed_claims():
         {**valid,"ver":True},
         {**valid,"ver":"0"},
         {**valid,"ver":-1},
+        {**valid,"iat":str(int(now.timestamp()))},
+        {**valid,"exp":str(int((now+timedelta(minutes=5)).timestamp()))},
+        {**valid,"exp":now+timedelta(hours=2,seconds=1)},
+        {**valid,"exp":now},
     ]
 
     for claims in malformed:
