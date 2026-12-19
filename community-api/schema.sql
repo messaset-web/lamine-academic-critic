@@ -67,6 +67,9 @@ CREATE TABLE IF NOT EXISTS community_reports (
 CREATE INDEX IF NOT EXISTS ix_community_reports_target ON community_reports(target_type,target_id);
 CREATE INDEX IF NOT EXISTS ix_community_reports_status_created ON community_reports(status,created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_community_reports_status_created_id ON community_reports(status,created_at,id);
+-- Prevent concurrent duplicate pending reports by the same reporter for one target.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_community_reports_pending_target
+  ON community_reports(reporter_id,target_type,target_id) WHERE status='pending';
 
 
 -- Moderator decisions are append-only audit records tied to a report and moderator account.
