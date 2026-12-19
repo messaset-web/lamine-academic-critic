@@ -201,5 +201,44 @@ class SourceRecoveryTests(unittest.TestCase):
         self.assertEqual(post.call_count, 1)
 
 
+    @patch("source_recovery.requests.post")
+    def test_tries_next_title_match_when_best_candidate_content_is_unrelated(self, post):
+        valid_content = "النص الكامل لدراسة في الرواية الجزائرية الحديثة وتحليلها النقدي. " * 12
+        post.side_effect = [
+            response({"results": []}),
+            response({"results": [
+                {
+                    "title": "دراسة في الرواية الجزائرية الحديثة",
+                    "url": "https://mirror.example/unrelated",
+                },
+                {
+                    "title": "دراسة في الرواية الجزائرية الحديثة",
+                    "url": "https://repository.example/handle/123",
+                },
+            ]}),
+            response({"results": [
+                {
+                    "url": "https://mirror.example/unrelated",
+                    "raw_content": "محتوى عن موضوع آخر لا يتصل بالدراسة المطلوبة. " * 15,
+                },
+                {
+                    "url": "https://repository.example/handle/123",
+                    "raw_content": valid_content,
+                },
+            ]}),
+        ]
+        sources = [{
+            "title": "دراسة في الرواية الجزائرية الحديثة",
+            "url": "https://dead.example/paper",
+            "author": "",
+        }]
+
+        result = enrich_sources_with_recovery(sources, "tvly-test")
+
+        self.assertEqual(result[0]["page_status"], "recovered_alternative")
+        self.assertEqual(result[0]["alternate_url"], "https://repository.example/handle/123")
+        self.assertIn("النص الكامل", result[0]["page_content"])
+        self.assertEqual(post.call_count, 3)
+
 if __name__ == "__main__":
     unittest.main()
