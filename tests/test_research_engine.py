@@ -63,7 +63,35 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(result[0]["title"], "مصدر آمن")
         self.assertEqual(result[0]["domain"], "safe.example")
         self.assertEqual(result[0]["author"], "")
-        self.assertEqual(result[0]["source_type"], "موقع أو منصة ويب")
+        self.assertEqual(result[0]["source_type"], "موقع ويب؛ لم تُتحقق صفته الأكاديمية")
+
+    def test_source_classification_uses_exact_domain_labels_and_avoids_quality_claims(self):
+        from research_engine import _classify_source_domain
+
+        self.assertEqual(
+            _classify_source_domain("journal.edu"),
+            "نطاق تعليمي محتمل؛ لا يثبت التحكيم العلمي",
+        )
+        self.assertEqual(
+            _classify_source_domain("dept.university.ac.uk"),
+            "نطاق تعليمي محتمل؛ لا يثبت التحكيم العلمي",
+        )
+        self.assertEqual(
+            _classify_source_domain("archive.asjp.cerist.dz"),
+            "منصة نشر أو مستودع محتمل؛ يلزم التحقق من الجهة والوثيقة",
+        )
+        self.assertEqual(
+            _classify_source_domain("university-news.example"),
+            "موقع ويب؛ لم تُتحقق صفته الأكاديمية",
+        )
+        self.assertEqual(
+            _classify_source_domain("repository-project.example"),
+            "موقع ويب؛ لم تُتحقق صفته الأكاديمية",
+        )
+        self.assertEqual(
+            _classify_source_domain("ministry.gov.example"),
+            "نطاق حكومي محتمل؛ لا يثبت الصفة الأكاديمية",
+        )
 
     def test_non_object_payload_is_ignored_safely(self):
         self.assertEqual(_normalize_tavily_sources([]), [])
