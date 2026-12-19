@@ -37,7 +37,8 @@ Status: **blocked / not approved for public launch**. The authentication impleme
 - [ ] Review data minimization, retention, privacy notices, report handling, moderator access, and jurisdiction-appropriate legal obligations.
 - [ ] Test account export scoping and deletion effects on both participants in shared conversations, reports, audit trails, and backups.
 - [x] Implement and test the retained tombstone transaction and read-only surviving-conversation history in API regression tests; hosted isolated E2E remains open.
-- [ ] Define and load-test a bounded delivery strategy for large account exports; the current synchronous handler materializes all matching rows in memory. Never silently truncate exported records.
+- [x] Add synchronous export safety bounds: 500 records, 2 MiB source text, 8 MiB serialized response, and race detection; API tests verify over-limit exports fail without truncation.
+- [ ] Design and load-test a background export workflow for accounts exceeding the interim limits, with short-lived private download access. Never silently truncate exported records.
 - [ ] Approve and implement a retention/redaction policy for reporter-supplied `Report.details` and moderator-authored `ReportAudit.note`; both can contain personal data and are currently retained without automatic expiry.
 - [ ] Define an abuse-response process for reports, urgent safety issues, moderator misuse, account compromise, and security incidents.
 - [ ] Ensure audit logs do not expose passwords, bearer tokens, reset/verification tokens, or unnecessary private message contents.

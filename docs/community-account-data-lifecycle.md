@@ -11,7 +11,7 @@ Status: authenticated JSON export and password-reconfirmed account tombstoning a
 - Messages are shared conversation records. An export includes the messages in which the requester is a sender or recipient; it can therefore include text authored by the other participant. This is disclosed in the response.
 - Moderator-only audit notes and internal security logs are excluded from the ordinary user export.
 - The endpoint returns JSON and does not create a file, email it, or persist an export copy on the server.
-- **Scale limitation:** the current handler materializes all matching rows in memory and returns one synchronous response. This is acceptable only for the current isolated/test scale; before public launch, either implement a bounded background export with short-lived private download access or establish and load-test strict per-account size limits. Do not silently truncate an export.
+- **Implemented synchronous export bounds:** the endpoint preflights row counts and text size before ORM materialization, caps exports at 500 records, 2 MiB of source text, and 8 MiB of serialized JSON, and checks for inserts racing the count preflight. An export exceeding any bound returns HTTP 413; a detected concurrent increase returns HTTP 409. No export is silently truncated. These conservative caps are an interim safe boundary, not a substitute for a future background export workflow for larger accounts. The API test suite covers record-count and serialized-byte rejection.
 
 ## Deletion design constraints
 
