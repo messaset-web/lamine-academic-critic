@@ -75,3 +75,28 @@ test("encodes identifiers and message text as JSON rather than URL fragments", a
   assert.match(call.url, /person%2Fwith%20space/);
   assert.equal(JSON.parse(call.options.body).body, "مرحبا");
 });
+
+test("moderation client methods send filtered queue, review payload and audit requests", async () => {
+  const calls = [];
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return response(200, { items: [] });
+    }
+  });
+  api.setToken("z".repeat(48));
+  await api.moderationReports({ status: "pending", limit: 12, offset: 24 });
+  await api.reviewReport(19, { status: "dismissed", note: "Not a violation" });
+  await api.reportAudit(19);
+  assert.match(calls[0].url, /status=pending/);
+  assert.match(calls[0].url, /limit=12/);
+  assert.match(calls[0].url, /offset=24/);
+  assert.equal(calls[1].options.method, "PATCH");
+  assert.equal(JSON.parse(calls[1].options.body).status, "dismissed");
+  assert.equal(JSON.parse(calls[1].options.body).note, "Not a violation");
+  assert.match(calls[1].url, /\/v1\/moderation\/reports\/19$/);
+  assert.equal(calls[2].options.method, "GET");
+  assert.match(calls[2].url, /\/v1\/moderation\/reports\/19\/audit$/);
+  assert.equal(calls.every(call => call.options.headers.Authorization === "Bearer " + "z".repeat(48)), true);
+});
