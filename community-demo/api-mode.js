@@ -60,7 +60,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             <div class="api-profile-head"><h2>المراسلات الخاصة</h2><button id="api-messages-refresh" class="api-button secondary" type="button">تحديث المحادثة</button></div>
             <label for="api-message-peer">اختر صديقًا لإظهار المحادثة</label><select id="api-message-peer"><option value="">اختر صديقًا</option></select>
             <div id="api-message-thread" class="api-comments" aria-live="polite"></div>
-            <form id="api-message-form" class="api-comment-form"><input id="api-message-body" type="text" maxlength="2000" required aria-label="اكتب رسالة خاصة" placeholder="اكتب رسالة…"><button class="api-button secondary" type="submit">إرسال</button></form>
+            <form id="api-message-form" class="api-comment-form"><input id="api-message-body" type="text" maxlength="4000" required aria-label="اكتب رسالة خاصة" placeholder="اكتب رسالة…"><button class="api-button secondary" type="submit">إرسال</button></form>
             <div class="api-profile-head"><h2>الإشعارات</h2><button id="api-notifications-refresh" class="api-button secondary" type="button">تحديث الإشعارات</button></div>
             <div id="api-notifications" aria-live="polite"></div>
             <button id="api-notifications-read-all" class="api-button secondary" type="button">تعليم الكل كمقروء</button>

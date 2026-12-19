@@ -40,6 +40,10 @@ test("API mode publishes posts with the backend's exact PostIn fields", () => {
   assert.match(mode, /await loadFeed\(\)/);
 });
 
+test("private-message input matches the backend 4000-character limit", () => {
+  assert.match(mode, /id="api-message-body" type="text" maxlength="4000"/);
+});
+
 test("API mode exposes server-backed like and comment retrieval actions", () => {
   assert.match(mode, /state\.api\.like\(post\.id\)/);
   assert.match(mode, /state\.api\.comments\(post\.id\)/);
