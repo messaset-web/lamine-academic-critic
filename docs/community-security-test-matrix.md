@@ -102,3 +102,12 @@ These checks run against an isolated SQLite test database. They are not evidence
 ## Current known boundary
 
 The live demo is a single-browser localStorage simulation. Its JavaScript checks improve consistency and prevent accidental UI exposure, but a user can alter localStorage or call browser functions directly. It is not suitable for storing confidential work, real private messages, or multiple real users until server-side authentication and database-enforced authorization exist.
+
+
+## Authentication hardening status (isolated branch)
+
+- Unknown-email login attempts are verified against a precomputed dummy Argon2 hash before returning the same generic 401 Incorrect email or password response used for incorrect passwords and inactive accounts. This reduces a straightforward timing-based account-enumeration signal; it is not a guarantee of perfectly constant response time.
+- Regression coverage verifies that unknown-email and wrong-password attempts return identical status and response bodies, and that the unknown-email path invokes password verification with the dummy hash.
+- Persistent login throttling is still **not implemented**. Do not expose public registration or production login until a shared, atomic limiter is configured and tested across multiple API instances.
+- A safe limiter requires an explicitly trusted client-IP extraction strategy for the hosting proxy, keyed pseudonymous identifiers (not raw email/IP storage), per-account and per-source controls, bounded retention, 429/Retry-After behavior, and concurrency tests against PostgreSQL. Do not trust arbitrary client-supplied X-Forwarded-For values.
+- The current isolated SQLite tests do not prove PostgreSQL locking, proxy identity, or multi-instance behavior.
