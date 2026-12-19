@@ -50,3 +50,17 @@ CREATE TABLE IF NOT EXISTS community_reports (
 );
 CREATE INDEX IF NOT EXISTS ix_community_reports_target ON community_reports(target_type,target_id);
 CREATE INDEX IF NOT EXISTS ix_community_reports_status_created ON community_reports(status,created_at DESC);
+
+
+-- Moderator decisions are append-only audit records tied to a report and moderator account.
+CREATE TABLE IF NOT EXISTS community_report_audit (
+  id BIGSERIAL PRIMARY KEY,
+  report_id BIGINT NOT NULL REFERENCES community_reports(id) ON DELETE CASCADE,
+  moderator_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE RESTRICT,
+  previous_status VARCHAR(12) NOT NULL,
+  new_status VARCHAR(12) NOT NULL CHECK(new_status IN ('reviewed','dismissed','actioned')),
+  note VARCHAR(1000) NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_community_report_audit_report_created
+  ON community_report_audit(report_id,created_at DESC);
