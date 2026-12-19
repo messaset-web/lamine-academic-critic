@@ -659,15 +659,28 @@ def list_comments(post_id:int,limit:int=30,offset:int=0,db:Session=Depends(db_se
     post=db.get(Post,post_id)
     if not post or not visible(post,user,db):
         raise HTTPException(404,"Post not found")
-    limit=max(1,min(limit,100)); offset=max(0,offset)
-    rows=db.scalars(select(Comment).where(Comment.post_id==post_id).order_by(Comment.created_at.asc(),Comment.id.asc()).offset(offset).limit(limit)).all()
-    items=[]
-    for comment in rows:
-        if comment.moderation_hidden and comment.author_id!=user.id and post.author_id!=user.id:
-            continue
-        author=db.get(User,comment.author_id)
-        if author and author.is_active and not is_blocked(author.id,user.id,db):
+    # Apply visibility before pagination so hidden, inactive, or blocked comments
+    # never consume a reader's page slots.
+    limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
+    items=[]; visible_seen=0; scan_offset=0; batch_size=100
+    while len(items)<limit:
+        rows=db.scalars(select(Comment).where(Comment.post_id==post_id)
+            .order_by(Comment.created_at.asc(),Comment.id.asc())
+            .offset(scan_offset).limit(batch_size)).all()
+        if not rows: break
+        scan_offset+=len(rows)
+        for comment in rows:
+            if comment.moderation_hidden and comment.author_id!=user.id and post.author_id!=user.id:
+                continue
+            author=db.get(User,comment.author_id)
+            if not author or not author.is_active or is_blocked(author.id,user.id,db):
+                continue
+            if visible_seen<offset:
+                visible_seen+=1
+                continue
             items.append({"id":comment.id,"post_id":post_id,"author":profile_user_for_viewer(author,user,db),"body":comment.body,"created_at":comment.created_at})
+            if len(items)>=limit: break
+        if len(rows)<batch_size: break
     return {"items":items,"limit":limit,"offset":offset}
 
 @app.post("/v1/posts/{post_id}/comments",status_code=201)
