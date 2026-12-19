@@ -47,6 +47,16 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           </form>
           <div class="api-profile-head"><h2>المنشورات</h2><button id="api-refresh-feed" class="api-button secondary" type="button">تحديث الساحة</button></div>
           <div id="api-feed" aria-live="polite"></div>
+          <div class="api-rule"></div>
+          <section class="api-social-tools">
+            <div class="api-profile-head"><h2>اكتشاف الكتّاب</h2><button id="api-discover-refresh" class="api-button secondary" type="button">تحديث</button></div>
+            <div id="api-writers" aria-live="polite"></div>
+            <div class="api-profile-head"><h2>طلبات الصداقة الواردة</h2><button id="api-friends-refresh" class="api-button secondary" type="button">تحديث الطلبات</button></div>
+            <div id="api-friend-requests" aria-live="polite"></div>
+            <div class="api-profile-head"><h2>الإشعارات</h2><button id="api-notifications-refresh" class="api-button secondary" type="button">تحديث الإشعارات</button></div>
+            <div id="api-notifications" aria-live="polite"></div>
+            <button id="api-notifications-read-all" class="api-button secondary" type="button">تعليم الكل كمقروء</button>
+          </section>
         </section>
         <p id="api-message" class="api-message" role="status" aria-live="polite"></p>
         <footer>لا يتصل هذا الوضع تلقائيًا بخدمة الإنتاج. كل منشور يُرسل إلى عنوان API الذي أدخلته، وفق صلاحيات الحساب وإعدادات الخصوصية.</footer>
@@ -162,6 +172,82 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     state.posts = result.items;
     renderFeed();
   }
+  async function loadWriters() {
+    const result = await state.api.discoverWriters({ limit: 20 });
+    if (!result || !Array.isArray(result.items)) throw new Error("The API returned an invalid writer list");
+    const host = $("api-writers"); host.replaceChildren();
+    if (!result.items.length) { host.textContent = "لا توجد اقتراحات جديدة في الوقت الحالي."; return; }
+    for (const item of result.items) {
+      const user = item.user; if (!user) continue;
+      const card = document.createElement("article"); card.className = "api-post";
+      const name = document.createElement("strong"); name.textContent = user.display_name || user.username || "كاتب";
+      const bio = document.createElement("p"); bio.className = "api-status"; bio.textContent = user.bio || "لم يضف الكاتب نبذة بعد.";
+      const follow = document.createElement("button"); follow.type = "button"; follow.className = "api-button secondary"; follow.textContent = "متابعة";
+      follow.addEventListener("click", async () => {
+        if (state.busy) return; setBusy(true);
+        try { await state.api.follow(user.id); follow.textContent = "تتابعه"; follow.disabled = true; message("أصبحت تتابع هذا الكاتب."); }
+        catch (error) { message(error.message || "تعذرت المتابعة.", true); }
+        finally { setBusy(false); }
+      });
+      const friend = document.createElement("button"); friend.type = "button"; friend.className = "api-button secondary"; friend.textContent = "طلب صداقة";
+      friend.addEventListener("click", async () => {
+        if (state.busy) return; setBusy(true);
+        try { await state.api.sendFriendRequest(user.id); friend.textContent = "أُرسل الطلب"; friend.disabled = true; message("أُرسل طلب الصداقة."); }
+        catch (error) { message(error.message || "تعذر إرسال طلب الصداقة.", true); }
+        finally { setBusy(false); }
+      });
+      card.append(name, bio, follow, friend); host.append(card);
+    }
+  }
+  async function loadFriendRequests() {
+    const result = await state.api.incomingFriendRequests();
+    if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid friend requests");
+    const host = $("api-friend-requests"); host.replaceChildren();
+    if (!result.items.length) { host.textContent = "لا توجد طلبات صداقة معلّقة."; return; }
+    for (const item of result.items) {
+      const card = document.createElement("article"); card.className = "api-post";
+      const name = document.createElement("strong"); name.textContent = item.sender?.display_name || item.sender?.username || "كاتب";
+      const accept = document.createElement("button"); accept.type = "button"; accept.className = "api-button"; accept.textContent = "قبول";
+      accept.addEventListener("click", async () => {
+        if (state.busy) return; setBusy(true);
+        try { await state.api.acceptFriendRequest(item.id); card.remove(); message("قُبل طلب الصداقة."); }
+        catch (error) { message(error.message || "تعذر قبول الطلب.", true); }
+        finally { setBusy(false); }
+      });
+      const reject = document.createElement("button"); reject.type = "button"; reject.className = "api-button secondary"; reject.textContent = "رفض";
+      reject.addEventListener("click", async () => {
+        if (state.busy) return; setBusy(true);
+        try { await state.api.rejectFriendRequest(item.id); card.remove(); message("رُفض طلب الصداقة."); }
+        catch (error) { message(error.message || "تعذر رفض الطلب.", true); }
+        finally { setBusy(false); }
+      });
+      card.append(name, accept, reject); host.append(card);
+    }
+  }
+  async function loadNotifications() {
+    const result = await state.api.notifications({ limit: 30 });
+    if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid notifications");
+    const host = $("api-notifications"); host.replaceChildren();
+    if (!result.items.length) { host.textContent = "لا توجد إشعارات جديدة."; return; }
+    const labels = { follow: "بدأ بمتابعتك", comment: "علّق على منشورك", like: "أُعجب بمنشورك", friend_request: "أرسل طلب صداقة", friend_accept: "قبل طلب صداقتك", message: "أرسل إليك رسالة" };
+    for (const item of result.items) {
+      const line = document.createElement("div"); line.className = "api-post";
+      const actor = item.actor?.display_name || item.actor?.username || "النظام";
+      const label = document.createElement("span"); label.textContent = actor + " " + (labels[item.kind] || "لديك إشعار");
+      line.append(label);
+      if (!item.is_read) {
+        const read = document.createElement("button"); read.type = "button"; read.className = "api-button secondary"; read.textContent = "تعليم كمقروء";
+        read.addEventListener("click", async () => {
+          if (state.busy) return; setBusy(true);
+          try { await state.api.markNotificationRead(item.id); read.remove(); message("تم تعليم الإشعار كمقروء."); }
+          catch (error) { message(error.message || "تعذر تحديث الإشعار.", true); }
+          finally { setBusy(false); }
+        });
+        line.append(read);
+      }
+      host.append(line);
+    }
+  }
   $("api-connect-form").addEventListener("submit", event => {
     event.preventDefault();
     try {
@@ -187,8 +273,8 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const profile = await state.api.me();
       showProfile(profile);
       $("api-password").value = "";
-      await loadFeed();
-      message("تم الدخول وتحميل الملف الشخصي ومنشورات الساحة من الخادم.");
+      await Promise.all([loadFeed(), loadWriters(), loadFriendRequests(), loadNotifications()]);
+      message("تم الدخول وتحميل الساحة والكتّاب والطلبات والإشعارات من الخادم.");
     } catch (error) {
       state.api?.clearSession();
       state.profile = null;
@@ -227,6 +313,30 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       await loadFeed();
       message("نُشر النص في الخادم وتم تحديث الساحة.");
     } catch (error) { message(error.message || "تعذر نشر النص.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-discover-refresh").addEventListener("click", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadWriters(); message("تم تحديث اقتراحات الكتّاب."); }
+    catch (error) { message(error.message || "تعذر تحديث الكتّاب.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-friends-refresh").addEventListener("click", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadFriendRequests(); message("تم تحديث طلبات الصداقة."); }
+    catch (error) { message(error.message || "تعذر تحديث الطلبات.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-notifications-refresh").addEventListener("click", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadNotifications(); message("تم تحديث الإشعارات."); }
+    catch (error) { message(error.message || "تعذر تحديث الإشعارات.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-notifications-read-all").addEventListener("click", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await state.api.markAllNotificationsRead(); await loadNotifications(); message("تم تعليم الإشعارات كمقروءة."); }
+    catch (error) { message(error.message || "تعذر تحديث الإشعارات.", true); }
     finally { setBusy(false); }
   });
   $("api-refresh-feed").addEventListener("click", async () => {
