@@ -219,3 +219,24 @@ test("API mode exposes authenticated password change and forces reauthentication
   assert.match(mode, /سجّل الدخول الآن بكلمة المرور الجديدة/);
   assert.match(client, /async changePassword\(currentPassword, newPassword\)/);
 });
+
+test("API mode exposes verified registration, email confirmation and password recovery forms", () => {
+  assert.match(mode, /id="api-register-form"/);
+  assert.match(mode, /id="api-reset-request-form"/);
+  assert.match(mode, /id="api-verify-form"/);
+  assert.match(mode, /id="api-reset-confirm-form"/);
+  assert.match(mode, /state\.api\.register\(/);
+  assert.match(mode, /state\.api\.verifyEmail\(/);
+  assert.match(mode, /state\.api\.requestPasswordReset\(/);
+  assert.match(mode, /state\.api\.confirmPasswordReset\(/);
+  assert.match(mode, /history\.replaceState\(null, "", location\.pathname \+ location\.search\)/);
+  assert.doesNotMatch(mode, /localStorage|sessionStorage/);
+});
+
+test("mail links open API mode and keep one-time token only in the URL fragment", async () => {
+  const mail = await readFile(new URL("../../community-api/mail_delivery.py", import.meta.url), "utf8");
+  assert.match(mail, /\?mode=api/);
+  assert.match(mail, /#purpose=/);
+  assert.match(mail, /&token=\{quote\(raw_token, safe=''\)\}/);
+  assert.doesNotMatch(mail, /\?token=/);
+});

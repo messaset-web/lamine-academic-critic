@@ -152,3 +152,26 @@ test("password change clears the local session if the response is lost", async (
   await assert.rejects(api.changePassword("current-secret", "new-secret-that-is-long-enough"), /connection lost/);
   assert.equal(api.authenticated, false);
 });
+
+test("email verification and password recovery adapters use one-time token request bodies", async () => {
+  const calls = [];
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return response(202, { message: "If eligible, instructions will be sent." });
+    }
+  });
+  await api.verifyEmail("v".repeat(48));
+  await api.requestPasswordReset("writer@example.com");
+  await api.confirmPasswordReset("r".repeat(48), "a-new-password-long-enough");
+  assert.equal(calls[0].url.endsWith("/v1/auth/verify-email"), true);
+  assert.deepEqual(JSON.parse(calls[0].options.body), { token: "v".repeat(48) });
+  assert.equal(calls[1].url.endsWith("/v1/auth/password-reset/request"), true);
+  assert.deepEqual(JSON.parse(calls[1].options.body), { email: "writer@example.com" });
+  assert.equal(calls[2].url.endsWith("/v1/auth/password-reset/confirm"), true);
+  assert.deepEqual(JSON.parse(calls[2].options.body), {
+    token: "r".repeat(48), new_password: "a-new-password-long-enough"
+  });
+  assert.ok(calls.every(call => call.options.headers.Authorization === undefined));
+});
