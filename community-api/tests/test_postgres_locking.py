@@ -195,6 +195,124 @@ def test_block_waits_for_inflight_follow_and_revokes_it(monkeypatch):
             monkeypatch.setattr(main, "notify", original_notify)
 
 
+
+def test_block_waits_for_inflight_friend_acceptance_and_revokes_it(monkeypatch):
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    sender_id = recipient_id = request_id = None
+    acceptance_paused = threading.Event()
+    allow_accept_commit = threading.Event()
+    block_started = threading.Event()
+    block_finished = threading.Event()
+    errors = []
+    accept_thread = block_thread = None
+    original_notify = main.notify
+
+    try:
+        sender = main.User(
+            email=f"accept-a-{suffix}@example.test",
+            username=f"accepta{suffix}",
+            display_name="Accept A",
+            password_hash="test-only",
+        )
+        recipient = main.User(
+            email=f"accept-b-{suffix}@example.test",
+            username=f"acceptb{suffix}",
+            display_name="Accept B",
+            password_hash="test-only",
+        )
+        setup.add_all([sender, recipient])
+        setup.commit()
+        sender_id, recipient_id = sender.id, recipient.id
+        request = main.FriendRequest(sender_id=sender_id, recipient_id=recipient_id, status="pending")
+        setup.add(request)
+        setup.commit()
+        request_id = request.id
+
+        def pause_accept_notification(db, actor_id, recipient_actor_id, kind, object_id=None, related_id=None):
+            original_notify(db, actor_id, recipient_actor_id, kind, object_id, related_id)
+            if kind == "friend_accept":
+                acceptance_paused.set()
+                if not allow_accept_commit.wait(timeout=5):
+                    raise TimeoutError("acceptance test was not released")
+
+        monkeypatch.setattr(main, "notify", pause_accept_notification)
+
+        def run_accept():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, recipient_id)
+                main.accept_friend_request(request_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+
+        def run_block():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, recipient_id)
+                block_started.set()
+                main.block_user(sender_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                block_finished.set()
+                db.close()
+
+        accept_thread = threading.Thread(target=run_accept, daemon=True)
+        accept_thread.start()
+        assert acceptance_paused.wait(timeout=5), "acceptance did not reach its pre-commit pause"
+
+        block_thread = threading.Thread(target=run_block, daemon=True)
+        block_thread.start()
+        assert block_started.wait(timeout=5), "block request did not start"
+        assert not block_finished.wait(timeout=0.3), "block bypassed the in-flight friend-request row lock"
+
+        allow_accept_commit.set()
+        accept_thread.join(timeout=5)
+        block_thread.join(timeout=5)
+        assert not accept_thread.is_alive(), "acceptance transaction did not finish"
+        assert not block_thread.is_alive(), "block transaction did not finish"
+        assert not errors, f"friendship endpoint failed: {errors!r}"
+
+        check = main.SessionLocal()
+        try:
+            final_request = check.get(main.FriendRequest, request_id)
+            assert final_request is not None and final_request.status == "rejected"
+            assert check.scalar(main.select(main.Block.id).where(
+                main.Block.blocker_id == recipient_id, main.Block.blocked_id == sender_id
+            )) is not None
+            assert not main.are_friends(sender_id, recipient_id, check)
+        finally:
+            check.close()
+    finally:
+        allow_accept_commit.set()
+        if accept_thread is not None:
+            accept_thread.join(timeout=5)
+        if block_thread is not None:
+            block_thread.join(timeout=5)
+        try:
+            if sender_id is not None and recipient_id is not None:
+                setup.query(main.Notification).filter(
+                    main.Notification.actor_id.in_([sender_id, recipient_id]),
+                    main.Notification.recipient_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.FriendRequest).filter(
+                    main.FriendRequest.sender_id.in_([sender_id, recipient_id]),
+                    main.FriendRequest.recipient_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Block).filter(
+                    main.Block.blocker_id.in_([sender_id, recipient_id]),
+                    main.Block.blocked_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id.in_([sender_id, recipient_id])).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "notify", original_notify)
+
+
 def test_lock_user_pair_serializes_independent_transactions():
     suffix = uuid.uuid4().hex[:12]
     db = main.SessionLocal()
