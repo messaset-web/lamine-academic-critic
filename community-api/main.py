@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -50,13 +50,13 @@ class Post(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Follow(Base):
     __tablename__="community_follows"
-    __table_args__=(UniqueConstraint("follower_id","followed_id"),)
+    __table_args__=(UniqueConstraint("follower_id","followed_id"),CheckConstraint("follower_id<>followed_id",name="ck_community_follows_not_self"))
     id:Mapped[int]=mapped_column(primary_key=True)
     follower_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     followed_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
 class Block(Base):
     __tablename__="community_blocks"
-    __table_args__=(UniqueConstraint("blocker_id","blocked_id"),)
+    __table_args__=(UniqueConstraint("blocker_id","blocked_id"),CheckConstraint("blocker_id<>blocked_id",name="ck_community_blocks_not_self"))
     id:Mapped[int]=mapped_column(primary_key=True)
     blocker_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     blocked_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
@@ -76,6 +76,7 @@ class Reaction(Base):
     user_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
 class FriendRequest(Base):
     __tablename__="community_friend_requests"
+    __table_args__=(CheckConstraint("sender_id<>recipient_id",name="ck_community_friend_requests_not_self"),CheckConstraint("status IN ('pending','accepted','rejected')",name="ck_community_friend_requests_status"))
     id:Mapped[int]=mapped_column(primary_key=True)
     sender_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
@@ -83,6 +84,7 @@ class FriendRequest(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class DirectMessage(Base):
     __tablename__="community_messages"
+    __table_args__=(CheckConstraint("sender_id<>recipient_id",name="ck_community_messages_not_self"),)
     id:Mapped[int]=mapped_column(primary_key=True)
     sender_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
@@ -90,6 +92,7 @@ class DirectMessage(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
 class Notification(Base):
     __tablename__="community_notifications"
+    __table_args__=(CheckConstraint("kind IN ('follow','comment','like','friend_request','friend_accept','message')",name="ck_community_notifications_kind"),)
     id:Mapped[int]=mapped_column(primary_key=True)
     recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     actor_id:Mapped[int|None]=mapped_column(ForeignKey("community_users.id",ondelete="SET NULL"),nullable=True)
@@ -384,7 +387,7 @@ def list_blocked_users(db:Session=Depends(db_session),user:User=Depends(current_
 def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
     target=db.get(User,target_id)
-    if not target: raise HTTPException(404,"User not found")
+    if not target or not target.is_active: raise HTTPException(404,"User not found")
     if is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
