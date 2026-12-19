@@ -99,6 +99,12 @@ These checks run against an isolated SQLite test database. They are not evidence
 - Do not enable real messaging or uploads in the first text-only release.
 - Do not connect a paid provider, provision a database, or change production without explicit owner approval.
 
+## User-pair relationship serialization (isolated branch)
+
+- Follow creation, friend-request creation, direct-message sending, and block creation acquire the two user rows in ascending ID order with `SELECT ... FOR UPDATE` before rechecking the block/friendship state and writing.
+- Block creation also locks matching pending and accepted friend-request rows before revoking those relationships. This prevents a request acceptance already in progress from leaving an accepted friendship after the block transaction commits, and serializes new follow/request/message writes against a block on PostgreSQL.
+- These locks are effective only on databases that implement row-level locking. SQLite test runs do not prove the concurrency invariant; PostgreSQL integration tests with two independent transactions remain mandatory before release. Unfollow/unblock lifecycle concurrency and broader cross-endpoint race testing remain open review items.
+
 ## Friend-request concurrency invariant (isolated branch)
 
 - A partial unique index enforces at most one pending request for each unordered user pair, including simultaneous requests sent in opposite directions.
