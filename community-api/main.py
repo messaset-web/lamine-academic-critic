@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Generator
+from urllib.parse import urlsplit
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,7 +31,18 @@ password_hash=PasswordHash.recommended()
 DUMMY_PASSWORD_HASH=password_hash.hash("community-dummy-password-never-used")
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
 app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/docs",redoc_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/redoc",openapi_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/openapi.json")
-origins=[x.strip() for x in os.getenv("COMMUNITY_CORS_ORIGINS","").split(",") if x.strip()]
+def parse_cors_origins(raw:str)->list[str]:
+    """Accept explicit browser origins only; never combine wildcard origins with credentials."""
+    origins=[item.strip() for item in raw.split(",") if item.strip()]
+    for origin in origins:
+        parsed=urlsplit(origin)
+        if (origin=="*" or parsed.scheme not in ("http","https") or not parsed.netloc
+            or parsed.path not in ("","/") or parsed.query or parsed.fragment
+            or parsed.username is not None or parsed.password is not None):
+            raise RuntimeError("COMMUNITY_CORS_ORIGINS must contain explicit http(s) origins without paths, credentials, query strings, or wildcards")
+    return origins
+
+origins=parse_cors_origins(os.getenv("COMMUNITY_CORS_ORIGINS",""))
 if origins: app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
 class Base(DeclarativeBase): pass
 class User(Base):
