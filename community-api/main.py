@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select, func, or_, and_, delete
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, select, func, or_, and_, delete
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -38,6 +38,7 @@ class User(Base):
     bio:Mapped[str]=mapped_column(String(500),default="")
     profile_visibility:Mapped[str]=mapped_column(String(16),default="public")
     is_active:Mapped[bool]=mapped_column(Boolean,default=True)
+    token_version:Mapped[int]=mapped_column(Integer,default=0,nullable=False)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Post(Base):
     __tablename__="community_posts"
@@ -172,15 +173,18 @@ def db_session()->Generator[Session,None,None]:
     db=SessionLocal()
     try: yield db
     finally: db.close()
-def token_for(uid:int)->str:
+def token_for(uid:int,version:int=0)->str:
     if len(JWT_SECRET) < 32: raise HTTPException(503,"Authentication secret must contain at least 32 characters")
     now=datetime.now(timezone.utc)
-    return jwt.encode({"sub":str(uid),"iat":now,"exp":now+timedelta(hours=2)},JWT_SECRET,algorithm="HS256")
+    return jwt.encode({"sub":str(uid),"ver":version,"iat":now,"exp":now+timedelta(hours=2)},JWT_SECRET,algorithm="HS256")
 def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User:
-    try: uid=int(jwt.decode(token,JWT_SECRET,algorithms=["HS256"])["sub"])
-    except (jwt.PyJWTError,KeyError,ValueError): raise HTTPException(401,"Invalid or expired session",headers={"WWW-Authenticate":"Bearer"})
+    try:
+        claims=jwt.decode(token,JWT_SECRET,algorithms=["HS256"])
+        uid=int(claims["sub"]); token_version=int(claims.get("ver",0))
+    except (jwt.PyJWTError,KeyError,ValueError,TypeError): raise HTTPException(401,"Invalid or expired session",headers={"WWW-Authenticate":"Bearer"})
     user=db.get(User,uid)
     if not user or not user.is_active: raise HTTPException(401,"Account unavailable")
+    if token_version != user.token_version: raise HTTPException(401,"Session has been revoked",headers={"WWW-Authenticate":"Bearer"})
     return user
 def notify(db:Session,recipient_id:int,actor_id:int|None,kind:str,object_id:int|None=None,related_id:int|None=None)->None:
     if recipient_id!=actor_id:
@@ -219,12 +223,18 @@ def register(data:RegisterIn,db:Session=Depends(db_session)):
     db.add(user)
     try: db.commit()
     except Exception: db.rollback(); raise HTTPException(409,"Account could not be created")
-    return {"user":public_user(user),"access_token":token_for(user.id),"token_type":"bearer","expires_in":7200,"notice":"Testing only: email verification and password recovery are not implemented."}
+    return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200,"notice":"Testing only: email verification and password recovery are not implemented."}
 @app.post("/v1/auth/login")
 def login(data:LoginIn,db:Session=Depends(db_session)):
     user=db.scalar(select(User).where(User.email==str(data.email).lower()))
     if not user or not password_hash.verify(data.password,user.password_hash) or not user.is_active: raise HTTPException(401,"Incorrect email or password")
-    return {"user":public_user(user),"access_token":token_for(user.id),"token_type":"bearer","expires_in":7200}
+    return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200}
+@app.post("/v1/auth/logout",status_code=204)
+def logout(db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Revoke every active bearer token for this account; the client must discard its token."""
+    user.token_version += 1
+    db.commit()
+    return Response(status_code=204)
 @app.get("/v1/me")
 def me(user:User=Depends(current_user)): return public_user(user)
 @app.get("/v1/me/export")
