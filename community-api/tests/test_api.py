@@ -930,3 +930,14 @@ def test_private_profile_fields_are_redacted_in_feed_comments_and_notifications(
     assert activity["actor"]["bio"]==""
     assert "Secret Activity Name" not in str(activity)
     assert "Secret activity biography" not in str(activity)
+
+    assert client.post(
+        f"/v1/users/{client.get('/v1/me',headers=private).json()['id']}/block",headers=reader
+    ).status_code==204
+    blocked=client.get("/v1/me/blocks",headers=reader)
+    assert blocked.status_code==200
+    blocked_private=next(item for item in blocked.json()["items"] if item["username"]=="activityprivate")
+    assert blocked_private["display_name"]=="كاتب خاص"
+    assert blocked_private["bio"]==""
+    assert "Secret Activity Name" not in str(blocked_private)
+    assert "Secret activity biography" not in str(blocked_private)
