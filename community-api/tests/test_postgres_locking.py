@@ -293,6 +293,8 @@ def test_concurrent_moderator_reviews_apply_only_one_decision(monkeypatch):
         assert setup.scalar(main.select(main.func.count(main.ReportAudit.id)).where(
             main.ReportAudit.report_id == report_id
         )) == 1
+        # Another session committed the review; discard this session's cached ORM state.
+        setup.expire_all()
         refreshed = setup.get(main.Report, report_id)
         assert refreshed.status == "reviewed"
     finally:
