@@ -833,6 +833,8 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
     assert client.get("/v1/users/suspendtarget",headers=friend).status_code==404
     assert client.get(f"/v1/messages/{target_id}",headers=friend).status_code==403
     assert client.post(f"/v1/messages/{target_id}",headers=friend,json={"body":"After suspension"}).status_code==403
+    assert client.post(f"/v1/users/{target_id}/follow",headers=friend).status_code==404
+    assert client.post(f"/v1/friend-requests/{target_id}",headers=friend).status_code==404
     # Suspension must also remove public content and notifications generated
     # by the unavailable account from other members' ordinary views.
     assert all(item["id"]!=public_post.json()["id"]

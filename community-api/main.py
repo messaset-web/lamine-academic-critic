@@ -1053,6 +1053,8 @@ def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:
     peer=db.get(User,peer_id)
     if peer_id==user.id or not peer or not peer.is_active: raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     lock_user_pair(db,user.id,peer_id)
+    if not user.is_active or not peer.is_active:
+        raise HTTPException(403,"Messaging requires active accounts, an accepted friendship, and no active block")
     if is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.flush(); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)
     return {"id":msg.id,"sender_id":msg.sender_id,"recipient_id":msg.recipient_id,"body":msg.body,"created_at":msg.created_at}
