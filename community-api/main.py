@@ -44,8 +44,8 @@ def is_production_environment()->bool:
 app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if is_production_environment() else "/docs",redoc_url=None if is_production_environment() else "/redoc",openapi_url=None if is_production_environment() else "/openapi.json")
 
 API_RATE_WINDOW_MINUTES=15
-API_RATE_LIMIT_ALL=600
-API_RATE_LIMIT_WRITES=180
+API_RATE_LIMIT_ALL=int(os.getenv("COMMUNITY_API_RATE_LIMIT_ALL","600"))
+API_RATE_LIMIT_WRITES=int(os.getenv("COMMUNITY_API_RATE_LIMIT_WRITES","180"))
 
 
 def api_rate_limit_keys(remote_host:str,write_request:bool)->list[str]:

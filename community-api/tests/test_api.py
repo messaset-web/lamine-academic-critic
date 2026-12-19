@@ -13,6 +13,12 @@ from fastapi.testclient import TestClient
 import main
 from main import Base, engine, app
 
+# The full API suite intentionally exercises hundreds of requests from one test client.
+os.environ["COMMUNITY_API_RATE_LIMIT_ALL"]="100000"
+os.environ["COMMUNITY_API_RATE_LIMIT_WRITES"]="100000"
+main.API_RATE_LIMIT_ALL=100000
+main.API_RATE_LIMIT_WRITES=100000
+
 Base.metadata.create_all(bind=engine)
 client=TestClient(app)
 
