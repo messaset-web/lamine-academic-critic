@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import hashlib
 import hmac
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Generator
 from urllib.parse import urlsplit
@@ -361,6 +362,9 @@ class MessageIn(BaseModel):
         if not value:
             raise ValueError("Message cannot be empty")
         return value
+class DeleteAccountIn(BaseModel):
+    current_password:str=Field(min_length=1,max_length=128)
+
 class ChangePasswordIn(BaseModel):
     current_password:str=Field(min_length=1,max_length=128)
     new_password:str=Field(min_length=12,max_length=128)
@@ -535,6 +539,8 @@ def register(data:RegisterIn,request:Request,db:Session=Depends(db_session)):
         if sender is None:
             raise HTTPException(503,"Account email delivery is not enabled")
     email=str(data.email).lower(); username=data.username.lower()
+    if username.startswith("deleted-"):
+        raise HTTPException(422,"This username prefix is reserved")
     email_key,ip_key=account_request_keys(email,request.client.host if request.client else "unknown")
     if verified_signup:
         enforce_account_request_limit(db,email_key,ip_key,"register")
@@ -725,6 +731,75 @@ def change_my_password(data:ChangePasswordIn,db:Session=Depends(db_session),user
     locked.token_version += 1
     db.commit()
     return {"message":"Password changed. Please sign in again."}
+def apply_account_deletion(db:Session,user:User)->None:
+    """Anonymize one account and remove its personal activity inside the caller's transaction."""
+    uid=user.id
+    original_email=user.email.strip().lower()
+    post_ids=select(Post.id).where(Post.author_id==uid)
+    comment_ids=select(Comment.id).where(Comment.author_id==uid)
+
+    # Remove notifications that disclose the deleted actor, recipient, or deleted content.
+    db.execute(delete(Notification).where(or_(
+        Notification.recipient_id==uid,
+        Notification.actor_id==uid,
+        and_(Notification.kind.in_(["like","comment"]),Notification.object_id.in_(post_ids)),
+        and_(Notification.kind=="comment",Notification.related_id.in_(comment_ids)),
+    )))
+    db.execute(delete(Comment).where(Comment.author_id==uid))
+    db.execute(delete(Post).where(Post.author_id==uid))
+    db.execute(delete(Reaction).where(Reaction.user_id==uid))
+    db.execute(delete(Follow).where(or_(Follow.follower_id==uid,Follow.followed_id==uid)))
+    db.execute(delete(Block).where(or_(Block.blocker_id==uid,Block.blocked_id==uid)))
+    db.execute(delete(FriendRequest).where(or_(
+        FriendRequest.sender_id==uid,FriendRequest.recipient_id==uid
+    )))
+    db.execute(delete(AccountToken).where(AccountToken.user_id==uid))
+    # Preserve the other participant's conversation rows while erasing authored text.
+    db.execute(update(DirectMessage).where(DirectMessage.sender_id==uid).values(body="[تم حذف محتوى الرسالة]"))
+
+    account_email_key=hmac.new(JWT_SECRET.encode(),("account-email:"+original_email).encode(),hashlib.sha256).hexdigest()
+    login_email_key=hmac.new(JWT_SECRET.encode(),("email:"+original_email).encode(),hashlib.sha256).hexdigest()
+    db.execute(delete(AccountTokenRequest).where(AccountTokenRequest.email_key==account_email_key))
+    db.execute(delete(LoginAttempt).where(LoginAttempt.email_key==login_email_key))
+
+    # Keep the user row as a tombstone so reports and moderator audit foreign keys survive.
+    user.email=f"deleted-{uid}@deleted.invalid"
+    user.username=f"deleted-{uid}"
+    user.display_name="حساب محذوف"
+    user.bio=""
+    user.profile_visibility="private"
+    user.password_hash=password_hash.hash(secrets.token_urlsafe(48))
+    user.is_active=False
+    user.email_verified=False
+    user.token_version+=1
+    user.deleted_at=datetime.now(timezone.utc)
+
+
+@app.delete("/v1/me",status_code=204)
+def delete_my_account(data:DeleteAccountIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Require password re-authentication and commit the complete tombstone atomically."""
+    locked=db.scalar(select(User).where(User.id==user.id).with_for_update()
+        .execution_options(populate_existing=True))
+    if locked is None:
+        raise HTTPException(401,"Account unavailable")
+    # Two requests that authenticated before the first commit converge on one result.
+    if locked.deleted_at is not None:
+        return Response(status_code=204)
+    try:
+        valid=password_hash.verify(data.current_password,locked.password_hash)
+    except Exception:
+        valid=False
+    if not valid:
+        raise HTTPException(400,"Current password is incorrect")
+    try:
+        apply_account_deletion(db,locked)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(500,"Account deletion could not be completed")
+    return Response(status_code=204)
+
+
 @app.get("/v1/me/export")
 def export_my_data(response:Response,db:Session=Depends(db_session),user:User=Depends(current_user)):
     """Return a JSON export scoped exclusively to the authenticated account."""

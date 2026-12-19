@@ -2272,3 +2272,122 @@ def test_message_threads_include_deleted_history_as_read_only():
     assert entry["peer"]["display_name"]=="حساب محذوف"
     history=client.get(f"/v1/messages/{peer_id}",headers=owner)
     assert history.status_code==200 and history.json()["read_only"] is True
+
+
+def test_account_deletion_tombstones_identity_and_preserves_shared_evidence():
+    from main import (SessionLocal, User, Post, Comment, Reaction, Follow, Block,
+        FriendRequest, DirectMessage, Notification, Report, ReportAudit)
+    token=register("erase-me@example.com","erasewriter")
+    peer_token=register("erase-peer@example.com","erasepeer")
+    moderator_token=register("erase-mod@example.com","erasemod")
+    headers={"Authorization":f"Bearer {token}"}
+    peer_headers={"Authorization":f"Bearer {peer_token}"}
+    moderator_id=client.get("/v1/me",headers={"Authorization":f"Bearer {moderator_token}"}).json()["id"]
+    user_id=client.get("/v1/me",headers=headers).json()["id"]
+    peer_id=client.get("/v1/me",headers=peer_headers).json()["id"]
+
+    with SessionLocal() as db:
+        own_post=Post(author_id=user_id,title="Private draft",body="erase this post")
+        peer_post=Post(author_id=peer_id,title="Peer post",body="keep this post")
+        db.add_all([own_post,peer_post]); db.flush()
+        own_comment=Comment(post_id=peer_post.id,author_id=user_id,body="erase this comment")
+        db.add(own_comment); db.flush()
+        report=Report(reporter_id=user_id,target_type="post",target_id=peer_post.id,
+            reason="spam",details="report evidence")
+        db.add(report); db.flush()
+        audit=ReportAudit(report_id=report.id,moderator_id=moderator_id,
+            previous_status="pending",new_status="reviewed",note="moderator evidence")
+        db.add_all([
+            Reaction(post_id=peer_post.id,user_id=user_id),
+            Follow(follower_id=user_id,followed_id=peer_id),
+            Block(blocker_id=peer_id,blocked_id=user_id),
+            FriendRequest(sender_id=user_id,recipient_id=peer_id,status="rejected"),
+            DirectMessage(sender_id=user_id,recipient_id=peer_id,body="erase my message"),
+            DirectMessage(sender_id=peer_id,recipient_id=user_id,body="keep peer message"),
+            Notification(recipient_id=peer_id,actor_id=user_id,kind="comment",object_id=peer_post.id,related_id=own_comment.id),
+            Notification(recipient_id=user_id,actor_id=peer_id,kind="follow"),
+            audit,
+        ])
+        db.commit()
+        own_post_id=own_post.id
+        peer_post_id=peer_post.id
+        own_comment_id=own_comment.id
+        report_id=report.id
+        audit_id=audit.id
+
+    wrong=client.delete("/v1/me",headers=headers,json={"current_password":"wrong-password-123"})
+    assert wrong.status_code==400
+    assert client.get("/v1/me",headers=headers).status_code==200
+
+    deleted=client.request("DELETE","/v1/me",headers=headers,json={"current_password":"strong-test-password-123"})
+    assert deleted.status_code==204
+    assert client.get("/v1/me",headers=headers).status_code==401
+    assert client.get("/v1/me/export",headers=headers).status_code==401
+    assert client.post("/v1/auth/login",json={"email":"erase-me@example.com","password":"strong-test-password-123"}).status_code==401
+
+    with SessionLocal() as db:
+        tombstone=db.get(User,user_id)
+        assert tombstone.deleted_at is not None and tombstone.is_active is False
+        assert tombstone.email==f"deleted-{user_id}@deleted.invalid"
+        assert tombstone.username==f"deleted-{user_id}"
+        assert tombstone.display_name=="حساب محذوف"
+        assert tombstone.bio=="" and tombstone.profile_visibility=="private"
+        assert db.get(Post,own_post_id) is None
+        assert db.get(Comment,own_comment_id) is None
+        assert db.get(Post,peer_post_id) is not None
+        assert db.scalar(select(Reaction.id).where(Reaction.user_id==user_id)) is None
+        assert db.scalar(select(Follow.id).where(Follow.follower_id==user_id)) is None
+        assert db.scalar(select(Block.id).where(Block.blocked_id==user_id)) is None
+        assert db.scalar(select(FriendRequest.id).where(FriendRequest.sender_id==user_id)) is None
+        messages=db.scalars(select(DirectMessage).where(
+            (DirectMessage.sender_id==user_id)|(DirectMessage.recipient_id==user_id)
+        ).order_by(DirectMessage.id)).all()
+        assert [m.body for m in messages]==["[تم حذف محتوى الرسالة]","keep peer message"]
+        assert db.scalar(select(Notification.id).where(
+            (Notification.recipient_id==user_id)|(Notification.actor_id==user_id)
+        )) is None
+        assert db.get(Report,report_id).reporter_id==user_id
+        assert db.get(ReportAudit,audit_id).moderator_id==moderator_id
+
+    reused=client.post("/v1/auth/register",json={
+        "email":"erase-me@example.com","username":"erasewriter",
+        "display_name":"Replacement Writer","password":"strong-test-password-456"
+    })
+    assert reused.status_code==201, reused.text
+    reserved=client.post("/v1/auth/register",json={
+        "email":"reserved@example.com","username":f"deleted-{user_id}",
+        "display_name":"Reserved Name","password":"strong-test-password-456"
+    })
+    assert reserved.status_code==422
+
+
+def test_account_deletion_rolls_back_every_change_on_failure(monkeypatch):
+    from main import SessionLocal, User, Post, DirectMessage
+    token=register("rollback-delete@example.com","rollbackwriter")
+    peer_token=register("rollback-peer@example.com","rollbackpeer")
+    headers={"Authorization":f"Bearer {token}"}
+    user_id=client.get("/v1/me",headers=headers).json()["id"]
+    peer_id=client.get("/v1/me",headers={"Authorization":f"Bearer {peer_token}"}).json()["id"]
+    with SessionLocal() as db:
+        post=Post(author_id=user_id,title="Keep me",body="must survive rollback")
+        db.add(post); db.flush()
+        message=DirectMessage(sender_id=user_id,recipient_id=peer_id,body="must remain intact")
+        db.add(message); db.commit()
+        post_id=post.id
+        message_id=message.id
+
+    original=main.apply_account_deletion
+    def fail_after_mutations(db,user):
+        original(db,user)
+        raise RuntimeError("injected deletion failure")
+    monkeypatch.setattr(main,"apply_account_deletion",fail_after_mutations)
+    response=client.request("DELETE","/v1/me",headers=headers,json={
+        "current_password":"strong-test-password-123"
+    })
+    assert response.status_code==500
+    assert client.get("/v1/me",headers=headers).status_code==200
+    with SessionLocal() as db:
+        account=db.get(User,user_id)
+        assert account.deleted_at is None and account.is_active is True
+        assert db.get(Post,post_id) is not None
+        assert db.get(DirectMessage,message_id).body=="must remain intact"

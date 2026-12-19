@@ -33,7 +33,7 @@ The release blockers and required evidence are tracked in [the pre-launch checkl
 
 ## Remaining implementation and operational work
 
-The following are still incomplete or not yet operationally verified: general-purpose rate limiting across all API routes; trusted moderator onboarding and identity-verification procedures (moderator endpoints are closed by default and require an explicit server-side ID allowlist); media uploads; permanent account deletion; production database provisioning and migration/restore drills; real SMTP delivery; and hosted browser-to-API end-to-end verification. Authenticated JSON export is implemented at `GET /v1/me/export`. Automated tests cover the implemented authentication flows, but no real mail provider or hosted community API has been configured. Public registration must remain closed until the operational launch gates are satisfied.
+The following are still incomplete or not yet operationally verified: general-purpose rate limiting across all API routes; trusted moderator onboarding and identity-verification procedures (moderator endpoints are closed by default and require an explicit server-side ID allowlist); media uploads; production database provisioning and migration/restore drills; real SMTP delivery; and hosted browser-to-API end-to-end verification. Authenticated JSON export is implemented at `GET /v1/me/export`. Automated tests cover the implemented authentication flows, but no real mail provider or hosted community API has been configured. Public registration must remain closed until the operational launch gates are satisfied.
 
 ## Configuration
 
@@ -102,7 +102,7 @@ The current schema adds nullable `community_notifications.related_id` and non-nu
 
 - `GET /v1/me/export` returns a JSON export scoped to the authenticated account, including profile data, authored posts/comments, reactions, relationships, participant messages, received notifications, reports filed, and blocks.
 - The export includes conversation messages where the requester is either participant; those shared records can contain another participant's text. Moderator-only audit notes and internal security logs are excluded.
-- Permanent account deletion is **not implemented**. Do not hard-delete a user row: current foreign-key cascades could destroy shared conversation history and moderation records. See `docs/community-account-data-lifecycle.md` for the required tombstone, content, messaging, report-retention, backup-expiry, and release-gate policy.
+- Permanent account deletion is implemented in the isolated branch as an authenticated, password-reconfirmed tombstone transaction. The `DELETE /v1/me` endpoint requires the current password, anonymizes the user row, removes authored content and relationships, redacts authored direct messages, and retains reports and moderator audit references. Its implementation has automated rollback coverage but still requires PostgreSQL operational verification. Do not hard-delete a user row. See `docs/community-account-data-lifecycle.md` for the required tombstone, content, messaging, report-retention, backup-expiry, and release-gate policy.
 
 
 ## Browser-origin security
