@@ -172,3 +172,11 @@ test("API client exposes an authenticated requester-scoped account export", asyn
   const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
   assert.match(client, /exportMyData\(\)\s*\{\s*return this\.request\("\/v1\/me\/export"\);\s*\}/);
 });
+
+test("API demo lets an authenticated writer download their own account export", () => {
+  assert.match(mode, /id="api-export-data"/);
+  assert.match(mode, /state\.api\.exportMyData\(\)/);
+  assert.match(mode, /new Blob\(\[JSON\.stringify\(data, null, 2\)\]/);
+  assert.match(mode, /literary-community-account-export\.json/);
+  assert.match(mode, /احفظه في مكان آمن/);
+});
