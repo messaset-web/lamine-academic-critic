@@ -142,11 +142,12 @@ test('reset restores the previous in-memory state when storage write fails', () 
   const previous = { posts: [{ id: 'important', body: 'Keep me' }] };
   const reset = new Function(
     'state', 'seed', 'normalizeState', 'save', 'render', 'view',
-    script.slice(start, end) + '; return resetDemoState;'
+    script.slice(start, end) + '; return { resetDemoState, getState: () => state };'
   )(
     previous, seed, raw => ({ ...raw, posts: [] }), () => false, () => {},
     'library'
   );
-  assert.equal(reset(), false);
-  assert.deepEqual(previous.posts, [{ id: 'important', body: 'Keep me' }]);
+  assert.equal(reset.resetDemoState(), false);
+  assert.equal(reset.getState(), previous);
+  assert.deepEqual(reset.getState().posts, [{ id: 'important', body: 'Keep me' }]);
 });
