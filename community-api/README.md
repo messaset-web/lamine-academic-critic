@@ -32,3 +32,9 @@ Install dependencies, apply schema.sql to the dedicated database, then run: uvic
 Health check: /healthz. FastAPI docs are enabled for isolated development and must be disabled or protected before public production use.
 
 This is a backend foundation, not a finished social network. The existing community demo stays unchanged. Do not merge this branch into main or point the critic service at this API/database.
+
+
+### Writer discovery
+- `GET /v1/discover/writers?limit=20` suggests active writers using mutual follows and public literary activity.
+- The endpoint excludes the authenticated user, accounts already followed, and accepted friends; private profiles are omitted unless their visibility permits the viewer.
+- Suggestions are bounded to a recent candidate window and return the reason, mutual-connection count, and public-post count. No inferred interests or private-post content is used.
