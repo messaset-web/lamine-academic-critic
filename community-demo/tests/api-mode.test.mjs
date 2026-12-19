@@ -168,6 +168,15 @@ test("notification actors link to their privacy-aware writer profiles", async ()
   assert.match(mode, /showWriterProfile\(item\.actor\.username\)/);
 });
 
+test("API client exposes server-side logout and the UI reports whether revocation succeeded", async () => {
+  const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
+  assert.match(client, /async logout\(\)[\s\S]*request\("\/v1\/auth\/logout", \{ method: "POST" \}\)[\s\S]*finally \{ this\.clearSession\(\); \}/);
+  assert.match(mode, /await state\.api\.logout\(\)/);
+  assert.match(mode, /remoteRevoked/);
+  assert.match(mode, /تم إبطال جميع جلسات هذا الحساب/);
+  assert.match(mode, /قد يظل صالحًا حتى انتهاء مدته/);
+});
+
 test("API client exposes an authenticated requester-scoped account export", async () => {
   const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
   assert.match(client, /exportMyData\(\)\s*\{\s*return this\.request\("\/v1\/me\/export"\);\s*\}/);
