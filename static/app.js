@@ -273,7 +273,7 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
       if (Array.isArray(audit.audit) && audit.audit.length) {
         const patterns = document.createElement("p");
         patterns.className = "source-note";
-        patterns.textContent = "الأوزان الصوتية المستخرجة آلياً (⏑ قصير، – طويل): "
+        patterns.textContent = "المقاطع الصوتية بحسب الحركات المكتوبة (⏑ قصير، – طويل؛ الوقف يحتاج فحصاً منفصلاً): "
           + audit.audit.map((item) => {
             const sadr = item.sadr && item.sadr.syllable_pattern
               ? item.sadr.syllable_pattern : "الصدر غير محسوم";
