@@ -443,13 +443,16 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
   async function loadFriends() {
     const graph = await state.api.socialGraph({ limit: 100 });
     if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error("The API returned an invalid social graph");
-    const friendIds = new Set(graph.edges.filter(edge => edge.type === "friend").map(edge => edge.source === state.profile.id ? edge.target : edge.source));
+    const currentUserId = Number(state.profile.id);
+    const friendIds = new Set(graph.edges.filter(edge => edge.type === "friend").map(edge =>
+      Number(edge.source) === currentUserId ? Number(edge.target) : Number(edge.source)
+    ));
     const select = $("api-message-peer");
     const selected = select.value;
     select.replaceChildren();
     const placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "اختر صديقًا"; select.append(placeholder);
     for (const person of graph.nodes) {
-      if (!friendIds.has(person.id)) continue;
+      if (!friendIds.has(Number(person.id))) continue;
       const option = document.createElement("option"); option.value = String(person.id);
       option.textContent = person.display_name || person.username || ("كاتب #" + person.id);
       select.append(option);
