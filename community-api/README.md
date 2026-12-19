@@ -1,11 +1,11 @@
 # Literary Community API — isolated backend foundation
 
-This service is separate from the critic app and the browser-only demo. It is not connected to the demo UI and is not deployed publicly.
+This service is separate from the critic app. The demo has an opt-in API mode (`?mode=api`) that can connect to a manually entered API URL; the backend is not deployed publicly, and hosted end-to-end operation has not been verified.
 
 ## First backend slice
 
 - PostgreSQL-backed accounts with Argon2 password hashing.
-- Short-lived signed bearer tokens (2 hours).
+- Short-lived signed bearer tokens (2 hours), with account-wide server-side revocation through `POST /v1/auth/logout` using a token-version counter.
 - Editable writer profiles with public, followers-only, friends-only, and private visibility.
 - Literary post creation and paginated feed.
 - Paginated comment reads that enforce parent-post visibility and hide moderation-hidden comments from unrelated readers.
@@ -23,7 +23,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 
 ## Not implemented yet
 
-Email verification, password reset, global API rate limiting, moderator account provisioning, media uploads, permanent account deletion, backups/restore drills, and frontend integration. Authenticated JSON export is implemented at `GET /v1/me/export`. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+Email verification, password reset, global API rate limiting, trusted moderator account provisioning, media uploads, permanent account deletion, backups/restore drills, and hosted end-to-end verification remain unimplemented. Authenticated JSON export is implemented at `GET /v1/me/export`. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
 
 ## Configuration
 
@@ -65,14 +65,14 @@ Security properties of this adapter:
 - Requests use `credentials: "omit"`, `cache: "no-store"`, and reject redirects.
 - The configured API URL must use HTTPS outside localhost.
 - Request timeouts and response-format checks are enforced.
-- The adapter does not activate registration, persist a session, or connect the existing localStorage demo automatically.
+- The bearer token is not persisted across page reloads. The opt-in `?mode=api` screen provides login and calls the backend logout endpoint; logout increments the account token version and revokes all previously issued tokens for that account. If the server cannot be reached during logout, the browser still clears its local token, but remote revocation is not confirmed.
 
-This is an integration building block, not completed end-to-end integration. Before the demo uses it, the app needs an explicit login/session UI, a trusted API-origin configuration, API response mapping, loading/error states, and browser-to-API integration tests. Keep the current local demo behavior clearly labelled until those checks pass. Never store the bearer token in localStorage or expose server secrets in this module.
+This remains an isolated integration mode, not a publicly available community service. The API URL is entered manually and the default local demo behavior remains unchanged. Browser regression tests cover the adapter and UI logic, but real browser-to-hosted-API verification is still required before public use. Never store the bearer token in localStorage or expose server secrets in this module.
 
 
 ### Notification reference migration
 
-The current schema adds nullable `community_notifications.related_id`. Apply the updated `schema.sql` to an existing dedicated community database before deploying this API version. New comment notifications populate `object_id` with the parent post ID and `related_id` with the comment ID. Older comment notifications have `related_id = NULL`; they remain compatible with post-level cleanup but cannot be individually identified for comment-only cleanup. Do not run this migration against the critic application's database.
+The current schema adds nullable `community_notifications.related_id` and non-null `community_users.token_version` (default `0`). Apply the updated `schema.sql` to an existing dedicated community database before deploying this API version. New comment notifications populate `object_id` with the parent post ID and `related_id` with the comment ID. Older comment notifications have `related_id = NULL`; they remain compatible with post-level cleanup but cannot be individually identified for comment-only cleanup. Do not run this migration against the critic application's database.
 
 
 ### Account data export and deletion boundary
