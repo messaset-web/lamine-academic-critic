@@ -436,3 +436,17 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
         json={"status":"actioned","note":"Impersonation confirmed; account suspended."})
     assert acted.status_code==200, acted.text
     assert client.get("/v1/me",headers=target).status_code==401
+
+
+def test_login_rejects_deactivated_accounts():
+    from main import SessionLocal, User
+    token=register("disabled-login@example.com","disabledlogin")
+    with SessionLocal() as db:
+        user=db.query(User).filter(User.email=="disabled-login@example.com").one()
+        user.is_active=False
+        db.commit()
+    response=client.post("/v1/auth/login",json={"email":"disabled-login@example.com","password":"strong-test-password-123"})
+    assert response.status_code==401
+    assert response.json()["detail"]=="Incorrect email or password"
+    # A previously issued token is also rejected after account deactivation.
+    assert client.get("/v1/me",headers={"Authorization":f"Bearer {token}"}).status_code==401
