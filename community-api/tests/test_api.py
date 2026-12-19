@@ -1740,3 +1740,45 @@ def test_private_profiles_are_excluded_from_discovery_and_social_graph():
     assert all(edge["source"]!=private_id and edge["target"]!=private_id
         for edge in graph.json()["edges"])
     assert viewer_id in [node["id"] for node in graph.json()["nodes"]]
+
+def test_deleted_report_target_can_be_dismissed_with_attributed_audit(monkeypatch):
+    """A dangling polymorphic target cannot be actioned but can be closed transparently."""
+    reporter_token=register("staletargetreporter@example.com","staletargetreporter")
+    author_token=register("staletargetauthor@example.com","staletargetauthor")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    post=client.post("/v1/posts",headers=author,json={
+        "body":"Target will be deleted after report submission","visibility":"public"
+    })
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+    created=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"post","target_id":post_id,"reason":"spam"
+    })
+    assert created.status_code==201, created.text
+    report_id=created.json()["id"]
+    moderator_id=client.get("/v1/me",headers=reporter).json()["id"]
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(moderator_id))
+
+    deleted=client.delete(f"/v1/posts/{post_id}",headers=author)
+    assert deleted.status_code==204, deleted.text
+
+    # The missing target must never be marked actioned; the moderator can still
+    # close the stale report with an explicit dismissal and durable audit entry.
+    actioned=client.patch(f"/v1/moderation/reports/{report_id}",headers=reporter,
+        json={"status":"actioned","note":"Target disappeared."})
+    assert actioned.status_code==409, actioned.text
+    dismissed=client.patch(f"/v1/moderation/reports/{report_id}",headers=reporter,
+        json={"status":"dismissed","note":"Target was deleted before review."})
+    assert dismissed.status_code==200, dismissed.text
+    assert dismissed.json()["status"]=="dismissed"
+
+    audit=client.get(f"/v1/moderation/reports/{report_id}/audit",headers=reporter)
+    assert audit.status_code==200, audit.text
+    assert audit.json()["items"]==[{
+        **audit.json()["items"][0],
+        "moderator":{"id":moderator_id,"username":"staletargetreporter","display_name":"staletargetreporter"},
+        "previous_status":"pending",
+        "new_status":"dismissed",
+        "note":"Target was deleted before review.",
+    }]
