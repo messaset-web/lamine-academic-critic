@@ -1065,3 +1065,20 @@ def test_unknown_email_login_still_performs_dummy_password_verification(monkeypa
     assert response.status_code == 401
     assert response.json()["detail"] == "Incorrect email or password"
     assert verified_hashes == [main.DUMMY_PASSWORD_HASH]
+
+
+
+def test_unknown_email_and_wrong_password_return_same_login_error():
+    register("loginuniform@example.com", "loginuniform")
+    unknown = client.post("/v1/auth/login", json={
+        "email": "absent-login@example.com",
+        "password": "wrong-password-123"
+    })
+    wrong_password = client.post("/v1/auth/login", json={
+        "email": "loginuniform@example.com",
+        "password": "wrong-password-123"
+    })
+    assert unknown.status_code == wrong_password.status_code == 401
+    assert unknown.json() == wrong_password.json() == {
+        "detail": "Incorrect email or password"
+    }
