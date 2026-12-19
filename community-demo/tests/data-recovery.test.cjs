@@ -322,7 +322,8 @@ test("account erasure removes only the demo user data and preserves unrelated co
     reports: [
       { id: 'r1', reporter: 'me', postId: 'theirs', reason: 'Mine' },
       { id: 'r2', reporter: 'p1', postId: 'mine', reason: 'About my work' },
-      { id: 'r3', reporter: 'p1', postId: 'theirs', reason: 'Unrelated' }
+      { id: 'r3', reporter: 'p1', postId: 'theirs', reason: 'Unrelated' },
+      { id: 'r4', reporter: 'p1', targetType: 'comment', targetId: 'theirs:c1', commentId: 'c1', postId: 'theirs', reason: 'Report about erased comment' }
     ],
     friendRequests: [{ id: 'f1', from: 'p1', to: 'me', status: 'pending' }],
     friendships: [{ a: 'me', b: 'p1' }]
