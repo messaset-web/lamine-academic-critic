@@ -749,7 +749,7 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
         db.rollback()
         raise HTTPException(409,"You already submitted a pending report for this item")
     db.refresh(report)
-    return {"id":report.id,"status":report.status,"notice":"Report received; moderator review tools are not yet available."}
+    return {"id":report.id,"status":report.status,"notice":"Report received and queued for moderator review."}
 
 @app.get("/v1/moderation/reports")
 def moderation_reports(status:str|None=None,limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):

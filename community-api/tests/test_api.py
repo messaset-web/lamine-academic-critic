@@ -666,6 +666,7 @@ def test_reports_accept_valid_visible_targets_and_reject_duplicates_or_private_t
     created=client.post("/v1/reports",headers=reporter,json=payload)
     assert created.status_code==201, created.text
     assert created.json()["status"]=="pending"
+    assert created.json()["notice"]=="Report received and queued for moderator review."
     assert client.post("/v1/reports",headers=reporter,json=payload).status_code==409
 
     private=client.post("/v1/posts",headers=author,json={"body":"Private work","visibility":"private"})
