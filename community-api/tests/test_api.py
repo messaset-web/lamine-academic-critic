@@ -149,6 +149,34 @@ def test_notifications_are_private_and_can_be_marked_read():
     assert all(item["is_read"] for item in refreshed.json()["items"])
 
 
+def test_recommended_feed_prioritizes_relationships_and_respects_visibility():
+    viewer_token=register("rankviewer@example.com","rankviewer")
+    stranger_token=register("rankstranger@example.com","rankstranger")
+    followed_token=register("rankfollowed@example.com","rankfollowed")
+    viewer={"Authorization":f"Bearer {viewer_token}"}
+    stranger={"Authorization":f"Bearer {stranger_token}"}
+    followed={"Authorization":f"Bearer {followed_token}"}
+    followed_id=client.get("/v1/me",headers=followed).json()["id"]
+    assert client.post(f"/v1/users/{followed_id}/follow",headers=viewer).status_code==204
+
+    stranger_post=client.post("/v1/posts",headers=stranger,json={"title":"Stranger post","body":"A public text","visibility":"public"})
+    followed_post=client.post("/v1/posts",headers=followed,json={"title":"Followed post","body":"A public text","visibility":"public"})
+    private_post=client.post("/v1/posts",headers=stranger,json={"title":"Private post","body":"Not for viewer","visibility":"private"})
+    assert all(r.status_code==201 for r in (stranger_post,followed_post,private_post))
+    result=client.get("/v1/feed/recommended?limit=20",headers=viewer)
+    assert result.status_code==200, result.text
+    data=result.json()
+    ids=[item["id"] for item in data["items"]]
+    assert followed_post.json()["id"] in ids
+    assert stranger_post.json()["id"] in ids
+    assert private_post.json()["id"] not in ids
+    assert ids.index(followed_post.json()["id"]) < ids.index(stranger_post.json()["id"])
+    followed_item=next(item for item in data["items"] if item["id"]==followed_post.json()["id"])
+    assert followed_item["ranking"]["signals"]["relationship"]==3.0
+    assert data["algorithm"]=="relationship-engagement-recency-v1"
+    assert data["candidate_window"]==200
+
+
 def test_social_graph_returns_relationship_edges_without_private_profile_leaks():
     me_token=register("graphme@example.com","graphme")
     followed_token=register("graphfollowed@example.com","graphfollowed")
