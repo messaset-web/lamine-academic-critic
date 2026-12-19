@@ -136,3 +136,9 @@ The live demo is a single-browser localStorage simulation. Its JavaScript checks
 - Login uses a dummy password hash when the email is unknown and returns the same generic denial for unknown accounts, wrong passwords, and inactive accounts.
 - If a stored password hash is malformed or unsupported, login fails closed with the same generic 401 response after a dummy verification; it must not leak a hash-format error as a server exception.
 - Regression coverage verifies the malformed-hash path. These controls reduce account-enumeration signals but do not replace persistent rate limiting or make timing behavior constant-time.
+
+## Runtime health and readiness
+
+- `GET /healthz` is a lightweight liveness signal only; it does not claim the database is reachable.
+- `GET /readyz` executes a trivial database query and returns 503 when the configured database cannot be reached. Hosting health checks should use readiness when routing traffic requires database availability, while liveness should not restart a process solely because the database is temporarily unavailable.
+- Regression coverage verifies both probes against the isolated test database. Hosted PostgreSQL connectivity and deployment health remain unverified until an approved deployment exists.
