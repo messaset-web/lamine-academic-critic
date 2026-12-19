@@ -364,8 +364,10 @@ def test_discovery_and_recommendation_ignore_moderation_hidden_activity():
 
     discovery=client.get("/v1/discover/writers",headers=viewer)
     assert discovery.status_code==200, discovery.text
-    assert all(item["user"]["id"]!=client.get("/v1/me",headers=author).json()["id"]
-        for item in discovery.json()["items"])
+    author_id=client.get("/v1/me",headers=author).json()["id"]
+    discovered_author=next(item for item in discovery.json()["items"]
+        if item["user"]["id"]==author_id)
+    assert discovered_author["public_posts"]==1
 
     recommended=client.get("/v1/feed/recommended?limit=20",headers=viewer)
     assert recommended.status_code==200, recommended.text
