@@ -332,7 +332,7 @@ test("account erasure removes only the demo user data and preserves unrelated co
   const result = h.getState();
   assert.deepEqual(result.posts.map(p => p.id), ['theirs']);
   assert.deepEqual(result.posts[0].comments.map(x => x.id), ['c2']);
-  assert.equal(result.posts[0].likes, 2, 'the erased user's like is removed without touching other likes');
+  assert.equal(result.posts[0].likes, 2, "the erased user like is removed without touching other likes");
   assert.deepEqual(result.trash, []);
   assert.deepEqual(result.messages, []);
   assert.deepEqual(result.notifications.map(x => x.id), ['n3']);
