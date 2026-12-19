@@ -9,6 +9,7 @@ from typing import Generator
 from urllib.parse import urlsplit
 import jwt
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
@@ -936,7 +937,7 @@ def export_my_data(db:Session=Depends(db_session),user:User=Depends(current_user
         "exclusions":["Moderator-only audit notes and internal security logs are not included.",
             "Messages are shared conversation records and may contain another participant's content."]
     }
-    result=JSONResponse(content=data,headers={
+    result=JSONResponse(content=jsonable_encoder(data),headers={
         "Cache-Control":"private, no-store, max-age=0",
         "Pragma":"no-cache",
         "X-Content-Type-Options":"nosniff",
