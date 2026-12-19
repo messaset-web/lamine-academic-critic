@@ -74,27 +74,89 @@ def _prosody_structure(text):
     return pairs, warnings
 
 
-def _prosody_vocalization_audit(hemistich):
-    """Conservative coverage audit; never invent missing short vowels."""
-    letters = 0
-    marked = 0
-    shaddas = 0
-    sukun = 0
-    tanween = 0
-    for char in hemistich:
-        if ARABIC_LETTERS.fullmatch(char):
-            letters += 1
-    for match in re.finditer(r"([\u0621-\u063A\u0641-\u064A\u066E-\u06D3])([\u064B-\u065F\u0670]*)", hemistich):
-        marks = match.group(2)
-        if any(mark in marks for mark in SHORT_VOWELS) or SUKUN in marks or any(mark in marks for mark in TANWEEN):
-            marked += 1
+def _prosody_syllable_pattern(hemistich):
+    """Derive a cautious syllable-weight sequence from explicitly vocalized Arabic.
+
+    This is a phonetic aid, not a meter classifier. Ambiguous or incompletely
+    vocalized material returns no pattern rather than an invented reading.
+    """
+    tokens = re.findall(
+        r"([\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3])([\\u064B-\\u065F\\u0670]*)",
+        unicodedata.normalize("NFC", hemistich or "")
+    )
+    if not tokens:
+        return {"pattern": None, "syllables": [], "reason": "لا توجد حروف عربية قابلة للتقطيع."}
+
+    phonemes = []
+    for index, (letter, marks) in enumerate(tokens):
+        if letter in "اىوي" and not marks and phonemes and phonemes[-1] == "V":
+            previous = tokens[index - 1][1] if index else ""
+            compatible = (
+                (letter in "اى" and "َ" in previous)
+                or (letter == "و" and "ُ" in previous)
+                or (letter == "ي" and "ِ" in previous)
+            )
+            if compatible:
+                phonemes[-1] = "L"
+                continue
+
+        has_short = any(mark in marks for mark in SHORT_VOWELS)
+        has_tanween = any(mark in marks for mark in TANWEEN)
+        has_sukun = SUKUN in marks
+        if not (has_short or has_tanween or has_sukun):
+            return {"pattern": None, "syllables": [], "reason": "توجد حروف لا يظهر ضبطها؛ لا يمكن تثبيت القراءة الصوتية."}
+
+        phonemes.append("C")
         if SHADDA in marks:
-            shaddas += 1
-        if SUKUN in marks:
-            sukun += 1
-        if any(mark in marks for mark in TANWEEN):
-            tanween += 1
+            phonemes.append("C")
+        if has_short or has_tanween:
+            phonemes.append("V")
+        if has_tanween:
+            phonemes.append("C")
+
+    syllables = []
+    index = 0
+    while index < len(phonemes):
+        if phonemes[index] != "C" or index + 1 >= len(phonemes) or phonemes[index + 1] not in ("V", "L"):
+            if index == len(phonemes) - 1 and phonemes[index] == "C" and syllables:
+                syllables[-1] = "–"
+                break
+            return {"pattern": None, "syllables": [], "reason": "تعذر تقسيم السلسلة الصوتية إلى مقاطع عربية سليمة."}
+        nucleus = phonemes[index + 1]
+        if nucleus == "L":
+            syllables.append("–")
+            index += 2
+        else:
+            syllables.append("⏑")
+            index += 2
+            if index < len(phonemes) and phonemes[index] == "C":
+                syllables[-1] = "–"
+                index += 1
+                if index == len(phonemes) - 1 and phonemes[index] == "C":
+                    syllables[-1] = "–"
+                    index += 1
+
+    return {"pattern": "".join(syllables), "syllables": syllables, "reason": None}
+
+
+def _prosody_vocalization_audit(hemistich):
+    """Audit diacritic coverage and expose a pattern only when parsing is safe."""
+    tokens = re.findall(
+        r"([\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3])([\\u064B-\\u065F\\u0670]*)",
+        unicodedata.normalize("NFC", hemistich or "")
+    )
+    syllabification = _prosody_syllable_pattern(hemistich)
+    shaddas = sum(SHADDA in marks for _, marks in tokens)
+    sukun = sum(SUKUN in marks for _, marks in tokens)
+    tanween = sum(any(mark in marks for mark in TANWEEN) for _, marks in tokens)
+    marked = sum(
+        any(mark in marks for mark in SHORT_VOWELS) or SUKUN in marks
+        or any(mark in marks for mark in TANWEEN)
+        for _, marks in tokens
+    )
+    letters = len(tokens)
     ratio = round(marked / letters, 3) if letters else 0.0
+    complete = syllabification["pattern"] is not None
     return {
         "arabic_letters": letters,
         "explicitly_vocalized_letters": marked,
@@ -102,8 +164,11 @@ def _prosody_vocalization_audit(hemistich):
         "shadda_count": shaddas,
         "sukun_count": sukun,
         "tanween_count": tanween,
-        "fully_vocalized": bool(letters and marked == letters),
-        "complete_diacritic_coverage": bool(letters and marked == letters)
+        "fully_vocalized": complete,
+        "complete_diacritic_coverage": complete,
+        "syllable_pattern": syllabification["pattern"],
+        "syllables": syllabification["syllables"],
+        "syllabification_reason": syllabification["reason"]
     }
 
 
