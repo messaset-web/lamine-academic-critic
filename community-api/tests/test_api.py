@@ -1642,6 +1642,9 @@ def test_private_profiles_are_excluded_from_discovery_and_social_graph():
     private_id=client.get("/v1/me",headers=private).json()["id"]
     viewer_id=client.get("/v1/me",headers=viewer).json()["id"]
 
+    # Establish an incoming follow edge while the profile is still public;
+    # then make it private to test that graph/discovery re-check current privacy.
+    assert client.post(f"/v1/users/{private_id}/follow",headers=viewer).status_code==204
     assert client.patch("/v1/me",headers=private,json={
         "display_name":"Hidden Writer Name",
         "bio":"Private biography",
@@ -1652,9 +1655,6 @@ def test_private_profiles_are_excluded_from_discovery_and_social_graph():
         "visibility":"public",
     })
     assert post.status_code==201
-    # Create an incoming follow edge so the graph must apply profile privacy,
-    # rather than simply omitting users with no relationship.
-    assert client.post(f"/v1/users/{private_id}/follow",headers=viewer).status_code==204
 
     discovery=client.get("/v1/discover/writers",headers=viewer)
     assert discovery.status_code==200, discovery.text
