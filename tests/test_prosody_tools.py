@@ -17,6 +17,65 @@ class ProsodyToolsTests(unittest.TestCase):
         response = self.client.post("/api/prosody", json={"text": "هذا بيت واحد في سطر واحد"})
         self.assertEqual(response.status_code, 400)
 
+    def test_explicit_tashteer_is_parsed_without_guessing(self):
+        structure, error = prosody_tools._prosody_preflight(
+            "قَدْ أَتَى | وَفِي الْقَلْبِ نُورٌ"
+        )
+        self.assertIsNone(error)
+        self.assertEqual(structure["bayt_count"], 1)
+        self.assertEqual(structure["pairs"][0]["boundary"], "explicit")
+        self.assertEqual(structure["pairs"][0]["sadr"], "قَدْ أَتَى")
+        self.assertEqual(structure["pairs"][0]["ajuz"], "وَفِي الْقَلْبِ نُورٌ")
+
+    def test_malformed_explicit_hemistich_is_rejected_not_dropped(self):
+        structure, warnings = prosody_tools._prosody_structure(
+            "صدر صحيح | عجز صحيح\nسطر بلا فاصل"
+        )
+        self.assertEqual(structure, [])
+        self.assertTrue(warnings)
+
+    def test_two_lines_are_paired_as_hemistichs_with_warning(self):
+        structure, error = prosody_tools._prosody_preflight(
+            "قَدْ أَتَى شِعْرٌ\nوَفِي الْقَلْبِ نُورٌ"
+        )
+        self.assertIsNone(error)
+        self.assertEqual(structure["bayt_count"], 1)
+        self.assertEqual(structure["pairs"][0]["boundary"], "paired_lines")
+        self.assertTrue(structure["warnings"])
+
+    def test_odd_number_of_lines_is_flagged(self):
+        structure, error = prosody_tools._prosody_preflight(
+            "قَدْ أَتَى شِعْرٌ\nوَفِي الْقَلْبِ نُورٌ\nشَطْرٌ زَائِدٌ"
+        )
+        self.assertIsNone(structure)
+        self.assertIn("فردي", error["error"])
+
+    def test_vocalization_audit_does_not_claim_unvocalized_text_is_certain(self):
+        audit = prosody_tools._prosody_vocalization_audit("هذا شعر")
+        self.assertFalse(audit["fully_vocalized"])
+        self.assertFalse(audit["complete_diacritic_coverage"])
+
+    def test_vocalization_audit_recognizes_fully_marked_simple_word(self):
+        audit = prosody_tools._prosody_vocalization_audit("قَدْ")
+        self.assertTrue(audit["fully_vocalized"])
+        self.assertEqual(audit["vocalization_coverage"], 1.0)
+
+    def test_syllable_pattern_distinguishes_short_and_closed_syllables(self):
+        self.assertEqual(
+            prosody_tools._prosody_syllable_pattern("كَتَبَ")["pattern"],
+            "⏑⏑⏑"
+        )
+        self.assertEqual(
+            prosody_tools._prosody_syllable_pattern("قَدْ")["pattern"],
+            "–"
+        )
+
+    def test_syllable_pattern_recognizes_long_vowel(self):
+        self.assertEqual(
+            prosody_tools._prosody_syllable_pattern("قَالَ")["pattern"],
+            "–⏑"
+        )
+
     @patch("prosody_tools._call_gemini")
     def test_prosody_requires_two_passes_and_returns_reviewed_report(self, gemini):
         gemini.side_effect = [

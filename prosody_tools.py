@@ -4,12 +4,177 @@ The language model proposes vocalization and scansion; the second pass audits ev
 hemistich independently. The endpoint deliberately refuses to force a meter when
 the supplied spelling or evidence is insufficient.
 """
+import json
+import re
+import unicodedata
+
 from flask import Blueprint, jsonify, request
 from rate_limit import register_api_rate_limits
 from arabic_tools import _call_gemini
 
 prosody_bp = Blueprint("prosody", __name__)
 register_api_rate_limits(prosody_bp)
+
+TANWEEN = set("ًٌٍ")
+SHORT_VOWELS = set("َُِ")
+SUKUN = "ْ"
+SHADDA = "ّ"
+
+
+def _prosody_structure(text):
+    """Parse explicit hemistich boundaries and reject mixed ambiguous layouts."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    pairs = []
+    warnings = []
+    if any("|" in line for line in lines):
+        for index, line in enumerate(lines, 1):
+            if "|" not in line:
+                return [], ["تنسيق القصيدة مختلط: بعض الأسطر تستخدم | وبعضها لا. استخدم الفاصل في جميع الأبيات أو ضع كل شطر في سطر مستقل."]
+            parts = [part.strip() for part in line.split("|")]
+            if len(parts) != 2 or not all(parts):
+                return [], [f"السطر {index}: يجب أن يحتوي فاصل تشطير واحداً بين شطرين غير فارغين."]
+            pairs.append({"line": index, "sadr": parts[0], "ajuz": parts[1], "boundary": "explicit"})
+    else:
+        if len(lines) % 2:
+            return [], ["عدد الأسطر فردي؛ أضف الشطر الناقص أو استخدم | لتحديد كل بيت."]
+        for offset in range(0, len(lines), 2):
+            pairs.append({
+                "line": offset // 2 + 1,
+                "sadr": lines[offset],
+                "ajuz": lines[offset + 1],
+                "boundary": "paired_lines"
+            })
+        if pairs:
+            warnings.append("اعتُبر كل سطر شطراً مستقلاً، واقترنت الأسطر المتتالية لتكوين الأبيات؛ راجع هذا التقسيم.")
+    return pairs, warnings
+def _prosody_syllable_pattern(hemistich):
+    """Derive a cautious syllable-weight sequence from explicitly vocalized Arabic.
+
+    This is a phonetic aid, not a meter classifier. Ambiguous or incompletely
+    vocalized material returns no pattern rather than an invented reading.
+    """
+    normalized = unicodedata.normalize("NFC", hemistich or "")
+    matches = list(re.finditer(
+        r"([\u0621-\u063A\u0641-\u064A])([\u064B-\u065F\u0670]*)",
+        normalized
+    ))
+    tokens = [(match.group(1), match.group(2)) for match in matches]
+    if not tokens:
+        return {"pattern": None, "syllables": [], "reason": "لا توجد حروف عربية قابلة للتقطيع."}
+
+    phonemes = []
+    for index, (letter, marks) in enumerate(tokens):
+        same_word = index > 0 and normalized[matches[index - 1].end():matches[index].start()] == ""
+        if letter in "اىوي" and not marks and same_word and phonemes and phonemes[-1] == "V":
+            previous = tokens[index - 1][1] if index else ""
+            compatible = (
+                (letter in "اى" and "َ" in previous)
+                or (letter == "و" and "ُ" in previous)
+                or (letter == "ي" and "ِ" in previous)
+            )
+            if compatible:
+                phonemes[-1] = "L"
+                continue
+
+        has_short = any(mark in marks for mark in SHORT_VOWELS)
+        has_tanween = any(mark in marks for mark in TANWEEN)
+        has_sukun = SUKUN in marks
+        if not (has_short or has_tanween or has_sukun):
+            return {"pattern": None, "syllables": [], "reason": "توجد حروف لا يظهر ضبطها؛ لا يمكن تثبيت القراءة الصوتية."}
+
+        phonemes.append("C")
+        if SHADDA in marks:
+            phonemes.append("C")
+        if has_short or has_tanween:
+            phonemes.append("V")
+        if has_tanween:
+            phonemes.append("C")
+
+    syllables = []
+    index = 0
+    while index < len(phonemes):
+        if phonemes[index] != "C" or index + 1 >= len(phonemes) or phonemes[index + 1] not in ("V", "L"):
+            if index == len(phonemes) - 1 and phonemes[index] == "C" and syllables:
+                syllables[-1] = "–"
+                break
+            return {"pattern": None, "syllables": [], "reason": "تعذر تقسيم السلسلة الصوتية إلى مقاطع عربية سليمة."}
+        nucleus = phonemes[index + 1]
+        if nucleus == "L":
+            syllables.append("–")
+            index += 2
+        else:
+            syllables.append("⏑")
+            index += 2
+            if index < len(phonemes) and phonemes[index] == "C":
+                next_is_onset = index + 1 < len(phonemes) and phonemes[index + 1] in ("V", "L")
+                if not next_is_onset:
+                    syllables[-1] = "–"
+                    index += 1
+                    if index == len(phonemes) - 1 and phonemes[index] == "C":
+                        syllables[-1] = "–"
+                        index += 1
+
+    return {"pattern": "".join(syllables), "syllables": syllables, "reason": None}
+
+
+def _prosody_vocalization_audit(hemistich):
+    """Audit diacritic coverage and expose a pattern only when parsing is safe."""
+    tokens = re.findall(
+        r"([\u0621-\u063A\u0641-\u064A])([\u064B-\u065F\u0670]*)",
+        unicodedata.normalize("NFC", hemistich or "")
+    )
+    syllabification = _prosody_syllable_pattern(hemistich)
+    shaddas = sum(SHADDA in marks for _, marks in tokens)
+    sukun = sum(SUKUN in marks for _, marks in tokens)
+    tanween = sum(any(mark in marks for mark in TANWEEN) for _, marks in tokens)
+    marked = sum(
+        any(mark in marks for mark in SHORT_VOWELS) or SUKUN in marks
+        or any(mark in marks for mark in TANWEEN)
+        for _, marks in tokens
+    )
+    letters = len(tokens)
+    ratio = round(marked / letters, 3) if letters else 0.0
+    complete = syllabification["pattern"] is not None
+    return {
+        "arabic_letters": letters,
+        "explicitly_vocalized_letters": marked,
+        "vocalization_coverage": ratio,
+        "shadda_count": shaddas,
+        "sukun_count": sukun,
+        "tanween_count": tanween,
+        "fully_vocalized": complete,
+        "complete_diacritic_coverage": complete,
+        "syllable_pattern": syllabification["pattern"],
+        "syllables": syllabification["syllables"],
+        "syllabification_reason": syllabification["reason"],
+        "pattern_assumption": "المقاطع بحسب الحركات المكتوبة؛ لا يحسم هذا النمط وحده أثر الوقف في نهاية الشطر."
+    }
+
+
+def _prosody_preflight(text):
+    pairs, warnings = _prosody_structure(text)
+    if not pairs:
+        detail = " ".join(warnings)
+        return None, {"error": detail or "تعذر تحديد الشطرين. افصل الصدر عن العجز بالرمز |، أو ضع كل شطر في سطر مستقل."}
+    audit = []
+    for pair in pairs:
+        sadr_audit = _prosody_vocalization_audit(pair["sadr"])
+        ajuz_audit = _prosody_vocalization_audit(pair["ajuz"])
+        audit.append({
+            "bayt": pair["line"],
+            "boundary": pair["boundary"],
+            "sadr": sadr_audit,
+            "ajuz": ajuz_audit,
+            "both_fully_vocalized": sadr_audit["fully_vocalized"] and ajuz_audit["fully_vocalized"]
+        })
+    return {
+        "bayt_count": len(pairs),
+        "pairs": pairs,
+        "audit": audit,
+        "warnings": warnings,
+        "all_fully_vocalized": bool(audit) and all(item["both_fully_vocalized"] for item in audit)
+    }, None
+
 
 PROSODY_SYSTEM = r"""
 أنت خبير متخصص في علم العروض العربي الخليلي، لا ناقد انطباعي ولا مولّد أسماء بحور.
@@ -21,6 +186,7 @@ PROSODY_SYSTEM = r"""
 3. ميّز بين الكتابة العروضية والنحوية: احذف ما لا ينطق، وأثبت ما ينطق، وفك الإدغام عند الحاجة، وراعِ الوصل والوقف، والتنوين، وهمزة الوصل، والحروف المشددة.
 4. لا تفترض الحركات غير المكتوبة كأنها يقين. اقترح ضبطاً صوتياً مرجحاً واذكر مواضع تعدد القراءة التي تغيّر الوزن.
 5. اكتب التقطيع إلى مقاطع صوتية قصيرة وطويلة، ثم التفعيلات، ثم قابلها بوزن البحر. لا تكتفِ بذكر التفعيلات النهائية.
+5 مكرر. إذا وُجد نمط مقاطع صوتية آلي في بيانات الفحص الأولي، فاعرضه كما هو ثم افحصه عروضياً. هذا النمط مساعد صوتي وليس حكماً بالبحر؛ لا تغيّره لمجاراة البحر المفترض، ولا تستنتج منه تفعيلات لا تطابقه. النمط الآلي مبني على الحركات المكتوبة ولا يحسم أثر الوقف في نهاية الشطر؛ افحص صورة الوصل والوقف عند الحاجة. إذا كان النمط غير متاح فاذكر سبب عدم الحسم ولا تخترع نمطاً.
 6. استخدم أسماء البحور الخليلية الستة عشر: الطويل، المديد، البسيط، الوافر، الكامل، الهزج، الرجز، الرمل، السريع، المنسرح، الخفيف، المضارع، المقتضب، المجتث، المتقارب، المتدارك.
 7. راعِ الزحافات والعلل المعروفة ومواضعها، ولا تسمّ كل اختلاف كسرًا. وفي المقابل لا تبرر خللاً حقيقياً بزحاف لا يجوز في ذلك الموضع.
 8. افحص الصدر والعجز معاً. قد يوافق أحدهما وزناً ويختل الآخر؛ لا تصنّف البيت موزوناً إذا لم يستقم شطراه.
@@ -90,13 +256,20 @@ def analyze_prosody():
     if len(poem) > 12000:
         return jsonify({"error": "القصيدة طويلة جداً؛ الحد الأقصى 12 ألف حرف."}), 400
 
-    lines = [line.strip() for line in poem.splitlines() if line.strip()]
-    if len(lines) < 2 and "|" not in poem:
-        return jsonify({
-            "error": "لتحليل التشطير بدقة، افصل الصدر عن العجز بالرمز | أو ضع كل شطر في سطر مستقل."
-        }), 400
+    preflight, preflight_error = _prosody_preflight(poem)
+    if preflight_error:
+        return jsonify(preflight_error), 400
+    if preflight["bayt_count"] > 100:
+        return jsonify({"error": "الحد الأقصى للتحليل العروضي هو 100 بيت في الطلب الواحد."}), 400
 
-    prompt = FIRST_PROMPT.format(poem=poem)
+    preflight_json = json.dumps(preflight, ensure_ascii=False, indent=2)
+    prompt = FIRST_PROMPT.format(poem=poem) + (
+        "\n\nنتيجة الفحص البنيوي الأولي المستقل (بيانات مساعدة وليست حكماً بالبحر):\n"
+        + preflight_json
+        + "\n\nاستعمل هذه البيانات للتحقق من عدد الأبيات وحدود الأشطر ودرجة التشكيل. "
+        "إذا لم يكن النص مشكولاً بالكامل فلا تدّعِ أن التقطيع الصوتي محسوم؛ اذكر "
+        "مواضع الحاجة إلى الضبط. لا تساوِ بين اكتمال التشكيل وصحة الوزن."
+    )
     draft, first_model, error = _call_gemini(
         prompt, PROSODY_SYSTEM, max_output_tokens=8500
     )
@@ -109,6 +282,9 @@ def analyze_prosody():
 <poem>
 {poem}
 </poem>
+
+الفحص البنيوي والتشكيل:
+{preflight_json}
 
 المسودة:
 <draft>
@@ -134,6 +310,12 @@ def analyze_prosody():
     return jsonify({
         "report": final_report,
         "reviewed": True,
+        "preflight": {
+            "bayt_count": preflight["bayt_count"],
+            "all_fully_vocalized": preflight["all_fully_vocalized"],
+            "audit": preflight["audit"],
+            "warnings": preflight["warnings"]
+        },
         "first_model": first_model,
         "review_model": review_model
     })
