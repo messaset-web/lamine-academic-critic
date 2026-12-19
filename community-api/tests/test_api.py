@@ -130,6 +130,17 @@ def test_notifications_are_private_and_can_be_marked_read():
     assert inbox.json()["has_unread"] is True
     notification_id=inbox.json()["items"][0]["id"]
 
+    # Friend request and accepted-friend message events are delivered to their recipients.
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    req=client.post(f"/v1/friend-requests/{owner_id}",headers=actor)
+    assert req.status_code==201
+    assert client.post(f"/v1/friend-requests/{req.json()['id']}/accept",headers=owner).status_code==200
+    assert client.post(f"/v1/messages/{owner_id}",headers=actor,json={"body":"hello privately"}).status_code==201
+    owner_kinds={item["kind"] for item in client.get("/v1/notifications",headers=owner).json()["items"]}
+    actor_kinds={item["kind"] for item in client.get("/v1/notifications",headers=actor).json()["items"]}
+    assert {"friend_request","message"}.issubset(owner_kinds)
+    assert "friend_accept" in actor_kinds
+
     assert client.get("/v1/notifications",headers=outsider).json()["items"]==[]
     assert client.post(f"/v1/notifications/{notification_id}/read",headers=outsider).status_code==404
     assert client.post("/v1/notifications/read-all",headers=owner).status_code==204
