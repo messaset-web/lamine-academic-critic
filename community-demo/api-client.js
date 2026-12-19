@@ -113,6 +113,7 @@ export class LiteraryCommunityApi {
   follow(userId) { return this.request(`/v1/users/${encodeURIComponent(userId)}/follow`, { method: "POST" }); }
   unfollow(userId) { return this.request(`/v1/users/${encodeURIComponent(userId)}/follow`, { method: "DELETE" }); }
   discoverWriters({ limit = 20 } = {}) { return this.request("/v1/discover/writers", { query: { limit } }); }
+  socialGraph({ limit = 100 } = {}) { return this.request("/v1/graph/me", { query: { limit } }); }
   incomingFriendRequests() { return this.request("/v1/friend-requests/incoming"); }
   sendFriendRequest(userId) { return this.request(`/v1/friend-requests/${encodeURIComponent(userId)}`, { method: "POST" }); }
   acceptFriendRequest(id) { return this.request(`/v1/friend-requests/${encodeURIComponent(id)}/accept`, { method: "POST" }); }
