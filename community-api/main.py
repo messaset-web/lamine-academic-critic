@@ -856,7 +856,7 @@ def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
     return {"id":req.id,"status":req.status}
 @app.post("/v1/friend-requests/{request_id}/reject")
 def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    req=db.get(FriendRequest,request_id)
+    req=db.scalar(select(FriendRequest).where(FriendRequest.id==request_id).with_for_update())
     if not req or req.recipient_id!=user.id or req.status!="pending": raise HTTPException(404,"Pending request not found")
     sender=db.get(User,req.sender_id)
     if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
