@@ -123,8 +123,11 @@ def _extract_pages(urls, api_key):
         api_key,
         {"urls": urls, "extract_depth": "basic", "format": "markdown"},
     )
+    results = payload.get("results")
+    if not isinstance(results, list):
+        return {}
     extracted = {}
-    for item in payload.get("results") or []:
+    for item in results:
         if not isinstance(item, dict):
             continue
         key = _url_key(item.get("url"))
@@ -177,9 +180,12 @@ def enrich_sources_with_recovery(sources, api_key):
                 "include_images": False,
             },
         )
+        search_results = search_payload.get("results")
+        if not isinstance(search_results, list):
+            continue
         best = None
         best_score = 0.0
-        for result in search_payload.get("results") or []:
+        for result in search_results:
             if not isinstance(result, dict):
                 continue
             candidate_url = _safe_source_url(result.get("url"))
