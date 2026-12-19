@@ -27,6 +27,13 @@ class ProsodyToolsTests(unittest.TestCase):
         self.assertEqual(structure["pairs"][0]["sadr"], "قَدْ أَتَى")
         self.assertEqual(structure["pairs"][0]["ajuz"], "وَفِي الْقَلْبِ نُورٌ")
 
+    def test_malformed_explicit_hemistich_is_rejected_not_dropped(self):
+        structure, warnings = prosody_tools._prosody_structure(
+            "صدر صحيح | عجز صحيح\\nسطر بلا فاصل"
+        )
+        self.assertEqual(structure, [])
+        self.assertTrue(warnings)
+
     def test_two_lines_are_paired_as_hemistichs_with_warning(self):
         structure, error = prosody_tools._prosody_preflight(
             "قَدْ أَتَى شِعْرٌ\nوَفِي الْقَلْبِ نُورٌ"
@@ -46,7 +53,7 @@ class ProsodyToolsTests(unittest.TestCase):
     def test_vocalization_audit_does_not_claim_unvocalized_text_is_certain(self):
         audit = prosody_tools._prosody_vocalization_audit("هذا شعر")
         self.assertFalse(audit["fully_vocalized"])
-        self.assertFalse(audit["reliable_automatic_syllabification"])
+        self.assertFalse(audit["complete_diacritic_coverage"])
 
     def test_vocalization_audit_recognizes_fully_marked_simple_word(self):
         audit = prosody_tools._prosody_vocalization_audit("قَدْ")
