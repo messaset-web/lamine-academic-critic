@@ -313,6 +313,132 @@ def test_block_waits_for_inflight_friend_acceptance_and_revokes_it(monkeypatch):
             monkeypatch.setattr(main, "notify", original_notify)
 
 
+
+def test_block_waits_for_inflight_message_and_prevents_later_messages(monkeypatch):
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    sender_id = recipient_id = None
+    message_paused = threading.Event()
+    allow_message_commit = threading.Event()
+    block_started = threading.Event()
+    block_finished = threading.Event()
+    errors = []
+    message_thread = block_thread = None
+    original_notify = main.notify
+
+    try:
+        sender = main.User(
+            email=f"message-a-{suffix}@example.test",
+            username=f"messagea{suffix}",
+            display_name="Message A",
+            password_hash="test-only",
+        )
+        recipient = main.User(
+            email=f"message-b-{suffix}@example.test",
+            username=f"messageb{suffix}",
+            display_name="Message B",
+            password_hash="test-only",
+        )
+        setup.add_all([sender, recipient])
+        setup.commit()
+        sender_id, recipient_id = sender.id, recipient.id
+        setup.add(main.FriendRequest(sender_id=sender_id, recipient_id=recipient_id, status="accepted"))
+        setup.commit()
+
+        def pause_message_notification(db, recipient_actor_id, sender_actor_id, kind, object_id=None, related_id=None):
+            original_notify(db, recipient_actor_id, sender_actor_id, kind, object_id, related_id)
+            if kind == "message":
+                message_paused.set()
+                if not allow_message_commit.wait(timeout=5):
+                    raise TimeoutError("message test was not released")
+
+        monkeypatch.setattr(main, "notify", pause_message_notification)
+
+        def run_message():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, sender_id)
+                main.send_message(recipient_id, main.MessageIn(body="Before block"), db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+
+        def run_block():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, recipient_id)
+                block_started.set()
+                main.block_user(sender_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                block_finished.set()
+                db.close()
+
+        message_thread = threading.Thread(target=run_message, daemon=True)
+        message_thread.start()
+        assert message_paused.wait(timeout=5), "message did not reach its pre-commit pause"
+
+        block_thread = threading.Thread(target=run_block, daemon=True)
+        block_thread.start()
+        assert block_started.wait(timeout=5), "block request did not start"
+        assert not block_finished.wait(timeout=0.3), "block bypassed the in-flight message row lock"
+
+        allow_message_commit.set()
+        message_thread.join(timeout=5)
+        block_thread.join(timeout=5)
+        assert not message_thread.is_alive(), "message transaction did not finish"
+        assert not block_thread.is_alive(), "block transaction did not finish"
+        assert not errors, f"messaging/block endpoint failed: {errors!r}"
+
+        check = main.SessionLocal()
+        try:
+            assert check.scalar(main.select(main.DirectMessage.id).where(
+                main.DirectMessage.sender_id == sender_id,
+                main.DirectMessage.recipient_id == recipient_id,
+                main.DirectMessage.body == "Before block",
+            )) is not None
+            assert check.scalar(main.select(main.Block.id).where(
+                main.Block.blocker_id == recipient_id, main.Block.blocked_id == sender_id
+            )) is not None
+            assert not main.are_friends(sender_id, recipient_id, check)
+            with pytest.raises(main.HTTPException) as denied:
+                main.send_message(recipient_id, main.MessageIn(body="After block"), check, check.get(main.User, sender_id))
+            assert denied.value.status_code == 403
+        finally:
+            check.close()
+    finally:
+        allow_message_commit.set()
+        if message_thread is not None:
+            message_thread.join(timeout=5)
+        if block_thread is not None:
+            block_thread.join(timeout=5)
+        try:
+            if sender_id is not None and recipient_id is not None:
+                setup.query(main.Notification).filter(
+                    main.Notification.actor_id.in_([sender_id, recipient_id]),
+                    main.Notification.recipient_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.DirectMessage).filter(
+                    main.DirectMessage.sender_id.in_([sender_id, recipient_id]),
+                    main.DirectMessage.recipient_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.FriendRequest).filter(
+                    main.FriendRequest.sender_id.in_([sender_id, recipient_id]),
+                    main.FriendRequest.recipient_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Block).filter(
+                    main.Block.blocker_id.in_([sender_id, recipient_id]),
+                    main.Block.blocked_id.in_([sender_id, recipient_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id.in_([sender_id, recipient_id])).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "notify", original_notify)
+
+
 def test_lock_user_pair_serializes_independent_transactions():
     suffix = uuid.uuid4().hex[:12]
     db = main.SessionLocal()
