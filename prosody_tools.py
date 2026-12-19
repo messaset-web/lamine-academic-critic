@@ -4,6 +4,10 @@ The language model proposes vocalization and scansion; the second pass audits ev
 hemistich independently. The endpoint deliberately refuses to force a meter when
 the supplied spelling or evidence is insufficient.
 """
+import json
+import re
+import unicodedata
+
 from flask import Blueprint, jsonify, request
 from rate_limit import register_api_rate_limits
 from arabic_tools import _call_gemini
@@ -11,11 +15,8 @@ from arabic_tools import _call_gemini
 prosody_bp = Blueprint("prosody", __name__)
 register_api_rate_limits(prosody_bp)
 
-import unicodedata
-import json
-
-ARABIC_DIACRITICS = re.compile(r"[\\u064B-\\u065F\\u0670]")
-ARABIC_LETTERS = re.compile(r"[\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3]")
+ARABIC_DIACRITICS = re.compile(r"[\u064B-\u065F\u0670]")
+ARABIC_LETTERS = re.compile(r"[\u0621-\u063A\u0641-\u064A\u066E-\u06D3]")
 TANWEEN = set("ًٌٍ")
 SHORT_VOWELS = set("َُِ")
 SUKUN = "ْ"
@@ -26,8 +27,8 @@ def _prosody_normalize(text):
     """Normalize presentation noise without changing the user's displayed text."""
     text = unicodedata.normalize("NFC", text or "")
     text = text.replace("\u0640", "")
-    text = re.sub(r"[،؛؟!,.…:ـ\\-–—ـ]+", " ", text)
-    return re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"[،؛؟!,.…:ـ\-–—ـ]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _prosody_structure(text):
@@ -70,7 +71,7 @@ def _prosody_vocalization_audit(hemistich):
     for char in hemistich:
         if ARABIC_LETTERS.fullmatch(char):
             letters += 1
-    for match in re.finditer(r"([\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3])([\\u064B-\\u065F\\u0670]*)", hemistich):
+    for match in re.finditer(r"([\u0621-\u063A\u0641-\u064A\u066E-\u06D3])([\u064B-\u065F\u0670]*)", hemistich):
         marks = match.group(2)
         if any(mark in marks for mark in SHORT_VOWELS) or SUKUN in marks or any(mark in marks for mark in TANWEEN):
             marked += 1
