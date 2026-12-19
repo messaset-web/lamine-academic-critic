@@ -2315,7 +2315,7 @@ def test_account_deletion_tombstones_identity_and_preserves_shared_evidence():
         report_id=report.id
         audit_id=audit.id
 
-    wrong=client.delete("/v1/me",headers=headers,json={"current_password":"wrong-password-123"})
+    wrong=client.request("DELETE","/v1/me",headers=headers,json={"current_password":"wrong-password-123"})
     assert wrong.status_code==400
     assert client.get("/v1/me",headers=headers).status_code==200
 
