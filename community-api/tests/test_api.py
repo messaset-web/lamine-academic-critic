@@ -763,3 +763,57 @@ def test_private_messages_are_scoped_ordered_and_reject_inactive_peers():
         peer.is_active=False
         db.commit()
     assert client.get(f"/v1/messages/{second_id}",headers=first).status_code==403
+
+
+def test_account_export_is_authenticated_complete_and_scoped_to_requester():
+    owner_token=register("exportowner@example.com","exportowner")
+    peer_token=register("exportpeer@example.com","exportpeer")
+    outsider_token=register("exportoutsider@example.com","exportoutsider")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    peer={"Authorization":f"Bearer {peer_token}"}
+    outsider={"Authorization":f"Bearer {outsider_token}"}
+
+    own_post=client.post("/v1/posts",headers=owner,json={
+        "title":"My work","body":"My original literary work","visibility":"public"
+    })
+    peer_post=client.post("/v1/posts",headers=peer,json={
+        "title":"Peer work","body":"A peer's literary work","visibility":"public"
+    })
+    outsider_post=client.post("/v1/posts",headers=outsider,json={
+        "title":"Outsider work","body":"Must not leak into export","visibility":"public"
+    })
+    assert own_post.status_code==201 and peer_post.status_code==201 and outsider_post.status_code==201
+
+    own_comment=client.post(f"/v1/posts/{peer_post.json()['id']}/comments",headers=owner,json={"body":"My comment"})
+    peer_comment=client.post(f"/v1/posts/{own_post.json()['id']}/comments",headers=peer,json={"body":"Peer comment on my work"})
+    assert own_comment.status_code==201 and peer_comment.status_code==201
+    assert client.post(f"/v1/posts/{peer_post.json()['id']}/like",headers=owner).status_code==204
+    peer_id=client.get("/v1/me",headers=peer).json()["id"]
+    assert client.post(f"/v1/users/{peer_id}/follow",headers=owner).status_code==204
+
+    request=client.post(f"/v1/friend-requests/{client.get('/v1/me',headers=owner).json()['id']}",headers=peer)
+    assert request.status_code==201, request.text
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=owner).status_code==200
+    assert client.post(f"/v1/messages/{peer_id}",headers=owner,json={"body":"My sent message"}).status_code==201
+    assert client.post(f"/v1/messages/{client.get('/v1/me',headers=owner).json()['id']}",headers=peer,json={"body":"Peer sent message"}).status_code==201
+    assert client.post("/v1/reports",headers=owner,json={
+        "target_type":"user","target_id":peer_id,"reason":"other","details":"Test report"
+    }).status_code==201
+
+    response=client.get("/v1/me/export",headers=owner)
+    assert response.status_code==200, response.text
+    data=response.json()
+    assert data["format"]=="literary-community-account-export-v1"
+    assert data["profile"]["email"]=="exportowner@example.com"
+    assert [item["body"] for item in data["posts"]]==["My original literary work"]
+    assert [item["body"] for item in data["comments"]]==["My comment"]
+    assert data["reactions"] and data["reactions"][0]["post_id"]==peer_post.json()["id"]
+    assert data["follows"]["following"]==[{"user_id":peer_id}]
+    assert len(data["friend_requests"])==1
+    assert {item["body"] for item in data["messages"]}=={"My sent message","Peer sent message"}
+    assert any(item["kind"]=="friend_request" for item in data["notifications"])
+    assert len(data["reports_filed"])==1
+    assert all("Outsider work" not in str(item) for item in data["posts"])
+    assert all(item["sender_id"]!=client.get("/v1/me",headers=outsider).json()["id"] for item in data["messages"])
+    assert client.get("/v1/me/export").status_code==401
+    assert client.get("/v1/me/export",headers=peer).json()["profile"]["email"]=="exportpeer@example.com"
