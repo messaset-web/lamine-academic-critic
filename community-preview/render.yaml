@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: lamine-literary-community-private-preview
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: feature/literary-community-real-backend
+    buildCommand: pip install -r community-preview/requirements.txt
+    startCommand: uvicorn community_preview.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: PREVIEW_USERNAME
+        sync: false
+      - key: PREVIEW_PASSWORD
+        sync: false
