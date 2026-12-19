@@ -183,27 +183,38 @@ def enrich_sources_with_recovery(sources, api_key):
         search_results = search_payload.get("results")
         if not isinstance(search_results, list):
             continue
-        best = None
-        best_score = 0.0
+        ranked_results = []
+        seen_candidate_urls = set()
         for result in search_results:
             if not isinstance(result, dict):
                 continue
             candidate_url = _safe_source_url(result.get("url"))
-            if not candidate_url or _url_key(candidate_url) == _url_key(source.get("url")):
+            candidate_key = _url_key(candidate_url)
+            if (
+                not candidate_url
+                or candidate_key == _url_key(source.get("url"))
+                or candidate_key in seen_candidate_urls
+            ):
                 continue
+            seen_candidate_urls.add(candidate_key)
             score = _title_similarity(title, result.get("title"))
-            if score > best_score:
-                best, best_score = result, score
-        if best and best_score >= 0.76:
-            candidates.append({
-                "source": source,
-                "url": _safe_source_url(best.get("url")),
-                "title": str(best.get("title") or "").strip()[:240],
-                "score": best_score,
-            })
+            if score >= 0.76:
+                ranked_results.append({
+                    "source": source,
+                    "url": candidate_url,
+                    "title": str(result.get("title") or "").strip()[:240],
+                    "score": score,
+                })
+        # Keep several title matches: the highest-ranked result may be an unrelated
+        # page with a coincidentally similar heading. Content validation decides.
+        candidates.extend(sorted(ranked_results, key=lambda item: item["score"], reverse=True)[:4])
 
     alternate_pages = _extract_pages([item["url"] for item in candidates], api_key)
-    for candidate in candidates:
+    recovered_sources = set()
+    for candidate in sorted(candidates, key=lambda item: item["score"], reverse=True):
+        source_id = id(candidate["source"])
+        if source_id in recovered_sources:
+            continue
         page = alternate_pages.get(_url_key(candidate["url"]))
         if not page or not _content_supports_title(candidate["source"].get("title"), page):
             continue
@@ -212,6 +223,7 @@ def enrich_sources_with_recovery(sources, api_key):
         source["page_status"] = "recovered_alternative"
         source["alternate_url"] = candidate["url"]
         source["alternate_title"] = candidate["title"]
+        recovered_sources.add(source_id)
 
     for source in enriched:
         if source["page_status"] == "accessible":
