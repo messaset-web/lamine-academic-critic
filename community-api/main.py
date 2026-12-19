@@ -94,6 +94,7 @@ class PostIn(BaseModel):
     category:str=Field(default="other",pattern=r"^(poetry|criticism|prose|thought|other)$")
     visibility:str=Field(default="public",pattern=r"^(public|followers|private)$")
 class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
+class MessageIn(BaseModel): body:str=Field(min_length=1,max_length=4000)
 def db_session()->Generator[Session,None,None]:
     if len(JWT_SECRET)<32: raise HTTPException(503,"Authentication secret is not configured safely")
     if SessionLocal is None: raise HTTPException(503,"Backend database is not configured")
@@ -225,10 +226,8 @@ def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:Us
     rows=list(reversed(rows))
     return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,"body":m.body,"created_at":m.created_at} for m in rows]}
 @app.post("/v1/messages/{peer_id}",status_code=201)
-def send_message(peer_id:int,data:BaseModel,db:Session=Depends(db_session),user:User=Depends(current_user)):
+def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if peer_id==user.id or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship")
-    body=getattr(data,"body",None)
-    if not isinstance(body,str) or not body.strip() or len(body)>4000: raise HTTPException(422,"Message must contain 1 to 4000 characters")
     if not db.get(User,peer_id): raise HTTPException(404,"User not found")
-    msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=body.strip()); db.add(msg); db.commit(); db.refresh(msg)
+    msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.commit(); db.refresh(msg)
     return {"id":msg.id,"sender_id":msg.sender_id,"recipient_id":msg.recipient_id,"body":msg.body,"created_at":msg.created_at}
