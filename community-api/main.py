@@ -241,6 +241,50 @@ def my_social_graph(limit:int=100,db:Session=Depends(db_session),user:User=Depen
         add_edge(user.id,friend_id,"friend")
     return {"nodes":list(nodes.values()),"edges":edges,"bounded":True,"limit":limit}
 
+@app.get("/v1/discover/writers")
+def discover_writers(limit:int=20,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Suggest visible writers using mutual follows and recent public literary activity."""
+    limit=max(1,min(limit,50))
+    followed_ids=set(db.scalars(select(Follow.followed_id).where(Follow.follower_id==user.id)).all())
+    friend_rows=db.scalars(select(FriendRequest).where(FriendRequest.status=="accepted",(
+        (FriendRequest.sender_id==user.id)|(FriendRequest.recipient_id==user.id)
+    )).limit(500)).all()
+    friend_ids={r.recipient_id if r.sender_id==user.id else r.sender_id for r in friend_rows}
+    my_followed_ids=followed_ids
+    mutual_counts={}
+    if my_followed_ids:
+        mutual_rows=db.execute(
+            select(Follow.follower_id,func.count(Follow.id))
+            .where(Follow.followed_id.in_(my_followed_ids),Follow.follower_id!=user.id)
+            .group_by(Follow.follower_id)
+        ).all()
+        mutual_counts={int(uid):int(count) for uid,count in mutual_rows}
+    candidates=db.scalars(select(User).where(User.is_active==True).order_by(User.created_at.desc(),User.id.desc()).limit(500)).all()
+    candidate_ids=[u.id for u in candidates if u.id!=user.id and u.id not in followed_ids and u.id not in friend_ids]
+    public_activity={}
+    if candidate_ids:
+        activity_rows=db.execute(
+            select(Post.author_id,func.count(Post.id))
+            .where(Post.author_id.in_(candidate_ids),Post.visibility=="public")
+            .group_by(Post.author_id)
+        ).all()
+        public_activity={int(uid):int(count) for uid,count in activity_rows}
+    ranked=[]
+    for candidate in candidates:
+        if candidate.id not in candidate_ids or not can_view_profile(candidate,user,db):
+            continue
+        mutual=mutual_counts.get(candidate.id,0)
+        activity=public_activity.get(candidate.id,0)
+        if mutual==0 and activity==0:
+            continue
+        score=mutual*2.0+min(activity,5)*0.5
+        ranked.append((score,mutual,activity,candidate))
+    ranked.sort(key=lambda item:(item[0],item[3].created_at,item[3].id),reverse=True)
+    return {"items":[{"user":public_user(candidate),"mutual_connections":mutual,
+        "public_posts":activity,"reason":"mutual_connections" if mutual else "public_literary_activity"}
+        for _,mutual,activity,candidate in ranked[:limit]],"limit":limit,
+        "algorithm":"mutual-connections-public-activity-v1","bounded":True,"candidate_window":500}
+
 @app.get("/v1/feed/recommended")
 def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depends(current_user)):
     """Explainable, bounded ranking using relationship strength, engagement, and recency."""
