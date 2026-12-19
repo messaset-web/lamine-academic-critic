@@ -503,13 +503,24 @@ def discover_writers(limit:int=20,db:Session=Depends(db_session),user:User=Depen
     )).limit(500)).all()
     friend_ids={r.recipient_id if r.sender_id==user.id else r.sender_id for r in friend_rows}
     my_followed_ids=followed_ids
+    # Hidden or unavailable accounts must not influence "mutual connection"
+    # counts, since those counts are exposed as recommendation metadata.
+    viewer_blocks=db.scalars(select(Block).where(
+        (Block.blocker_id==user.id)|(Block.blocked_id==user.id)
+    )).all()
+    hidden_ids={row.blocked_id if row.blocker_id==user.id else row.blocker_id
+        for row in viewer_blocks}
     mutual_counts={}
     if my_followed_ids:
-        mutual_rows=db.execute(
-            select(Follow.follower_id,func.count(Follow.id))
-            .where(Follow.followed_id.in_(my_followed_ids),Follow.follower_id!=user.id)
-            .group_by(Follow.follower_id)
-        ).all()
+        mutual_query=select(Follow.follower_id,func.count(Follow.id)).join(
+            User,User.id==Follow.follower_id
+        ).where(
+            Follow.followed_id.in_(my_followed_ids),Follow.follower_id!=user.id,
+            User.is_active==True
+        )
+        if hidden_ids:
+            mutual_query=mutual_query.where(Follow.follower_id.not_in(hidden_ids))
+        mutual_rows=db.execute(mutual_query.group_by(Follow.follower_id)).all()
         mutual_counts={int(uid):int(count) for uid,count in mutual_rows}
     candidates=db.scalars(select(User).where(User.is_active==True).order_by(User.created_at.desc(),User.id.desc()).limit(500)).all()
     candidate_ids=[u.id for u in candidates if u.id!=user.id and u.id not in followed_ids and u.id not in friend_ids]
