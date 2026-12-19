@@ -724,6 +724,9 @@ def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(cu
     return None
 @app.delete("/v1/users/{target_id}/block",status_code=204)
 def unblock_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    # Serialize unblock with follow, friend-request, messaging, and block
+    # mutations so a concurrent operation cannot observe a half-updated pair.
+    lock_user_pair(db,user.id,target_id)
     row=db.scalar(select(Block).where(Block.blocker_id==user.id,Block.blocked_id==target_id))
     if row: db.delete(row); db.commit()
     return None
@@ -745,6 +748,8 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
     return None
 @app.delete("/v1/users/{target_id}/follow",status_code=204)
 def unfollow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    # Match follow/block lock ordering to prevent stale relationship writes.
+    lock_user_pair(db,user.id,target_id)
     row=db.scalar(select(Follow).where(Follow.follower_id==user.id,Follow.followed_id==target_id))
     if row: db.delete(row); db.commit()
     return None
