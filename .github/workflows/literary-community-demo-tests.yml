@@ -38,5 +38,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Syntax-check isolated API mode
+        run: node --check community-demo/api-mode.js
       - name: Run community demo regression tests
         run: node --test community-demo/tests/*.test.cjs community-demo/tests/*.test.mjs
