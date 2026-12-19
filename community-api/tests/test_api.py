@@ -79,3 +79,21 @@ def test_profile_edit_and_visibility_rules():
     profile=client.get("/v1/users/profileowner",headers=viewer)
     assert profile.status_code==200
     assert profile.json()["bio"]=="Writer bio"
+
+def test_friends_only_posts_are_hidden_until_friend_request_is_accepted():
+    writer_token=register("friendswriter@example.com","friendswriter")
+    reader_token=register("friendsreader@example.com","friendsreader")
+    outsider_token=register("friendsoutsider@example.com","friendsoutsider")
+    writer={"Authorization":f"Bearer {writer_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+    outsider={"Authorization":f"Bearer {outsider_token}"}
+    writer_id=client.get("/v1/me",headers=writer).json()["id"]
+    post=client.post("/v1/posts",headers=writer,json={"body":"friends only","visibility":"friends"})
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+    assert all(item["id"]!=post_id for item in client.get("/v1/feed",headers=reader).json()["items"])
+    request=client.post(f"/v1/friend-requests/{writer_id}",headers=reader)
+    assert request.status_code==201
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=writer).status_code==200
+    assert any(item["id"]==post_id for item in client.get("/v1/feed",headers=reader).json()["items"])
+    assert all(item["id"]!=post_id for item in client.get("/v1/feed",headers=outsider).json()["items"])
