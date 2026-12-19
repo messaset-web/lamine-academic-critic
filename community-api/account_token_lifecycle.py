@@ -27,6 +27,8 @@ def issue_account_token(db, user, token_model, purpose: str, now=None):
     """Replace outstanding tokens for this account/purpose and return raw token once."""
     if purpose not in VALID_PURPOSES:
         raise ValueError("Unsupported account token purpose")
+    if not getattr(user, "is_active", False) or getattr(user, "deleted_at", None) is not None:
+        raise ValueError("Cannot issue account tokens for an unavailable account")
     instant = now or datetime.now(timezone.utc)
     if getattr(user, "id", None) is None:
         db.flush()
@@ -82,7 +84,7 @@ def consume_account_token(
         select(user_model).where(user_model.id == candidate.user_id)
         .with_for_update().execution_options(populate_existing=True)
     )
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or getattr(user, "deleted_at", None) is not None:
         return None
     token = db.scalar(
         select(token_model).where(

@@ -97,6 +97,7 @@ class User(Base):
     is_active:Mapped[bool]=mapped_column(Boolean,default=True)
     token_version:Mapped[int]=mapped_column(Integer,default=0,nullable=False)
     email_verified:Mapped[bool]=mapped_column(Boolean,default=False,server_default="false",nullable=False)
+    deleted_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True,index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 
 class AccountToken(Base):
@@ -386,6 +387,10 @@ def token_for(uid:int,version:int=0)->str:
     if len(JWT_SECRET) < 32: raise HTTPException(503,"Authentication secret must contain at least 32 characters")
     now=datetime.now(timezone.utc)
     return jwt.encode({"sub":str(uid),"ver":version,"iat":now,"exp":now+timedelta(hours=2)},JWT_SECRET,algorithm="HS256")
+def account_is_active(user:User|None)->bool:
+    """A deleted tombstone is terminally unavailable even if is_active is accidentally true."""
+    return bool(user is not None and user.is_active and user.deleted_at is None)
+
 def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User:
     try:
         # Require the complete claim set emitted by token_for. In particular,
@@ -422,7 +427,7 @@ def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User
     except (jwt.PyJWTError,KeyError,ValueError,TypeError,OverflowError):
         raise HTTPException(401,"Invalid or expired session",headers={"WWW-Authenticate":"Bearer"})
     user=db.get(User,uid)
-    if not user or not user.is_active: raise HTTPException(401,"Account unavailable")
+    if not account_is_active(user): raise HTTPException(401,"Account unavailable")
     if token_version != user.token_version: raise HTTPException(401,"Session has been revoked",headers={"WWW-Authenticate":"Bearer"})
     return user
 def notify(db:Session,recipient_id:int,actor_id:int|None,kind:str,object_id:int|None=None,related_id:int|None=None)->None:
@@ -436,7 +441,10 @@ def commit_unique_or_conflict(db:Session,detail:str)->None:
         db.rollback()
         raise HTTPException(409,detail)
 
-def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio,"profile_visibility":u.profile_visibility}
+def public_user(u:User)->dict:
+    if u.deleted_at is not None:
+        return {"id":u.id,"username":f"deleted-{u.id}","display_name":"حساب محذوف","bio":"","profile_visibility":"private"}
+    return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio,"profile_visibility":u.profile_visibility}
 def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
     return db.scalar(select(Block.id).where(((Block.blocker_id==a)&(Block.blocked_id==b))|((Block.blocker_id==b)&(Block.blocked_id==a)))) is not None
@@ -454,7 +462,7 @@ def notification_actor_visible(recipient_id:int):
     """Shared visibility predicate for listing and acknowledging notifications."""
     return and_(
         or_(Notification.actor_id.is_(None),select(User.id).where(
-            User.id==Notification.actor_id,User.is_active==True).exists()),
+            User.id==Notification.actor_id,User.is_active==True,User.deleted_at.is_(None)).exists()),
         or_(Notification.actor_id.is_(None),~select(Block.id).where(
             ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==recipient_id))|
             ((Block.blocker_id==recipient_id)&(Block.blocked_id==Notification.actor_id))
@@ -462,7 +470,7 @@ def notification_actor_visible(recipient_id:int):
     )
 def visible(p:Post,u:User,db:Session)->bool:
     author=db.get(User,p.author_id)
-    if not author or not author.is_active: return False
+    if not account_is_active(author): return False
     if p.moderation_hidden and p.author_id!=u.id: return False
     if p.author_id!=u.id and is_blocked(p.author_id,u.id,db): return False
     if p.visibility=="public" or p.author_id==u.id: return True
@@ -577,7 +585,7 @@ def request_email_verification(data:PasswordResetRequestIn,request:Request,db:Se
     if sender is None:
         db.rollback()
         raise HTTPException(503,"Account email delivery is not enabled")
-    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.email_verified==False))
+    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.deleted_at.is_(None),User.email_verified==False))
     if user is None:
         db.commit()
         return {"message":"If the account is eligible, a verification link will be sent."}
@@ -606,7 +614,7 @@ def request_password_reset(data:PasswordResetRequestIn,request:Request,db:Sessio
     if sender is None:
         db.rollback()
         raise HTTPException(503,"Account email delivery is not enabled")
-    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.email_verified==True))
+    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.deleted_at.is_(None),User.email_verified==True))
     if not user:
         db.commit()
         return {"message":"If the account is eligible, password reset instructions will be sent."}
@@ -678,7 +686,7 @@ def login(data:LoginIn,request:Request,db:Session=Depends(db_session)):
         password_hash.verify(data.password,DUMMY_PASSWORD_HASH)
         password_valid=False
     allow_unverified_test=(not is_production_environment() and os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").strip().lower()=="true")
-    if not user or not password_valid or not user.is_active or (not user.email_verified and not allow_unverified_test):
+    if not account_is_active(user) or not password_valid or (not user.email_verified and not allow_unverified_test):
         db.add(LoginAttempt(email_key=email_key,ip_key=ip_key,created_at=now))
         # Bound table growth while retaining enough history for the 15-minute window.
         db.execute(delete(LoginAttempt).where(LoginAttempt.created_at<now-timedelta(days=1)))
@@ -703,7 +711,7 @@ def change_my_password(data:ChangePasswordIn,db:Session=Depends(db_session),user
     """Change the authenticated account password and revoke every existing session."""
     locked=db.scalar(select(User).where(User.id==user.id).with_for_update()
         .execution_options(populate_existing=True))
-    if not locked or not locked.is_active:
+    if not account_is_active(locked):
         raise HTTPException(401,"Account unavailable")
     try:
         valid=password_hash.verify(data.current_password,locked.password_hash)
@@ -777,7 +785,7 @@ def update_me(data:ProfileUpdateIn,db:Session=Depends(db_session),user:User=Depe
     return public_user(user)
 @app.get("/v1/users/{username}")
 def get_profile(username:str,db:Session=Depends(db_session),viewer:User=Depends(current_user)):
-    owner=db.scalar(select(User).where(User.username==username.lower(),User.is_active==True))
+    owner=db.scalar(select(User).where(User.username==username.lower(),User.is_active==True,User.deleted_at.is_(None)))
     if not owner or not can_view_profile(owner,viewer,db):
         raise HTTPException(404,"Profile not found")
     return public_user(owner)
@@ -865,7 +873,7 @@ def my_social_graph(limit:int=100,db:Session=Depends(db_session),user:User=Depen
     def add_edge(source_id:int,target_id:int,kind:str)->None:
         other_id=target_id if source_id==user.id else source_id
         other=db.get(User,other_id)
-        if other and other.is_active and can_view_profile(other,user,db):
+        if account_is_active(other) and can_view_profile(other,user,db):
             nodes[other.id]=public_user(other)
             edges.append({"source":source_id,"target":target_id,"type":kind})
     for relation in outgoing: add_edge(user.id,relation.followed_id,"following")
@@ -893,7 +901,7 @@ def discover_writers(limit:int=20,db:Session=Depends(db_session),user:User=Depen
         for row in viewer_blocks}
     my_followed_ids=set(db.scalars(
         select(Follow.followed_id).join(User,User.id==Follow.followed_id).where(
-            Follow.follower_id==user.id,User.is_active==True
+            Follow.follower_id==user.id,User.is_active==True,User.deleted_at.is_(None)
         )
     ).all())-hidden_ids
     mutual_counts={}
@@ -902,13 +910,13 @@ def discover_writers(limit:int=20,db:Session=Depends(db_session),user:User=Depen
             User,User.id==Follow.follower_id
         ).where(
             Follow.followed_id.in_(my_followed_ids),Follow.follower_id!=user.id,
-            User.is_active==True
+            User.is_active==True,User.deleted_at.is_(None)
         )
         if hidden_ids:
             mutual_query=mutual_query.where(Follow.follower_id.not_in(hidden_ids))
         mutual_rows=db.execute(mutual_query.group_by(Follow.follower_id)).all()
         mutual_counts={int(uid):int(count) for uid,count in mutual_rows}
-    candidates=db.scalars(select(User).where(User.is_active==True).order_by(User.created_at.desc(),User.id.desc()).limit(500)).all()
+    candidates=db.scalars(select(User).where(User.is_active==True,User.deleted_at.is_(None)).order_by(User.created_at.desc(),User.id.desc()).limit(500)).all()
     candidate_ids=[u.id for u in candidates if u.id!=user.id and u.id not in followed_ids and u.id not in friend_ids]
     public_activity={}
     if candidate_ids:
@@ -972,7 +980,7 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
     for post in candidates:
         if not visible(post,user,db): continue
         author=db.get(User,post.author_id)
-        if not author or not author.is_active: continue
+        if not account_is_active(author): continue
         created=post.created_at
         if created.tzinfo is None: created=created.replace(tzinfo=timezone.utc)
         age_hours=max(0.0,(now-created).total_seconds()/3600)
@@ -1029,11 +1037,11 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
     # mutations. Other reports lock the reporter for quota accounting first.
     if data.target_type=="user":
         lock_user_pair(db,user.id,data.target_id)
-        if not user.is_active:
+        if not account_is_active(user):
             raise HTTPException(401,"Inactive account")
     else:
         lock_user(db,user.id)
-        if not user.is_active:
+        if not account_is_active(user):
             raise HTTPException(401,"Inactive account")
     now=datetime.now(timezone.utc)
     recent=db.scalar(select(func.count(Report.id)).where(
@@ -1043,7 +1051,7 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
     if data.target_type=="user":
         target=db.scalar(select(User).where(User.id==data.target_id)
             .execution_options(populate_existing=True))
-        if not target or not target.is_active or target.id==user.id or is_blocked(user.id,target.id,db):
+        if not account_is_active(target) or target.id==user.id or is_blocked(user.id,target.id,db):
             raise HTTPException(404,"Report target not found")
     elif data.target_type=="post":
         target=db.scalar(select(Post).where(Post.id==data.target_id)
@@ -1167,10 +1175,10 @@ def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_sessio
 def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot block yourself")
     target=db.get(User,target_id)
-    if not target or not target.is_active: raise HTTPException(404,"User not found")
+    if not account_is_active(target): raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
-    if not user.is_active: raise HTTPException(401,"Inactive account")
-    if not target.is_active: raise HTTPException(404,"User not found")
+    if not account_is_active(user): raise HTTPException(401,"Inactive account")
+    if not account_is_active(target): raise HTTPException(404,"User not found")
     if not db.scalar(select(Block.id).where(Block.blocker_id==user.id,Block.blocked_id==target_id)):
         db.add(Block(blocker_id=user.id,blocked_id=target_id))
         for relation in db.scalars(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id)))).all(): db.delete(relation)
@@ -1183,21 +1191,21 @@ def unblock_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(
     # Serialize unblock with follow, friend-request, messaging, and block
     # mutations so a concurrent operation cannot observe a half-updated pair.
     lock_user_pair(db,user.id,target_id)
-    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not account_is_active(user): raise HTTPException(401,"Inactive account")
     row=db.scalar(select(Block).where(Block.blocker_id==user.id,Block.blocked_id==target_id))
     if row: db.delete(row); db.commit()
     return None
 @app.get("/v1/me/blocks")
 def list_blocked_users(db:Session=Depends(db_session),user:User=Depends(current_user)):
     rows=db.scalars(select(Block).where(Block.blocker_id==user.id).order_by(Block.created_at.desc()).limit(200)).all()
-    return {"items":[profile_user_for_viewer(target,user,db) for row in rows if (target:=db.get(User,row.blocked_id)) and target.is_active],"limit":200}
+    return {"items":[profile_user_for_viewer(target,user,db) for row in rows if (target:=db.get(User,row.blocked_id)) and account_is_active(target)],"limit":200}
 @app.post("/v1/users/{target_id}/follow",status_code=204)
 def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
     target=db.get(User,target_id)
-    if not target or not target.is_active: raise HTTPException(404,"User not found")
+    if not account_is_active(target): raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
-    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not account_is_active(user): raise HTTPException(401,"Inactive account")
     if not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
@@ -1208,7 +1216,7 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
 def unfollow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     # Match follow/block lock ordering to prevent stale relationship writes.
     lock_user_pair(db,user.id,target_id)
-    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not account_is_active(user): raise HTTPException(401,"Inactive account")
     row=db.scalar(select(Follow).where(Follow.follower_id==user.id,Follow.followed_id==target_id))
     if row: db.delete(row); db.commit()
     return None
@@ -1231,7 +1239,7 @@ def list_comments(post_id:int,limit:int=30,offset:int=0,db:Session=Depends(db_se
             if comment.moderation_hidden and comment.author_id!=user.id and post.author_id!=user.id:
                 continue
             author=db.get(User,comment.author_id)
-            if not author or not author.is_active or is_blocked(author.id,user.id,db):
+            if not account_is_active(author) or is_blocked(author.id,user.id,db):
                 continue
             if visible_seen<offset:
                 visible_seen+=1
@@ -1295,9 +1303,9 @@ def are_friends(a:int,b:int,db:Session)->bool:
 def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot add yourself")
     target=db.get(User,target_id)
-    if not target or not target.is_active: raise HTTPException(404,"User not found")
+    if not account_is_active(target): raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
-    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not account_is_active(user): raise HTTPException(401,"Inactive account")
     if not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if are_friends(user.id,target_id,db): raise HTTPException(409,"Already friends")
     pending=db.scalar(select(FriendRequest).where(FriendRequest.status=="pending",(
@@ -1319,7 +1327,7 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
 @app.get("/v1/friend-requests/incoming")
 def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_user)):
     rows=db.scalars(select(FriendRequest).where(FriendRequest.recipient_id==user.id,FriendRequest.status=="pending").order_by(FriendRequest.created_at.desc()).limit(100)).all()
-    return {"items":[{"id":r.id,"sender":profile_user_for_viewer(sender,user,db),"created_at":r.created_at} for r in rows if (sender:=db.get(User,r.sender_id)) and sender.is_active and not is_blocked(user.id,sender.id,db)]}
+    return {"items":[{"id":r.id,"sender":profile_user_for_viewer(sender,user,db),"created_at":r.created_at} for r in rows if (sender:=db.get(User,r.sender_id)) and account_is_active(sender) and not is_blocked(user.id,sender.id,db)]}
 def lock_pending_friend_request(request_id:int,recipient_id:int,db:Session)->FriendRequest:
     # Acquire the user-pair locks before the request-row lock. Block creation
     # follows this same order, avoiding a User <-> FriendRequest deadlock.
@@ -1338,29 +1346,29 @@ def lock_pending_friend_request(request_id:int,recipient_id:int,db:Session)->Fri
 @app.post("/v1/friend-requests/{request_id}/accept")
 def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     req=lock_pending_friend_request(request_id,user.id,db)
-    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not account_is_active(user): raise HTTPException(401,"Inactive account")
     sender=db.get(User,req.sender_id)
-    if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
+    if not account_is_active(sender) or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="accepted"; notify(db,req.sender_id,user.id,"friend_accept",req.id); db.commit()
     return {"id":req.id,"status":req.status}
 @app.post("/v1/friend-requests/{request_id}/reject")
 def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     req=lock_pending_friend_request(request_id,user.id,db)
-    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not account_is_active(user): raise HTTPException(401,"Inactive account")
     sender=db.get(User,req.sender_id)
-    if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
+    if not account_is_active(sender) or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="rejected"; db.commit()
     return {"id":req.id,"status":req.status}
 @app.get("/v1/messages/{peer_id}")
 def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
-    if peer_id==user.id or not peer or not peer.is_active:
+    if peer_id==user.id or not account_is_active(peer):
         raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     # Serialize history reads with block/unblock and friendship mutations. This
     # makes a completed block take effect before a concurrent read can return
     # private conversation content.
     lock_user_pair(db,user.id,peer_id)
-    if not user.is_active or not peer.is_active:
+    if not account_is_active(user) or not account_is_active(peer):
         raise HTTPException(403,"Messaging requires active accounts, an accepted friendship, and no active block")
     if is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db):
         raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
@@ -1374,9 +1382,9 @@ def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_ses
 @app.post("/v1/messages/{peer_id}",status_code=201)
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
-    if peer_id==user.id or not peer or not peer.is_active: raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
+    if peer_id==user.id or not account_is_active(peer): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     lock_user_pair(db,user.id,peer_id)
-    if not user.is_active or not peer.is_active:
+    if not account_is_active(user) or not account_is_active(peer):
         raise HTTPException(403,"Messaging requires active accounts, an accepted friendship, and no active block")
     if is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.flush(); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)

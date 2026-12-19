@@ -2114,3 +2114,46 @@ def test_report_audit_history_is_bounded_and_paginated(monkeypatch):
     assert oversized.status_code==200, oversized.text
     assert oversized.json()["limit"]==100 and oversized.json()["offset"]==0
     assert len(oversized.json()["items"])==3
+
+ 
+def test_deleted_tombstone_marker_blocks_sessions_login_and_public_identity():
+    from datetime import datetime, timezone
+    from main import SessionLocal, User
+
+    token=register("tombstoneguard@example.com","tombstoneguard")
+    headers={"Authorization":f"Bearer {token}"}
+    me=client.get("/v1/me",headers=headers)
+    assert me.status_code==200
+    user_id=me.json()["id"]
+
+    with SessionLocal() as db:
+        user=db.get(User,user_id)
+        user.deleted_at=datetime.now(timezone.utc)
+        user.is_active=False
+        user.email_verified=False
+        user.token_version+=1
+        db.commit()
+        tombstone=db.get(User,user_id)
+        projected=main.public_user(tombstone)
+        assert projected=={
+            "id":user_id,
+            "username":f"deleted-{user_id}",
+            "display_name":"حساب محذوف",
+            "bio":"",
+            "profile_visibility":"private",
+        }
+
+    assert client.get("/v1/me",headers=headers).status_code==401
+    login=client.post("/v1/auth/login",json={
+        "email":"tombstoneguard@example.com",
+        "password":"strong-test-password-123",
+    })
+    assert login.status_code==401
+
+
+def test_deleted_at_is_present_in_sqlalchemy_and_forward_schema():
+    from pathlib import Path
+    assert "deleted_at" in main.User.__table__.columns
+    schema=(Path(__file__).resolve().parents[1]/"schema.sql").read_text()
+    assert "ALTER TABLE community_users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;" in schema
+    assert "CREATE INDEX IF NOT EXISTS ix_community_users_deleted_at ON community_users(deleted_at);" in schema

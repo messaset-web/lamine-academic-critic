@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS community_users (id BIGSERIAL PRIMARY KEY,email VARCH
 ALTER TABLE community_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
 -- Existing accounts remain unverified until an explicit verification flow succeeds.
 ALTER TABLE community_users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+-- Terminal account tombstone marker; null means the account has never been deleted.
+ALTER TABLE community_users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS ix_community_users_deleted_at ON community_users(deleted_at);
 CREATE TABLE IF NOT EXISTS community_account_tokens (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
