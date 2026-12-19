@@ -132,3 +132,21 @@ test('save and reload preserves messages, reports, notifications, trash and revi
   assert.equal(loaded.posts[0].comments[0].text, 'Comment');
   assert.equal(loaded.friendRequests[0].status, 'pending');
 });
+
+
+test('reset restores the previous in-memory state when storage write fails', () => {
+  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/i)?.[1];
+  const start = script.indexOf('function resetDemoState(){');
+  const end = script.indexOf('\\ndocument.getElementById(\'resetBtn\')', start);
+  assert.ok(start >= 0 && end > start);
+  const previous = { posts: [{ id: 'important', body: 'Keep me' }] };
+  const reset = new Function(
+    'state', 'seed', 'normalizeState', 'save', 'render', 'view',
+    script.slice(start, end) + '; return resetDemoState;'
+  )(
+    previous, seed, raw => ({ ...raw, posts: [] }), () => false, () => {},
+    'library'
+  );
+  assert.equal(reset(), false);
+  assert.deepEqual(previous.posts, [{ id: 'important', body: 'Keep me' }]);
+});
