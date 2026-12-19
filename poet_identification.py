@@ -220,7 +220,9 @@ def _identify_with_aldiwan(excerpts):
                 continue
 
             poet_name = str(poet["name"]).strip()
-            poet_key = normalize_arabic(poet_name)
+            # Catalogue slugs identify records; names alone can collide
+            # when different poets share a name or a spelling variant.
+            poet_key = str(poet["slug"]).strip().casefold()
             if not poet_key:
                 continue
 
