@@ -344,7 +344,13 @@ def login(data:LoginIn,db:Session=Depends(db_session)):
     # Always perform one password-hash verification, even when the account is
     # absent, so the response path does not immediately reveal account existence.
     stored_hash=user.password_hash if user else DUMMY_PASSWORD_HASH
-    password_valid=password_hash.verify(data.password,stored_hash)
+    try:
+        password_valid=password_hash.verify(data.password,stored_hash)
+    except Exception:
+        # A corrupted/unsupported stored hash must not turn login into a 500.
+        # Still perform a dummy verification before returning the generic denial.
+        password_hash.verify(data.password,DUMMY_PASSWORD_HASH)
+        password_valid=False
     if not user or not password_valid or not user.is_active:
         raise HTTPException(401,"Incorrect email or password")
     return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200}
