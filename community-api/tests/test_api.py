@@ -1337,6 +1337,13 @@ def test_suspended_account_content_and_notifications_are_hidden(monkeypatch):
     assert all(item["id"]!=post.json()["id"] for item in client.get("/v1/feed",headers=reporter).json()["items"])
     assert all(not item["actor"] or item["actor"]["id"]!=target_id for item in client.get("/v1/notifications",headers=reporter).json()["items"])
     assert client.get("/v1/me",headers=target).status_code==401
+    # Reactivation must not revive the bearer token issued before suspension.
+    with main.SessionLocal() as db:
+        suspended=db.get(main.User,target_id)
+        assert suspended.token_version==1
+        suspended.is_active=True
+        db.commit()
+    assert client.get("/v1/me",headers=target).status_code==401
 
 
 def test_deleting_post_removes_notifications_for_its_likes_and_comments():

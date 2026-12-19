@@ -1131,6 +1131,10 @@ def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_sessio
             if not target: raise HTTPException(409,"Reported account no longer exists")
             if target.id==user.id: raise HTTPException(409,"A moderator cannot action their own account through a report")
             target.is_active=False
+            # Revoke sessions permanently, even if an operator later reactivates the account.
+            # Also invalidate outstanding email verification and password-reset tokens.
+            target.token_version += 1
+            db.execute(delete(AccountToken).where(AccountToken.user_id==target.id))
             # A suspended account must not leave pending invitations dormant
             # until a possible later reactivation. The target user row is
             # already locked, which serializes this with pair-locked request
