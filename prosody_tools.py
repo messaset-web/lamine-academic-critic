@@ -54,7 +54,7 @@ def _prosody_syllable_pattern(hemistich):
     vocalized material returns no pattern rather than an invented reading.
     """
     tokens = re.findall(
-        r"([\u0621-\u063A\u0641-\u064A\u066E-\u06D3])([\u064B-\u065F\u0670]*)",
+        r"([\u0621-\u063A\u0641-\u064A])([\u064B-\u065F\u0670]*)",
         unicodedata.normalize("NFC", hemistich or "")
     )
     if not tokens:
@@ -117,7 +117,7 @@ def _prosody_syllable_pattern(hemistich):
 def _prosody_vocalization_audit(hemistich):
     """Audit diacritic coverage and expose a pattern only when parsing is safe."""
     tokens = re.findall(
-        r"([\u0621-\u063A\u0641-\u064A\u066E-\u06D3])([\u064B-\u065F\u0670]*)",
+        r"([\u0621-\u063A\u0641-\u064A])([\u064B-\u065F\u0670]*)",
         unicodedata.normalize("NFC", hemistich or "")
     )
     syllabification = _prosody_syllable_pattern(hemistich)
