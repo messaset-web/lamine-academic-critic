@@ -163,13 +163,6 @@ class Report(Base):
         CheckConstraint("reason IN ('harassment','hate','spam','privacy','impersonation','other')",name="ck_community_reports_reason"),
         CheckConstraint("status IN ('pending','reviewed','dismissed','actioned')",name="ck_community_reports_status"),
         Index("ix_community_reports_status_created_id","status","created_at","id"),
-        Index(
-            "uq_community_reports_pending_target",
-            "reporter_id","target_type","target_id",
-            unique=True,
-            sqlite_where=(status=="pending"),
-            postgresql_where=(status=="pending"),
-        ),
     )
     id:Mapped[int]=mapped_column(primary_key=True)
     reporter_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
@@ -179,6 +172,14 @@ class Report(Base):
     details:Mapped[str]=mapped_column(String(1000),default="")
     status:Mapped[str]=mapped_column(String(12),default="pending",index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
+
+Index(
+    "uq_community_reports_pending_target",
+    Report.reporter_id,Report.target_type,Report.target_id,
+    unique=True,
+    sqlite_where=Report.status=="pending",
+    postgresql_where=Report.status=="pending",
+)
 
 class ReportAudit(Base):
     __tablename__="community_report_audit"
