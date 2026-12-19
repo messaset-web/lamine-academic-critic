@@ -76,6 +76,19 @@ class ProsodyToolsTests(unittest.TestCase):
             "–⏑"
         )
 
+    def test_pattern_consistency_compares_sadr_and_ajuz_separately(self):
+        audit = [
+            {"bayt": 1, "sadr": {"syllable_pattern": "⏑–⏑"}, "ajuz": {"syllable_pattern": "–⏑"}},
+            {"bayt": 2, "sadr": {"syllable_pattern": "⏑–⏑"}, "ajuz": {"syllable_pattern": "–⏑"}},
+            {"bayt": 3, "sadr": {"syllable_pattern": "⏑⏑–"}, "ajuz": {"syllable_pattern": None}},
+        ]
+        result = prosody_tools._prosody_pattern_consistency(audit)
+        self.assertEqual(result["sadr"]["dominant_pattern"], "⏑–⏑")
+        self.assertEqual(result["sadr"]["irregular_bayts"], [3])
+        self.assertEqual(result["ajuz"]["comparable_count"], 2)
+        self.assertEqual(result["ajuz"]["regularity_ratio"], 1.0)
+        self.assertIn("ليس تعييناً للبحر", result["interpretation"])
+
     @patch("prosody_tools._call_gemini")
     def test_prosody_requires_two_passes_and_returns_reviewed_report(self, gemini):
         gemini.side_effect = [
