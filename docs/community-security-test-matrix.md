@@ -101,16 +101,16 @@ These checks run against an isolated SQLite test database. They are not evidence
 
 ## User-pair relationship serialization (isolated branch)
 
-- Follow creation, friend-request creation, direct-message sending, and block creation acquire the two user rows in ascending ID order with `SELECT ... FOR UPDATE` before rechecking the block/friendship state and writing.
+- Follow creation, friend-request creation, acceptance/rejection, direct-message sending, and block creation acquire the two user rows in ascending ID order with `SELECT ... FOR UPDATE` before locking request rows, rechecking block/friendship state, and writing.
 - Block creation also locks matching pending and accepted friend-request rows before revoking those relationships. This prevents a request acceptance already in progress from leaving an accepted friendship after the block transaction commits, and serializes new follow/request/message writes against a block on PostgreSQL.
-- These locks are effective only on databases that implement row-level locking. SQLite test runs do not prove the concurrency invariant. The API workflow now runs isolated PostgreSQL 16 integration tests: two independent transactions acquire the same user pair in reversed argument order (the second must wait for the first to commit), and the partial unique index rejects a reverse-direction duplicate pending friend request while permitting a new request after rejection. This verifies the helper's row-lock behavior and the database uniqueness invariant, but does not yet prove every endpoint interleaving (especially block vs. follow, friend-request acceptance, and message sending); route-level race tests remain a release gate. Unfollow/unblock lifecycle concurrency and broader cross-endpoint race testing remain open review items.
+- These locks are effective only on databases that implement row-level locking. SQLite test runs do not prove the concurrency invariant. The API workflow runs isolated PostgreSQL 16 integration tests: two independent transactions acquire the same user pair in reversed argument order (the second must wait for the first to commit); the partial unique index rejects a reverse-direction duplicate pending friend request while permitting a new request after rejection; and block creation is tested against in-flight follow and friend-request acceptance operations. The route-level tests verify that block waits for the competing transaction and then removes the follow or revokes the accepted friendship. Direct-message/block races, reject/block races, unfollow/unblock lifecycle concurrency, and broader cross-endpoint races remain open review items.
 
 ## Friend-request concurrency invariant (isolated branch)
 
 - A partial unique index enforces at most one pending request for each unordered user pair, including simultaneous requests sent in opposite directions.
 - The index is defined for both SQLite test metadata and PostgreSQL schema initialization; accepted and rejected history rows are retained, so a fresh request after rejection remains possible.
 - Sending a request maps a uniqueness race to HTTP 409 and rolls back the transaction, including its notification insert.
-- Accept and reject handlers lock the pending request row with `SELECT ... FOR UPDATE` before changing its terminal status. Their lifecycle behavior is covered by SQLite tests, but endpoint-level PostgreSQL races between accept/reject and block remain a release gate.
+- Accept and reject handlers first acquire the same ordered user-pair lock used by block creation, then lock the pending request row with `SELECT ... FOR UPDATE` before changing its terminal status. PostgreSQL integration covers accept-versus-block; reject-versus-block still needs a direct route-level race test.
 
 ## Current known boundary
 
