@@ -1571,3 +1571,18 @@ def test_feed_and_comment_ordering_use_id_as_a_stable_tiebreaker():
     assert [item["id"] for item in comments.json()["items"]]==[
         first_comment.json()["id"],second_comment.json()["id"]
     ]
+
+
+def test_authenticated_api_responses_are_never_cached():
+    token=register("cache-policy@example.com","cachepolicy")
+    headers={"Authorization":f"Bearer {token}"}
+
+    profile=client.get("/v1/me",headers=headers)
+    assert profile.status_code==200
+    assert profile.headers["cache-control"]=="private, no-store, max-age=0"
+    assert profile.headers["pragma"]=="no-cache"
+    assert profile.headers["expires"]=="0"
+
+    feed=client.get("/v1/feed",headers=headers)
+    assert feed.status_code==200
+    assert feed.headers["cache-control"]=="private, no-store, max-age=0"

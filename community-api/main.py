@@ -31,6 +31,16 @@ password_hash=PasswordHash.recommended()
 DUMMY_PASSWORD_HASH=password_hash.hash("community-dummy-password-never-used")
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
 app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/docs",redoc_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/redoc",openapi_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/openapi.json")
+
+@app.middleware("http")
+async def protect_api_responses_from_caching(request, call_next):
+    """Prevent browsers and intermediary caches from retaining private API data."""
+    response = await call_next(request)
+    if request.url.path.startswith("/v1/"):
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
 def parse_cors_origins(raw:str)->list[str]:
     """Accept explicit browser origins only; never combine wildcard origins with credentials."""
     origins=[item.strip() for item in raw.split(",") if item.strip()]
