@@ -149,6 +149,48 @@ def test_notifications_are_private_and_can_be_marked_read():
     assert all(item["is_read"] for item in refreshed.json()["items"])
 
 
+def test_social_graph_returns_relationship_edges_without_private_profile_leaks():
+    me_token=register("graphme@example.com","graphme")
+    followed_token=register("graphfollowed@example.com","graphfollowed")
+    follower_token=register("graphfollower@example.com","graphfollower")
+    friend_token=register("graphfriend@example.com","graphfriend")
+    hidden_token=register("graphhidden@example.com","graphhidden")
+    me={"Authorization":f"Bearer {me_token}"}
+    followed={"Authorization":f"Bearer {followed_token}"}
+    follower={"Authorization":f"Bearer {follower_token}"}
+    friend={"Authorization":f"Bearer {friend_token}"}
+    hidden={"Authorization":f"Bearer {hidden_token}"}
+
+    me_id=client.get("/v1/me",headers=me).json()["id"]
+    followed_id=client.get("/v1/me",headers=followed).json()["id"]
+    follower_id=client.get("/v1/me",headers=follower).json()["id"]
+    friend_id=client.get("/v1/me",headers=friend).json()["id"]
+    hidden_id=client.get("/v1/me",headers=hidden).json()["id"]
+
+    assert client.post(f"/v1/users/{followed_id}/follow",headers=me).status_code==204
+    assert client.post(f"/v1/users/{me_id}/follow",headers=follower).status_code==204
+    request=client.post(f"/v1/friend-requests/{friend_id}",headers=me)
+    assert request.status_code==201
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=friend).status_code==200
+    assert client.patch("/v1/me",headers=hidden,json={"display_name":"Graph Hidden","bio":"","profile_visibility":"private"}).status_code==200
+    # A pending or rejected request is not a friendship edge and private profiles are omitted.
+    hidden_request=client.post(f"/v1/friend-requests/{hidden_id}",headers=me)
+    assert hidden_request.status_code==201
+
+    graph=client.get("/v1/graph/me?limit=50",headers=me)
+    assert graph.status_code==200, graph.text
+    data=graph.json()
+    ids={node["id"] for node in data["nodes"]}
+    assert {me_id,followed_id,follower_id,friend_id}.issubset(ids)
+    assert hidden_id not in ids
+    edge_set={(edge["source"],edge["target"],edge["type"]) for edge in data["edges"]}
+    assert (me_id,followed_id,"following") in edge_set
+    assert (follower_id,me_id,"follower") in edge_set
+    assert (me_id,friend_id,"friend") in edge_set
+    assert not any(edge["type"]=="friend" and hidden_id in (edge["source"],edge["target"]) for edge in data["edges"])
+    assert data["bounded"] is True
+
+
 def test_post_and_comment_mutations_are_owner_only():
     author_token=register("manageauthor@example.com","manageauthor")
     reader_token=register("managereader@example.com","managereader")
