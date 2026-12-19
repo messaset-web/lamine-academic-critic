@@ -415,11 +415,21 @@ def test_block_is_mutual_in_visibility_and_blocks_reverse_direction_too():
     second_post=client.post("/v1/posts",headers=second,json={"body":"Second writer text","visibility":"public"})
     assert second_post.status_code==201
     second_post_id=second_post.json()["id"]
+    # Establish a real conversation before the reverse-direction block.
+    request=client.post(f"/v1/friend-requests/{second_id}",headers=first)
+    assert request.status_code==201, request.text
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=second).status_code==200
+    assert client.post(f"/v1/messages/{second_id}",headers=first,json={"body":"before reverse block"}).status_code==201
     assert client.post(f"/v1/users/{first_id}/block",headers=second).status_code==204
     assert client.get("/v1/users/mutualblocksecond",headers=first).status_code==404
     assert all(item["id"]!=second_post_id for item in client.get("/v1/feed",headers=first).json()["items"])
     assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==404
     assert client.post(f"/v1/friend-requests/{second_id}",headers=first).status_code==404
+    # A block in either direction closes reads and sends for both participants.
+    assert client.get(f"/v1/messages/{second_id}",headers=first).status_code==403
+    assert client.post(f"/v1/messages/{second_id}",headers=first,json={"body":"must not send"}).status_code==403
+    assert client.get(f"/v1/messages/{first_id}",headers=second).status_code==403
+    assert client.post(f"/v1/messages/{first_id}",headers=second,json={"body":"must not send"}).status_code==403
 
 
 
