@@ -122,3 +122,30 @@ def test_verified_signup_fails_closed_without_mail_configuration(monkeypatch):
         "email": "no-mail@example.com",
         "password": "strong-test-password-123",
     }).status_code == 401
+
+
+def test_resend_verification_replaces_old_token_and_uses_generic_response(monkeypatch):
+    sender = enable_verified_signup(monkeypatch)
+    created = client.post("/v1/auth/register", json={
+        "email": "resend-route@example.com",
+        "username": "resendroute",
+        "display_name": "Resend Route",
+        "password": "strong-test-password-123",
+    })
+    assert created.status_code == 201, created.text
+    first_token = sender.sent[-1][2]
+    unknown = client.post("/v1/auth/verify-email/request", json={"email": "unknown-resend@example.com"})
+    resent = client.post("/v1/auth/verify-email/request", json={"email": "resend-route@example.com"})
+    assert unknown.status_code == resent.status_code == 202
+    assert unknown.json() == resent.json()
+    assert len(sender.sent) == 2
+    second_email, second_purpose, second_token = sender.sent[-1]
+    assert second_email == "resend-route@example.com"
+    assert second_purpose == "verify_email"
+    assert second_token != first_token
+    assert client.post("/v1/auth/verify-email", json={"token": first_token}).status_code == 400
+    assert client.post("/v1/auth/verify-email", json={"token": second_token}).status_code == 200
+    verified = client.post("/v1/auth/verify-email/request", json={"email": "resend-route@example.com"})
+    assert verified.status_code == 202
+    assert verified.json() == unknown.json()
+    assert len(sender.sent) == 2

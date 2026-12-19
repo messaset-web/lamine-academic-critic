@@ -240,3 +240,9 @@ test("mail links open API mode and keep one-time token only in the URL fragment"
   assert.match(mail, /&token=\{quote\(raw_token, safe=''\)\}/);
   assert.doesNotMatch(mail, /\?token=/);
 });
+
+test("API mode exposes a resend-verification form backed by the generic API request", () => {
+  assert.match(mode, /id="api-resend-verification-form"/);
+  assert.match(mode, /state\.api\.requestEmailVerification\(/);
+  assert.match(mode, /إعادة إرسال رابط التحقق/);
+});

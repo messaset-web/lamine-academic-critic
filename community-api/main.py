@@ -563,6 +563,33 @@ def verify_email(data:OneTimeTokenIn,db:Session=Depends(db_session)):
     db.commit()
     return {"message":"Email verified. You can now sign in."}
 
+@app.post("/v1/auth/verify-email/request",status_code=202)
+def request_email_verification(data:PasswordResetRequestIn,request:Request,db:Session=Depends(db_session)):
+    email=str(data.email).lower()
+    email_key,ip_key=account_request_keys(email,request.client.host if request.client else "unknown")
+    enforce_account_request_limit(db,email_key,ip_key,"verify_email")
+    # Resolve mail configuration before account lookup to avoid account enumeration.
+    try:
+        sender=configured_mail_sender()
+    except MailConfigurationError:
+        db.rollback()
+        raise HTTPException(503,"Account email delivery is not configured")
+    if sender is None:
+        db.rollback()
+        raise HTTPException(503,"Account email delivery is not enabled")
+    user=db.scalar(select(User).where(User.email==email,User.is_active==True,User.email_verified==False))
+    if user is None:
+        db.commit()
+        return {"message":"If the account is eligible, a verification link will be sent."}
+    raw=issue_account_token(db,user,AccountToken,"verify_email")
+    db.commit()
+    try:
+        sender.send_account_link(user.email,"verify_email",raw)
+    except Exception:
+        db.execute(delete(AccountToken).where(AccountToken.user_id==user.id,AccountToken.purpose=="verify_email",AccountToken.consumed_at.is_(None)))
+        db.commit()
+    return {"message":"If the account is eligible, a verification link will be sent."}
+
 @app.post("/v1/auth/password-reset/request",status_code=202)
 def request_password_reset(data:PasswordResetRequestIn,request:Request,db:Session=Depends(db_session)):
     email=str(data.email).lower()

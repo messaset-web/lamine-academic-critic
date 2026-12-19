@@ -175,3 +175,19 @@ test("email verification and password recovery adapters use one-time token reque
   });
   assert.ok(calls.every(call => call.options.headers.Authorization === undefined));
 });
+
+test("email verification resend adapter uses the generic request endpoint", async () => {
+  let call;
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => {
+      call = { url, options };
+      return response(202, { message: "If eligible, a verification link will be sent." });
+    }
+  });
+  await api.requestEmailVerification("writer@example.com");
+  assert.equal(call.url.endsWith("/v1/auth/verify-email/request"), true);
+  assert.equal(call.options.method, "POST");
+  assert.equal(call.options.headers.Authorization, undefined);
+  assert.deepEqual(JSON.parse(call.options.body), { email: "writer@example.com" });
+});

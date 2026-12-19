@@ -104,6 +104,11 @@ export class LiteraryCommunityApi {
       method: "POST", auth: false, body: { token }
     });
   }
+  requestEmailVerification(email) {
+    return this.request("/v1/auth/verify-email/request", {
+      method: "POST", auth: false, body: { email }
+    });
+  }
   requestPasswordReset(email) {
     return this.request("/v1/auth/password-reset/request", {
       method: "POST", auth: false, body: { email }

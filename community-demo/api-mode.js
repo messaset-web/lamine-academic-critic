@@ -34,6 +34,13 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             </form>
           </details>
           <details class="api-auth-extra">
+            <summary>لم يصلك رابط تأكيد البريد؟</summary>
+            <form id="api-resend-verification-form">
+              <label for="api-resend-email">البريد الإلكتروني للحساب</label><input id="api-resend-email" type="email" maxlength="320" required>
+              <button class="api-button secondary" type="submit">إعادة إرسال رابط التحقق</button>
+            </form>
+          </details>
+          <details class="api-auth-extra">
             <summary>نسيت كلمة المرور؟</summary>
             <form id="api-reset-request-form">
               <label for="api-reset-email">البريد الإلكتروني للحساب</label><input id="api-reset-email" type="email" maxlength="320" required>
@@ -705,6 +712,17 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       $("api-register-form").reset();
       message(result.message || "أُنشئ الحساب. تحقق من بريدك قبل تسجيل الدخول.");
     } catch (error) { message(error.message || "تعذر إنشاء الحساب.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-resend-verification-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!state.api || state.busy) return;
+    setBusy(true); message("جارٍ معالجة طلب إعادة إرسال رابط التحقق…");
+    try {
+      const result = await state.api.requestEmailVerification($("api-resend-email").value.trim());
+      $("api-resend-verification-form").reset();
+      message(result.message || "إذا كان الحساب مؤهلاً فسيُرسل رابط التحقق.");
+    } catch (error) { message(error.message || "تعذر طلب إعادة إرسال رابط التحقق.", true); }
     finally { setBusy(false); }
   });
   $("api-reset-request-form").addEventListener("submit", async event => {
