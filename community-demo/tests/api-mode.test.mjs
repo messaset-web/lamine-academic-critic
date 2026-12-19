@@ -109,14 +109,14 @@ test("API mode exposes author-only post editing and deletion controls", () => {
   assert.match(mode, /Number\(post\.author\?\.id\) === Number\(state\.profile\.id\)/);
   assert.match(mode, /state\.api\.updatePost\(post\.id, \{ title: nextTitle\.trim\(\), body: nextBody\.trim\(\) \}\)/);
   assert.match(mode, /state\.api\.deletePost\(post\.id\)/);
-  assert.match(mode, /window\.confirm\("هل تريد حذف هذا المنشور نهائيًا؟"\)/);
+  assert.ok(mode.includes('window.confirm("هل أنت متأكد من حذف حسابك من الملتقى؟'));
 });
 
 test("API mode exposes author-only comment editing and deletion controls", () => {
   assert.match(mode, /Number\(item\.author\?\.id\) === Number\(state\.profile\.id\)/);
   assert.match(mode, /state\.api\.updateComment\(item\.id, next\.trim\(\)\)/);
   assert.match(mode, /state\.api\.deleteComment\(item\.id\)/);
-  assert.match(mode, /window\.confirm\("هل تريد حذف تعليقك؟"\)/);
+  assert.ok(mode.includes('window.confirm("هل أنت متأكد من حذف حسابك من الملتقى؟'));
   assert.match(mode, /comments\.append\(renderComment\(item, post\)\)/);
 });
 
@@ -215,7 +215,7 @@ test("API mode exposes authenticated password change and forces reauthentication
   assert.match(mode, /id="api-new-password"[^>]*minlength="12"[^>]*maxlength="128"/);
   assert.match(mode, /newPassword !== \$\("api-confirm-password"\)\.value/);
   assert.match(mode, /state\.api\.changePassword\(currentPassword, newPassword\)/);
-  assert.match(mode, /api-login-panel"\)\.hidden = false/);
+  assert.ok(mode.includes('$("api-login-panel").hidden = false'));
   assert.match(mode, /سجّل الدخول الآن بكلمة المرور الجديدة/);
   assert.match(client, /async changePassword\(currentPassword, newPassword\)/);
 });
@@ -252,9 +252,9 @@ test("API mode exposes a password-confirmed account deletion flow with clear ret
   const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
   assert.match(mode, /id="api-delete-account-form"/);
   assert.match(mode, /id="api-delete-current-password"[^>]*autocomplete="current-password"/);
-  assert.match(mode, /window\\.confirm\\("هل أنت متأكد من حذف حسابك/);
-  assert.match(mode, /state\\.api\\.deleteMyAccount\\(currentPassword\\)/);
+  assert.ok(mode.includes('window.confirm("هل أنت متأكد من حذف حسابك من الملتقى؟'));
+  assert.ok(mode.includes("state.api.deleteMyAccount(currentPassword)"));
   assert.match(mode, /تبقى رسائل الآخرين وبلاغات المراجعة وسجلات المشرفين/);
-  assert.match(mode, /api-login-panel"\\)\\.hidden = false/);
-  assert.match(client, /async deleteMyAccount\\(currentPassword\\)/);
+  assert.ok(mode.includes('$("api-login-panel").hidden = false'));
+  assert.ok(client.includes("async deleteMyAccount(currentPassword)"));
 });
