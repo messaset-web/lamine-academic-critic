@@ -299,8 +299,15 @@ def test_blocking_hides_profiles_posts_and_disables_social_interactions():
     post_id=post.json()["id"]
     assert client.get("/v1/users/blockowner",headers=visitor).status_code==200
     assert client.post(f"/v1/users/{owner_id}/follow",headers=visitor).status_code==204
+    visitor_id=client.get("/v1/me",headers=visitor).json()["id"]
+    request=client.post(f"/v1/friend-requests/{owner_id}",headers=visitor)
+    assert request.status_code==201
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=owner).status_code==200
+    assert client.post(f"/v1/messages/{owner_id}",headers=visitor,json={"body":"before block"}).status_code==201
     assert client.post(f"/v1/users/{owner_id}/block",headers=visitor).status_code==204
     assert client.get("/v1/users/blockowner",headers=visitor).status_code==404
+    assert client.post(f"/v1/friend-requests/{owner_id}",headers=visitor).status_code==404
+    assert client.get(f"/v1/messages/{owner_id}",headers=visitor).status_code==403
     feed=client.get("/v1/feed",headers=visitor)
     assert all(item["id"]!=post_id for item in feed.json()["items"])
     assert client.post(f"/v1/users/{owner_id}/follow",headers=visitor).status_code==404
