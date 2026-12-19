@@ -520,7 +520,7 @@ def create_post(data:PostIn,db:Session=Depends(db_session),user:User=Depends(cur
     return {"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(user),"created_at":p.created_at}
 @app.patch("/v1/posts/{post_id}")
 def update_post(post_id:int,data:PostUpdateIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    post=db.get(Post,post_id)
+    post=db.scalar(select(Post).where(Post.id==post_id).with_for_update().execution_options(populate_existing=True))
     if not post: raise HTTPException(404,"Post not found")
     if post.author_id!=user.id: raise HTTPException(403,"Only the author can edit this post")
     changes=data.model_dump(exclude_unset=True)
@@ -534,7 +534,7 @@ def update_post(post_id:int,data:PostUpdateIn,db:Session=Depends(db_session),use
     return {"id":post.id,"title":post.title,"body":post.body,"category":post.category,"visibility":post.visibility,"author":public_user(user),"created_at":post.created_at}
 @app.delete("/v1/posts/{post_id}",status_code=204)
 def delete_post(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    post=db.get(Post,post_id)
+    post=db.scalar(select(Post).where(Post.id==post_id).with_for_update().execution_options(populate_existing=True))
     if not post: raise HTTPException(404,"Post not found")
     if post.author_id!=user.id: raise HTTPException(403,"Only the author can delete this post")
     # Both like and comment notifications point to the parent post ID.
@@ -950,7 +950,7 @@ def add_comment(post_id:int,data:CommentIn,db:Session=Depends(db_session),user:U
     return {"id":c.id,"post_id":post_id,"author":public_user(user),"body":c.body,"created_at":c.created_at}
 @app.patch("/v1/comments/{comment_id}")
 def update_comment(comment_id:int,data:CommentIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    comment=db.get(Comment,comment_id)
+    comment=db.scalar(select(Comment).where(Comment.id==comment_id).with_for_update().execution_options(populate_existing=True))
     if not comment: raise HTTPException(404,"Comment not found")
     if comment.author_id!=user.id: raise HTTPException(403,"Only the comment author can edit it")
     comment.body=data.body.strip()
@@ -959,7 +959,7 @@ def update_comment(comment_id:int,data:CommentIn,db:Session=Depends(db_session),
     return {"id":comment.id,"post_id":comment.post_id,"body":comment.body,"author":public_user(user),"created_at":comment.created_at}
 @app.delete("/v1/comments/{comment_id}",status_code=204)
 def delete_comment(comment_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    comment=db.get(Comment,comment_id)
+    comment=db.scalar(select(Comment).where(Comment.id==comment_id).with_for_update().execution_options(populate_existing=True))
     if not comment: raise HTTPException(404,"Comment not found")
     if comment.author_id!=user.id: raise HTTPException(403,"Only the comment author can delete it")
     db.execute(delete(Notification).where(Notification.kind=="comment",Notification.related_id==comment.id))
