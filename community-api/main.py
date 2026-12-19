@@ -40,6 +40,9 @@ async def protect_api_responses_from_caching(request, call_next):
         response.headers["Cache-Control"] = "private, no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
     return response
 def parse_cors_origins(raw:str)->list[str]:
     """Accept explicit browser origins only; never combine wildcard origins with credentials."""

@@ -19,6 +19,7 @@ This service is separate from the critic app. The demo has an opt-in API mode (`
 - A separate recommended feed (`GET /v1/feed/recommended`) ranking a bounded candidate set using relationship strength, engagement, and recency; it exposes score signals for testing and remains separate from the chronological feed.
 - Author-only post editing/deletion and comment-author-only editing/deletion, with ownership checks enforced by the API.
 - Bounded input validation, database-level relationship constraints, parameterized ORM queries, explicit CORS allowlist.
+- Authenticated API responses use private no-store cache directives and defensive browser headers (`nosniff`, frame denial, and no-referrer).
 - Separate community-prefixed database tables.
 
 ## Not implemented yet

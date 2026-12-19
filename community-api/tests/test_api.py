@@ -1582,7 +1582,11 @@ def test_authenticated_api_responses_are_never_cached():
     assert profile.headers["cache-control"]=="private, no-store, max-age=0"
     assert profile.headers["pragma"]=="no-cache"
     assert profile.headers["expires"]=="0"
+    assert profile.headers["x-content-type-options"]=="nosniff"
+    assert profile.headers["x-frame-options"]=="DENY"
+    assert profile.headers["referrer-policy"]=="no-referrer"
 
     feed=client.get("/v1/feed",headers=headers)
     assert feed.status_code==200
     assert feed.headers["cache-control"]=="private, no-store, max-age=0"
+    assert feed.headers["x-content-type-options"]=="nosniff"
