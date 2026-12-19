@@ -110,7 +110,7 @@ These checks run against an isolated SQLite test database. They are not evidence
 - A partial unique index enforces at most one pending request for each unordered user pair, including simultaneous requests sent in opposite directions.
 - The index is defined for both SQLite test metadata and PostgreSQL schema initialization; accepted and rejected history rows are retained, so a fresh request after rejection remains possible.
 - Sending a request maps a uniqueness race to HTTP 409 and rolls back the transaction, including its notification insert.
-- Accept and reject handlers lock the pending request row with `SELECT ... FOR UPDATE` before changing its terminal status. SQLite tests verify lifecycle behavior, but they do not establish PostgreSQL row-lock concurrency; a PostgreSQL integration test remains a release gate.
+- Accept and reject handlers lock the pending request row with `SELECT ... FOR UPDATE` before changing its terminal status. Their lifecycle behavior is covered by SQLite tests, but endpoint-level PostgreSQL races between accept/reject and block remain a release gate.
 
 ## Current known boundary
 
@@ -123,4 +123,4 @@ The live demo is a single-browser localStorage simulation. Its JavaScript checks
 - Regression coverage verifies that unknown-email and wrong-password attempts return identical status and response bodies, and that the unknown-email path invokes password verification with the dummy hash.
 - Persistent login throttling is still **not implemented**. Do not expose public registration or production login until a shared, atomic limiter is configured and tested across multiple API instances.
 - A safe limiter requires an explicitly trusted client-IP extraction strategy for the hosting proxy, keyed pseudonymous identifiers (not raw email/IP storage), per-account and per-source controls, bounded retention, 429/Retry-After behavior, and concurrency tests against PostgreSQL. Do not trust arbitrary client-supplied X-Forwarded-For values.
-- The current isolated SQLite tests do not prove PostgreSQL locking, proxy identity, or multi-instance behavior.
+- The PostgreSQL integration job now proves the shared pair-lock helper and pending-request unique index only; it does not prove proxy identity, multi-instance rate limiting, or all endpoint-level relationship races.
