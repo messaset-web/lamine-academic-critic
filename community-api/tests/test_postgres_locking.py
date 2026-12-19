@@ -614,3 +614,114 @@ def test_lock_user_pair_serializes_independent_transactions():
                 db.commit()
         finally:
             db.close()
+
+
+def test_block_waits_for_inflight_unfollow(monkeypatch):
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    first_id = second_id = None
+    unfollow_locked = threading.Event()
+    allow_unfollow = threading.Event()
+    block_started = threading.Event()
+    block_finished = threading.Event()
+    errors = []
+    unfollow_thread = block_thread = None
+    original_lock_user_pair = main.lock_user_pair
+
+    try:
+        first = main.User(
+            email=f"unfollow-a-{suffix}@example.test",
+            username=f"unfollowa{suffix}",
+            display_name="Unfollow A",
+            password_hash="test-only",
+        )
+        second = main.User(
+            email=f"unfollow-b-{suffix}@example.test",
+            username=f"unfollowb{suffix}",
+            display_name="Unfollow B",
+            password_hash="test-only",
+        )
+        setup.add_all([first, second])
+        setup.commit()
+        first_id, second_id = first.id, second.id
+        setup.add(main.Follow(follower_id=first_id, followed_id=second_id))
+        setup.commit()
+
+        def pause_unfollow_lock(db, a, b):
+            original_lock_user_pair(db, a, b)
+            if threading.current_thread().name == "unfollow-race":
+                unfollow_locked.set()
+                if not allow_unfollow.wait(timeout=5):
+                    raise TimeoutError("unfollow test was not released")
+
+        monkeypatch.setattr(main, "lock_user_pair", pause_unfollow_lock)
+
+        def run_unfollow():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, first_id)
+                main.unfollow(second_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+
+        def run_block():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, second_id)
+                block_started.set()
+                main.block_user(first_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                block_finished.set()
+                db.close()
+
+        unfollow_thread = threading.Thread(target=run_unfollow, name="unfollow-race", daemon=True)
+        unfollow_thread.start()
+        assert unfollow_locked.wait(timeout=5), "unfollow did not acquire its user-pair locks"
+
+        block_thread = threading.Thread(target=run_block, name="block-after-unfollow", daemon=True)
+        block_thread.start()
+        assert block_started.wait(timeout=5), "block request did not start"
+        assert not block_finished.wait(timeout=0.3), "block bypassed the in-flight unfollow row lock"
+
+        allow_unfollow.set()
+        unfollow_thread.join(timeout=5)
+        block_thread.join(timeout=5)
+        assert not unfollow_thread.is_alive(), "unfollow transaction did not finish"
+        assert not block_thread.is_alive(), "block transaction did not finish"
+        assert not errors, f"unfollow/block endpoint failed: {errors!r}"
+
+        check = main.SessionLocal()
+        try:
+            assert check.scalar(main.select(main.Block.id).where(
+                main.Block.blocker_id == second_id, main.Block.blocked_id == first_id
+            )) is not None
+            assert check.scalar(main.select(main.Follow.id).where(
+                main.Follow.follower_id == first_id, main.Follow.followed_id == second_id
+            )) is None
+        finally:
+            check.close()
+    finally:
+        allow_unfollow.set()
+        if unfollow_thread is not None:
+            unfollow_thread.join(timeout=5)
+        if block_thread is not None:
+            block_thread.join(timeout=5)
+        monkeypatch.setattr(main, "lock_user_pair", original_lock_user_pair)
+        try:
+            if first_id is not None and second_id is not None:
+                setup.query(main.Block).filter(
+                    main.Block.blocker_id.in_([first_id, second_id]),
+                    main.Block.blocked_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Follow).filter(
+                    main.Follow.follower_id.in_([first_id, second_id]),
+                    main.Follow.followed_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id.in_([first_id, second_id])).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
