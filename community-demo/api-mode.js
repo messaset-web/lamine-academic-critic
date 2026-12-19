@@ -20,7 +20,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           <div class="api-rule"></div><h2>بيانات الدخول</h2>
           <form id="api-login-form">
             <label for="api-email">البريد الإلكتروني</label><input id="api-email" name="email" type="email" autocomplete="username" required maxlength="320">
-            <label for="api-password">كلمة المرور</label><input id="api-password" name="password" type="password" autocomplete="current-password" required maxlength="128>
+            <label for="api-password">كلمة المرور</label><input id="api-password" name="password" type="password" autocomplete="current-password" required maxlength="128">
             <button class="api-button" type="submit">دخول آمن</button>
           </form>
         </section>
