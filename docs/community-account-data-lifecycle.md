@@ -40,4 +40,4 @@ Before implementing permanent deletion, the service must adopt and test these ru
 
 ## Current boundary
 
-The JSON export endpoint is implemented and tested in the isolated branch. Permanent deletion, backup expiry, restore-time tombstone replay, email verification, and production operations remain unimplemented. Do not describe the current endpoint as account deletion.
+The JSON export endpoint is implemented and tested in the isolated branch. Email verification, verification-link resend, and password recovery are implemented with automated API and PostgreSQL coverage; real SMTP delivery and hosted browser flows remain unverified. Permanent deletion, backup expiry, restore-time tombstone replay, and production operations remain unimplemented. Do not describe the current endpoint as account deletion.
