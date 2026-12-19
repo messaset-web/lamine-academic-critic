@@ -256,6 +256,9 @@ def test_recommended_feed_prioritizes_relationships_and_respects_visibility():
     followed={"Authorization":f"Bearer {followed_token}"}
     followed_id=client.get("/v1/me",headers=followed).json()["id"]
     assert client.post(f"/v1/users/{followed_id}/follow",headers=viewer).status_code==204
+    assert client.patch("/v1/me",headers=stranger,json={
+        "display_name":"Rank Private Writer","bio":"Private ranking biography","profile_visibility":"private"
+    }).status_code==200
 
     stranger_post=client.post("/v1/posts",headers=stranger,json={"title":"Stranger post","body":"A public text","visibility":"public"})
     followed_post=client.post("/v1/posts",headers=followed,json={"title":"Followed post","body":"A public text","visibility":"public"})
@@ -271,6 +274,11 @@ def test_recommended_feed_prioritizes_relationships_and_respects_visibility():
     assert ids.index(followed_post.json()["id"]) < ids.index(stranger_post.json()["id"])
     followed_item=next(item for item in data["items"] if item["id"]==followed_post.json()["id"])
     assert followed_item["ranking"]["signals"]["relationship"]==3.0
+    stranger_item=next(item for item in data["items"] if item["id"]==stranger_post.json()["id"])
+    assert stranger_item["author"]["display_name"]=="كاتب خاص"
+    assert stranger_item["author"]["bio"]==""
+    assert "Rank Private Writer" not in str(stranger_item)
+    assert "Private ranking biography" not in str(stranger_item)
     assert data["algorithm"]=="relationship-engagement-recency-v1"
     assert data["candidate_window"]==200
 
