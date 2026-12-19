@@ -276,6 +276,7 @@ def identify_poet(text):
         }
 
     search_errors = []
+    seen_poem_slugs = set()
     for excerpt in excerpts:
         try:
             search_payload = _qaf_get("/search", {"q": excerpt})
@@ -287,12 +288,14 @@ def identify_poet(text):
             if not isinstance(candidate, dict):
                 continue
             slug = candidate.get("slug")
-            if not slug:
+            slug_key = str(slug or "").strip().casefold()
+            if not slug_key or slug_key in seen_poem_slugs:
                 continue
             try:
                 poem_payload = _qaf_get("/poems/" + quote(str(slug), safe=""))
             except (requests.RequestException, ValueError):
                 continue
+            seen_poem_slugs.add(slug_key)
             poem = _payload_data(poem_payload)
             if not isinstance(poem, dict) or not _verified_excerpt_match(excerpt, poem):
                 continue
