@@ -715,8 +715,18 @@ def test_moderation_review_is_closed_by_default_and_audited_when_allowlisted(mon
     assert created.status_code==201
     report_id=created.json()["id"]
     reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    # Ordinary authenticated members must not read the queue, inspect audit
+    # notes, or change a report—even when another account is allowlisted.
+    assert client.get("/v1/moderation/reports",headers=author).status_code==403
+    assert client.get(f"/v1/moderation/reports/{report_id}/audit",headers=author).status_code==403
+    assert client.patch(f"/v1/moderation/reports/{report_id}",headers=author,
+        json={"status":"dismissed","note":"Must not be accepted."}).status_code==403
     assert client.get("/v1/moderation/reports",headers=reporter).status_code==403
     monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
+    assert client.get("/v1/moderation/reports",headers=author).status_code==403
+    assert client.get(f"/v1/moderation/reports/{report_id}/audit",headers=author).status_code==403
+    assert client.patch(f"/v1/moderation/reports/{report_id}",headers=author,
+        json={"status":"dismissed","note":"Must not be accepted."}).status_code==403
     queue=client.get("/v1/moderation/reports",headers=reporter)
     assert queue.status_code==200, queue.text
     assert any(item["id"]==report_id for item in queue.json()["items"])
