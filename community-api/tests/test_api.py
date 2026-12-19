@@ -423,6 +423,26 @@ def test_reports_accept_valid_visible_targets_and_reject_duplicates_or_private_t
     hidden_payload={"target_type":"post","target_id":private.json()["id"],"reason":"spam"}
     assert client.post("/v1/reports",headers=outsider,json=hidden_payload).status_code==404
 
+    # A comment is reportable only while its author and content are visible.
+    from main import SessionLocal, Comment, User
+    commenter_token=register("reportcommenter@example.com","reportcommenter")
+    commenter={"Authorization":f"Bearer {commenter_token}"}
+    comment=client.post(
+        f"/v1/posts/{post.json()['id']}/comments",headers=commenter,
+        json={"body":"Comment that may become hidden"}
+    )
+    assert comment.status_code==201, comment.text
+    comment_payload={"target_type":"comment","target_id":comment.json()["id"],"reason":"spam"}
+    commenter_id=client.get("/v1/me",headers=commenter).json()["id"]
+    assert client.post(f"/v1/users/{commenter_id}/block",headers=reporter).status_code==204
+    assert client.post("/v1/reports",headers=reporter,json=comment_payload).status_code==404
+    assert client.delete(f"/v1/users/{commenter_id}/block",headers=reporter).status_code==204
+    with SessionLocal() as db:
+        hidden_comment=db.get(Comment,comment.json()["id"])
+        hidden_comment.moderation_hidden=True
+        db.commit()
+    assert client.post("/v1/reports",headers=reporter,json=comment_payload).status_code==404
+
     reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
     self_payload={"target_type":"user","target_id":reporter_id,"reason":"other"}
     assert client.post("/v1/reports",headers=reporter,json=self_payload).status_code==404
