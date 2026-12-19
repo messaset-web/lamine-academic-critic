@@ -103,6 +103,26 @@ def test_friend_request_and_private_messages():
     assert client.get(f'/v1/messages/{aid}',headers=bh).json()['items'][0]['body']=='private message test'
     assert client.get(f'/v1/messages/{aid}',headers=oh).status_code==403
 
+
+def test_private_message_rejects_whitespace_only_body():
+    sender_token=register("emptymsgsender@example.com","emptymsgsender")
+    recipient_token=register("emptymsgrecipient@example.com","emptymsgrecipient")
+    sender={"Authorization":f"Bearer {sender_token}"}
+    recipient={"Authorization":f"Bearer {recipient_token}"}
+    recipient_id=client.get("/v1/me",headers=recipient).json()["id"]
+
+    request=client.post(f"/v1/friend-requests/{recipient_id}",headers=sender)
+    assert request.status_code==201, request.text
+    assert client.post(
+        f"/v1/friend-requests/{request.json()['id']}/accept",headers=recipient
+    ).status_code==200
+
+    rejected=client.post(f"/v1/messages/{recipient_id}",headers=sender,json={"body":"   \\n  "})
+    assert rejected.status_code==422
+    history=client.get(f"/v1/messages/{recipient_id}",headers=sender)
+    assert history.status_code==200
+    assert history.json()["items"]==[]
+
 def test_friend_request_payloads_respect_private_profile_fields():
     private_target_token=register("privaterequesttarget@example.com","privaterequesttarget")
     requester_token=register("privaterequester@example.com","privaterequester")
