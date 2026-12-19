@@ -844,13 +844,15 @@ def moderation_reports(status:str|None=None,limit:int=30,offset:int=0,db:Session
         "limit":limit,"offset":offset,"status":status}
 
 @app.get("/v1/moderation/reports/{report_id}/audit")
-def report_audit(report_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+def report_audit(report_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     require_moderator(user)
     if not db.get(Report,report_id): raise HTTPException(404,"Report not found")
-    rows=db.scalars(select(ReportAudit).where(ReportAudit.report_id==report_id).order_by(ReportAudit.created_at.asc(),ReportAudit.id.asc())).all()
+    limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
+    rows=db.scalars(select(ReportAudit).where(ReportAudit.report_id==report_id)
+        .order_by(ReportAudit.created_at.asc(),ReportAudit.id.asc()).offset(offset).limit(limit)).all()
     return {"items":[{"id":a.id,"moderator":public_user(db.get(User,a.moderator_id)),
         "previous_status":a.previous_status,"new_status":a.new_status,"note":a.note,
-        "created_at":a.created_at} for a in rows]}
+        "created_at":a.created_at} for a in rows],"limit":limit,"offset":offset}
 
 @app.patch("/v1/moderation/reports/{report_id}")
 def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_session),user:User=Depends(current_user)):

@@ -137,5 +137,5 @@ export class LiteraryCommunityApi {
   report(report) { return this.request("/v1/reports", { method: "POST", body: report }); }
   moderationReports({ status, limit = 50, offset = 0 } = {}) { return this.request("/v1/moderation/reports", { query: { status, limit, offset } }); }
   reviewReport(id, review) { return this.request(`/v1/moderation/reports/${encodeURIComponent(id)}`, { method: "PATCH", body: review }); }
-  reportAudit(id) { return this.request(`/v1/moderation/reports/${encodeURIComponent(id)}/audit`); }
+  reportAudit(id, { limit = 50, offset = 0 } = {}) { return this.request(`/v1/moderation/reports/${encodeURIComponent(id)}/audit`, { query: { limit, offset } }); }
 }
