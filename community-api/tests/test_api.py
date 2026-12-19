@@ -642,7 +642,6 @@ def test_deleting_post_removes_notifications_for_its_likes_and_comments():
     assert liked.status_code==204
     comment=client.post(f"/v1/posts/{post_id}/comments",headers=reader,json={"body":"A comment to remove"})
     assert comment.status_code==201, comment.text
-    comment_id=comment.json()["id"]
     before=client.get("/v1/notifications",headers=author).json()["items"]
     assert any(n["kind"]=="like" and n["object_id"]==post_id for n in before)
     assert any(n["kind"]=="comment" and n["object_id"]==post_id for n in before)
@@ -650,5 +649,5 @@ def test_deleting_post_removes_notifications_for_its_likes_and_comments():
     assert deleted.status_code==204
     after=client.get("/v1/notifications",headers=author).json()["items"]
     assert all(not (n["kind"]=="like" and n["object_id"]==post_id) for n in after)
-    assert all(not (n["kind"]=="comment" and n["object_id"]==comment_id) for n in after)
+    assert all(not (n["kind"]=="comment" and n["object_id"]==post_id) for n in after)
     assert client.get(f"/v1/posts/{post_id}/comments",headers=reader).status_code==404
