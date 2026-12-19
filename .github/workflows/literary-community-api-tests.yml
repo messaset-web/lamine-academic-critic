@@ -1,4 +1,7 @@
 name: Literary community API tests
+permissions:
+  contents: read
+
 on:
   push:
     branches: [feature/literary-community-real-backend]
