@@ -284,5 +284,91 @@ class PoetIdentificationTests(unittest.TestCase):
         self.assertEqual(result["status"], "not_found")
 
 
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": ""})
+    @patch("poet_identification._excerpt_candidates", return_value=[
+        "مقطع أول مميز لاختبار نسبة القصيدة",
+        "مقطع ثان مميز لاختبار نسبة القصيدة",
+    ])
+    @patch("poet_identification._qaf_get")
+    def test_qafiyah_refuses_conflicting_exact_poet_attributions(
+        self, qaf_get, _excerpts
+    ):
+        qaf_get.side_effect = [
+            {"data": {"poems": [{"slug": "poem-a", "title": "قصيدة أولى"}]}},
+            {"data": {
+                "slug": "poem-a",
+                "poet": {"name": "شاعر أول", "slug": "poet-a"},
+                "verses": [["مقطع أول مميز لاختبار نسبة القصيدة"]],
+            }},
+            {"data": {"poems": [{"slug": "poem-b", "title": "قصيدة ثانية"}]}},
+            {"data": {
+                "slug": "poem-b",
+                "poet": {"name": "شاعر ثان", "slug": "poet-b"},
+                "verses": [["مقطع ثان مميز لاختبار نسبة القصيدة"]],
+            }},
+        ]
+        result = module.identify_poet("نص طويل بما يكفي لاختبار تعارض النسبة")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertNotIn("poet", result)
+        self.assertEqual(qaf_get.call_count, 4)
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": ""})
+    @patch("poet_identification._excerpt_candidates", return_value=[
+        "مقطع أول مميز لاختبار نسبة القصيدة",
+        "مقطع ثان مميز لاختبار نسبة القصيدة",
+    ])
+    @patch("poet_identification._qaf_get")
+    def test_qafiyah_accepts_multiple_exact_matches_for_the_same_poet(
+        self, qaf_get, _excerpts
+    ):
+        qaf_get.side_effect = [
+            {"data": {"poems": [{"slug": "poem-a", "title": "قصيدة أولى"}]}},
+            {"data": {
+                "slug": "poem-a",
+                "poet": {"name": "شاعر واحد", "slug": "same-poet"},
+                "verses": [["مقطع أول مميز لاختبار نسبة القصيدة"]],
+            }},
+            {"data": {"poems": [{"slug": "poem-b", "title": "قصيدة ثانية"}]}},
+            {"data": {
+                "slug": "poem-b",
+                "poet": {"name": "شاعر واحد", "slug": "same-poet"},
+                "verses": [["مقطع ثان مميز لاختبار نسبة القصيدة"]],
+            }},
+            {"data": {"name": "شاعر واحد", "era": {"name": "حديث"}}},
+        ]
+        result = module.identify_poet("نص طويل بما يكفي لاختبار تطابق الشاعر")
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["poet"]["name"], "شاعر واحد")
+        self.assertEqual(result["poem"]["title"], "قصيدة أولى")
+        profile_calls = [
+            call for call in qaf_get.call_args_list
+            if call.args and call.args[0] == "/poets/same-poet"
+        ]
+        self.assertEqual(len(profile_calls), 1)
+
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": ""})
+    @patch("poet_identification._excerpt_candidates", return_value=[
+        "مقطع أول مميز لاختبار نسبة القصيدة",
+        "مقطع ثان مميز لاختبار نسبة القصيدة",
+    ])
+    @patch("poet_identification._qaf_get")
+    def test_qafiyah_does_not_verify_when_later_excerpt_lookup_fails(
+        self, qaf_get, _excerpts
+    ):
+        qaf_get.side_effect = [
+            {"data": {"poems": [{"slug": "poem-a", "title": "قصيدة"}]}},
+            {"data": {
+                "slug": "poem-a",
+                "poet": {"name": "شاعر معروف", "slug": "known-poet"},
+                "verses": [["مقطع أول مميز لاختبار نسبة القصيدة"]],
+            }},
+            module.requests.Timeout("temporary timeout"),
+        ]
+        result = module.identify_poet("نص طويل بما يكفي لاختبار فشل البحث")
+        self.assertEqual(result["status"], "unavailable")
+        self.assertNotIn("poet", result)
+        self.assertEqual(qaf_get.call_count, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
