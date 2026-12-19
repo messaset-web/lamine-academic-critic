@@ -53,6 +53,27 @@ def test_accounts_posts_visibility_and_follow_flow():
     assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
     assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
 
+def test_feed_pagination_counts_only_posts_visible_to_the_reader():
+    public_author_token=register("feedpagepublic@example.com","feedpagepublic")
+    private_author_token=register("feedpageprivate@example.com","feedpageprivate")
+    reader_token=register("feedpagereader@example.com","feedpagereader")
+    public_author={"Authorization":f"Bearer {public_author_token}"}
+    private_author={"Authorization":f"Bearer {private_author_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+
+    first=client.post("/v1/posts",headers=public_author,json={"body":"First visible post","visibility":"public"})
+    hidden=client.post("/v1/posts",headers=private_author,json={"body":"Private post must not consume a page","visibility":"private"})
+    second=client.post("/v1/posts",headers=public_author,json={"body":"Second visible post","visibility":"public"})
+    assert first.status_code==201 and hidden.status_code==201 and second.status_code==201
+
+    page_one=client.get("/v1/feed?limit=1&offset=0",headers=reader)
+    page_two=client.get("/v1/feed?limit=1&offset=1",headers=reader)
+    assert page_one.status_code==200 and page_two.status_code==200
+    assert [item["id"] for item in page_one.json()["items"]]==[second.json()["id"]]
+    assert [item["id"] for item in page_two.json()["items"]]==[first.json()["id"]]
+    assert hidden.json()["id"] not in [item["id"] for item in page_one.json()["items"]+page_two.json()["items"]]
+
+
 def test_private_posts_are_not_visible_to_other_accounts():
     author_token=register("private@example.com","privatewriter")
     reader_token=register("guest@example.com","guestwriter")
