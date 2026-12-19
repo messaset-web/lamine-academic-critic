@@ -334,7 +334,9 @@ def register(data:RegisterIn,db:Session=Depends(db_session)):
     user=User(email=email,username=username,display_name=data.display_name.strip(),password_hash=password_hash.hash(data.password))
     db.add(user)
     try: db.commit()
-    except Exception: db.rollback(); raise HTTPException(409,"Account could not be created")
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"Email or username is already registered")
     return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200,"notice":"Testing only: email verification and password recovery are not implemented."}
 @app.post("/v1/auth/login")
 def login(data:LoginIn,db:Session=Depends(db_session)):
