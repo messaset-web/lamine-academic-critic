@@ -100,3 +100,35 @@ test('normalized reset state initializes every feature collection', () => {
   }
   assert.equal(resetState.schemaVersion, 2);
 });
+
+
+test('save and reload preserves messages, reports, notifications, trash and revisions', () => {
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value)
+  };
+  const initial = {
+    me: { name: 'Writer', username: 'writer_01', bio: 'Bio' },
+    people: [{ id: 'p1', name: 'Reader', username: 'reader_01', following: true }],
+    posts: [{ id: 'u1', author: 'me', title: 'Work', body: 'Poem', public: false,
+      visibility: 'private', likes: 0, comments: [{ by: 'Reader', author: 'p1', text: 'Comment' }],
+      revisions: [{ title: 'Old title', body: 'Old body', savedAt: '2026-12-19T10:00:00Z' }] }],
+    messages: [{ with: 'p1', items: [{ from: 'me', text: 'Private message' }] }],
+    notifications: [{ id: 'n1', to: 'me', type: 'comment', text: 'New comment', read: false }],
+    reports: [{ id: 'r1', reporter: 'me', postId: 'u1', reason: 'Abuse', details: 'Details', status: 'pending' }],
+    trash: [{ id: 'd1', author: 'me', title: 'Deleted', body: 'Archived text' }],
+    friendRequests: [{ id: 'f1', from: 'me', to: 'p1', status: 'pending' }],
+    friendships: []
+  };
+  const h = makeHarness(storage, initial);
+  assert.equal(h.save(), true);
+  const loaded = h.load();
+  assert.equal(loaded.messages[0].items[0].text, 'Private message');
+  assert.equal(loaded.notifications[0].text, 'New comment');
+  assert.equal(loaded.reports[0].details, 'Details');
+  assert.equal(loaded.trash[0].body, 'Archived text');
+  assert.equal(loaded.posts[0].revisions[0].body, 'Old body');
+  assert.equal(loaded.posts[0].comments[0].text, 'Comment');
+  assert.equal(loaded.friendRequests[0].status, 'pending');
+});
