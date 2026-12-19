@@ -142,12 +142,12 @@ def _prosody_vocalization_audit(hemistich):
         unicodedata.normalize("NFC", hemistich or "")
     ))
     for index, (letter, marks) in enumerate(tokens):
-        if letter not in "اوى" or marks or index == 0:
+        if letter not in "اويى" or marks or index == 0:
             continue
         previous_marks = tokens[index - 1][1]
         adjacent = span_matches[index - 1].end() == span_matches[index].start()
         compatible = (
-            (letter == "ا" and "َ" in previous_marks)
+            (letter in "اى" and "َ" in previous_marks)
             or (letter == "و" and "ُ" in previous_marks)
             or (letter == "ي" and "ِ" in previous_marks)
         )
