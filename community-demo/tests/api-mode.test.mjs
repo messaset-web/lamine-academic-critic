@@ -67,15 +67,17 @@ test("API client exposes writer discovery and existing relationship and notifica
   assert.match(mode, /state\.api\.markAllNotificationsRead\(\)/);
 });
 
-test("API client exposes the privacy-filtered graph and friend-only message endpoints", async () => {
+test("API client exposes active and deleted read-only conversation threads", async () => {
   const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
-  assert.match(client, /socialGraph\(\{ limit = 100 \} = \{\}\)/);
+  assert.match(client, /messageThreads\(\)\s*\{\s*return this\.request\("\/v1\/messages\/threads"\);\s*\}/);
   assert.match(client, /messages\(peerId, \{ limit = 50, offset = 0 \} = \{\}\)/);
   assert.match(client, /sendMessage\(peerId, body\)/);
-  assert.match(mode, /\.filter\(edge => edge\?\.type === "friend"\)/);
+  assert.match(mode, /state\.api\.messageThreads\(\)/);
   assert.match(mode, /state\.api\.messages\(peerId, \{ limit: 50 \}\)/);
   assert.match(mode, /state\.api\.sendMessage\(peerId, body\)/);
-  assert.match(mode, /لا يمكن مراسلة غير الأصدقاء/);
+  assert.match(mode, /item\.read_only \? " · للقراءة فقط" : ""/);
+  assert.match(mode, /composer\.disabled = result\.read_only === true/);
+  assert.match(mode, /حُذف الحساب الآخر\. يمكنك قراءة المراسلات السابقة فقط/);
 });
 
 test("API mode supports user reporting, blocking, and reversible block management", async () => {
@@ -168,13 +170,11 @@ test("API client exposes moderator report review and audit endpoints", async () 
   assert.match(mode, /state\.api\.reportAudit\(item\.id\)/);
 });
 
-test("friend graph matching normalizes IDs and ignores unrelated or invalid friend edges", () => {
-  assert.ok(mode.includes("const currentUserId = Number(state.profile.id);"));
-  assert.ok(mode.includes("if (sourceId === currentUserId) return targetId;"));
-  assert.ok(mode.includes("if (targetId === currentUserId) return sourceId;"));
-  assert.ok(mode.includes("return NaN;"));
-  assert.ok(mode.includes("Number.isSafeInteger(id) && id > 0 && id !== currentUserId"));
-  assert.ok(mode.includes("friendIds.has(Number(person.id))"));
+test("conversation selector includes only server-authorized thread peers", () => {
+  assert.ok(mode.includes("const result = await state.api.messageThreads();"));
+  assert.ok(mode.includes("if (!person || !Number.isSafeInteger(Number(person.id))) continue;"));
+  assert.ok(mode.includes("option.value = String(person.id);"));
+  assert.ok(mode.includes('placeholder.textContent = "اختر محادثة"'));
 });
 
 test("API mode keeps messaging contacts current after accepting a friend request", async () => {
