@@ -1386,3 +1386,24 @@ def test_concurrent_duplicate_write_rolls_back_and_returns_conflict():
     assert error.value.status_code==409
     assert error.value.detail=="Already exists"
     assert session.rolled_back is True
+
+def test_unfollow_and_unblock_keep_pair_relationship_state_consistent():
+    first_token=register("pairstatefirst@example.com","pairstatefirst")
+    second_token=register("pairstatesecond@example.com","pairstatesecond")
+    first={"Authorization":f"Bearer {first_token}"}
+    second={"Authorization":f"Bearer {second_token}"}
+    first_id=client.get("/v1/me",headers=first).json()["id"]
+    second_id=client.get("/v1/me",headers=second).json()["id"]
+
+    assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==204
+    graph=client.get("/v1/graph/me",headers=first).json()
+    assert any(edge["type"]=="following" and edge["target"]==second_id for edge in graph["edges"])
+
+    assert client.delete(f"/v1/users/{second_id}/follow",headers=first).status_code==204
+    graph=client.get("/v1/graph/me",headers=first).json()
+    assert not any(edge["type"]=="following" and edge["target"]==second_id for edge in graph["edges"])
+
+    assert client.post(f"/v1/users/{second_id}/block",headers=first).status_code==204
+    assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==404
+    assert client.delete(f"/v1/users/{second_id}/block",headers=first).status_code==204
+    assert client.post(f"/v1/users/{second_id}/follow",headers=first).status_code==204
