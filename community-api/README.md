@@ -1,0 +1,28 @@
+# Literary Community API — isolated backend foundation
+
+This service is separate from the critic app and the browser-only demo. It is not connected to the demo UI and is not deployed publicly.
+
+## First backend slice
+
+- PostgreSQL-backed accounts with Argon2 password hashing.
+- Short-lived signed bearer tokens (2 hours).
+- Authenticated profile endpoint.
+- Literary post creation and paginated feed.
+- Public, followers-only, and private post visibility checks.
+- Follow/unfollow, comments, and idempotent likes.
+- Bounded input validation, parameterized ORM queries, explicit CORS allowlist.
+- Separate community-prefixed database tables.
+
+## Not implemented yet
+
+Email verification, password reset, rate limiting, moderation/reports/blocking, friend requests, private messaging, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+
+## Configuration
+
+Set DATABASE_URL to a dedicated PostgreSQL database URL and COMMUNITY_JWT_SECRET to a random secret of at least 32 bytes. Set COMMUNITY_CORS_ORIGINS to exact approved origins only after integration review. Never put secrets in browser code or Git.
+
+Install dependencies, apply schema.sql to the dedicated database, then run: uvicorn main:app --host 0.0.0.0 --port $PORT
+
+Health check: /healthz. FastAPI docs are enabled for isolated development and must be disabled or protected before public production use.
+
+This is a backend foundation, not a finished social network. The existing community demo stays unchanged. Do not merge this branch into main or point the critic service at this API/database.
