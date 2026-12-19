@@ -14,6 +14,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 - Friend requests with recipient-only accept/reject actions.
 - Private direct messages restricted to accepted friends; conversation reads are restricted to the two participants.
 - Private per-user notifications for follows, comments, likes, friend requests/acceptance, and direct messages; paginated inbox and recipient-only read actions.
+- Comment notifications retain the parent post in `object_id` and the individual comment in optional `related_id`, allowing precise cleanup when a single comment is deleted without removing other comments' notifications.
 - A bounded social-graph traversal endpoint (`GET /v1/graph/me`) returning user nodes and typed relationship edges (following, follower, friend), filtered through profile visibility rules.
 - A separate recommended feed (`GET /v1/feed/recommended`) ranking a bounded candidate set using relationship strength, engagement, and recency; it exposes score signals for testing and remains separate from the chronological feed.
 - Author-only post editing/deletion and comment-author-only editing/deletion, with ownership checks enforced by the API.
@@ -67,3 +68,8 @@ Security properties of this adapter:
 - The adapter does not activate registration, persist a session, or connect the existing localStorage demo automatically.
 
 This is an integration building block, not completed end-to-end integration. Before the demo uses it, the app needs an explicit login/session UI, a trusted API-origin configuration, API response mapping, loading/error states, and browser-to-API integration tests. Keep the current local demo behavior clearly labelled until those checks pass. Never store the bearer token in localStorage or expose server secrets in this module.
+
+
+### Notification reference migration
+
+The current schema adds nullable `community_notifications.related_id`. Apply the updated `schema.sql` to an existing dedicated community database before deploying this API version. New comment notifications populate `object_id` with the parent post ID and `related_id` with the comment ID. Older comment notifications have `related_id = NULL`; they remain compatible with post-level cleanup but cannot be individually identified for comment-only cleanup. Do not run this migration against the critic application's database.
