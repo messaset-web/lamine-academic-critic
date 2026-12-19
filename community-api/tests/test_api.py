@@ -628,3 +628,27 @@ def test_suspended_account_content_and_notifications_are_hidden(monkeypatch):
     assert all(item["id"]!=post.json()["id"] for item in client.get("/v1/feed",headers=reporter).json()["items"])
     assert all(not item["actor"] or item["actor"]["id"]!=target_id for item in client.get("/v1/notifications",headers=reporter).json()["items"])
     assert client.get("/v1/me",headers=target).status_code==401
+
+
+def test_deleting_post_removes_notifications_for_its_likes_and_comments():
+    author_token=register("deletepostauthor@example.com","deletepostauthor")
+    reader_token=register("deletepostreader@example.com","deletepostreader")
+    author={"Authorization":f"Bearer {author_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+    post=client.post("/v1/posts",headers=author,json={"body":"A post to delete","visibility":"public"})
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+    liked=client.post(f"/v1/posts/{post_id}/like",headers=reader)
+    assert liked.status_code==204
+    comment=client.post(f"/v1/posts/{post_id}/comments",headers=reader,json={"body":"A comment to remove"})
+    assert comment.status_code==201, comment.text
+    comment_id=comment.json()["id"]
+    before=client.get("/v1/notifications",headers=author).json()["items"]
+    assert any(n["kind"]=="like" and n["object_id"]==post_id for n in before)
+    assert any(n["kind"]=="comment" and n["object_id"]==comment_id for n in before)
+    deleted=client.delete(f"/v1/posts/{post_id}",headers=author)
+    assert deleted.status_code==204
+    after=client.get("/v1/notifications",headers=author).json()["items"]
+    assert all(not (n["kind"]=="like" and n["object_id"]==post_id) for n in after)
+    assert all(not (n["kind"]=="comment" and n["object_id"]==comment_id) for n in after)
+    assert client.get(f"/v1/posts/{post_id}/comments",headers=reader).status_code==404
