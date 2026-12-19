@@ -158,6 +158,8 @@ test("API client exposes moderator report review and audit endpoints", async () 
   assert.match(mode, /reviewModerationReport\(item\.id, "reviewed", note\.value\)/);
   assert.match(mode, /reviewModerationReport\(item\.id, "dismissed", note\.value\)/);
   assert.match(mode, /reviewModerationReport\(item\.id, "actioned", note\.value\)/);
+  assert.match(mode, /item\.target_exists === false/);
+  assert.match(mode, /action\.disabled = item\.target_exists === false/);
   assert.match(mode, /error\.status === 403/);
   assert.match(mode, /state\.api\.reportAudit\(item\.id\)/);
 });

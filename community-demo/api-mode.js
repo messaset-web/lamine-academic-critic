@@ -520,7 +520,11 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         const reason = document.createElement("p"); reason.textContent = "السبب: " + (reasons[item.reason] || item.reason);
         const details = document.createElement("p"); details.textContent = "التفاصيل: " + (item.details || "لم تُرفق تفاصيل.");
         const status = document.createElement("p"); status.textContent = "الحالة: " + (statuses[item.status] || item.status);
-        card.append(heading, reporter, reason, details, status);
+        const targetState = document.createElement("p");
+        targetState.textContent = item.target_exists === false
+          ? "حالة الهدف: محذوف — لا يمكن تطبيق إجراء على محتوى غير موجود."
+          : item.target_exists === true ? "حالة الهدف: موجود" : "حالة الهدف: غير محددة";
+        card.append(heading, reporter, reason, details, status, targetState);
         if (item.status === "pending") {
           const note = document.createElement("textarea"); note.rows = 2; note.maxLength = 1000;
           note.placeholder = "ملاحظة المراجع (اختيارية)"; note.setAttribute("aria-label", "ملاحظة المراجع للبلاغ " + item.id);
@@ -529,6 +533,8 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.className = "api-button secondary"; dismiss.textContent = "رفض البلاغ";
           dismiss.addEventListener("click", () => reviewModerationReport(item.id, "dismissed", note.value));
           const action = document.createElement("button"); action.type = "button"; action.className = "api-button"; action.textContent = "اتخاذ إجراء وإخفاء المحتوى/تعطيل الحساب";
+          action.disabled = item.target_exists === false;
+          if (action.disabled) action.title = "لا يمكن اتخاذ إجراء لأن الهدف حُذف.";
           action.addEventListener("click", () => {
             if (window.confirm("تنبيه: سيؤدي هذا الإجراء إلى إخفاء المنشور أو التعليق، أو تعطيل الحساب المبلّغ عنه. هل تؤكد؟")) {
               reviewModerationReport(item.id, "actioned", note.value);
