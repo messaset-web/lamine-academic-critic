@@ -19,6 +19,24 @@ def register(email, username):
     assert response.status_code==201, response.text
     return response.json()["access_token"]
 
+def test_registration_rejects_duplicate_email_or_username_with_conflict():
+    register("uniqueconflict@example.com","uniqueconflict")
+    duplicate_email=client.post("/v1/auth/register",json={
+        "email":"uniqueconflict@example.com",
+        "username":"anotherusername",
+        "display_name":"Another Writer",
+        "password":"strong-test-password-123"
+    })
+    assert duplicate_email.status_code==409
+
+    duplicate_username=client.post("/v1/auth/register",json={
+        "email":"anotheremail@example.com",
+        "username":"uniqueconflict",
+        "display_name":"Another Writer",
+        "password":"strong-test-password-123"
+    })
+    assert duplicate_username.status_code==409
+
 def test_logout_revokes_all_existing_tokens_and_new_login_works():
     token=register("logoutwriter@example.com","logoutwriter")
     headers={"Authorization":f"Bearer {token}"}
