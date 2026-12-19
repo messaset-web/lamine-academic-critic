@@ -160,9 +160,9 @@ test("API client exposes moderator report review and audit endpoints", async () 
 });
 
 test("friend graph matching normalizes numeric IDs from JSON responses", () => {
-  assert.match(mode, /const currentUserId = Number\\(state\\.profile\\.id\\)/);
-  assert.match(mode, /Number\\(edge\\.source\\) === currentUserId \\? Number\\(edge\\.target\\) : Number\\(edge\\.source\\)/);
-  assert.match(mode, /friendIds\\.has\\(Number\\(person\\.id\\)\\)/);
+  assert.ok(mode.includes("const currentUserId = Number(state.profile.id);"));
+  assert.ok(mode.includes("Number(edge.source) === currentUserId ? Number(edge.target) : Number(edge.source)"));
+  assert.ok(mode.includes("friendIds.has(Number(person.id))"));
 });
 
 test("API mode keeps messaging contacts current after accepting a friend request", async () => {
