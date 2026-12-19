@@ -51,6 +51,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           <section class="api-social-tools">
             <div class="api-profile-head"><h2>اكتشاف الكتّاب</h2><button id="api-discover-refresh" class="api-button secondary" type="button">تحديث</button></div>
             <div id="api-writers" aria-live="polite"></div>
+            <div id="api-writer-detail" class="api-comments" aria-live="polite" hidden></div>
             <div class="api-profile-head"><h2>الحسابات المحظورة</h2><button id="api-blocks-refresh" class="api-button secondary" type="button">تحديث القائمة</button></div>
             <div id="api-blocks" aria-live="polite"></div>
             <div class="api-profile-head"><h2>طلبات الصداقة الواردة</h2><button id="api-friends-refresh" class="api-button secondary" type="button">تحديث الطلبات</button></div>
@@ -250,6 +251,26 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const user = item.user; if (!user) continue;
       const card = document.createElement("article"); card.className = "api-post";
       const name = document.createElement("strong"); name.textContent = user.display_name || user.username || "كاتب";
+      const view = document.createElement("button"); view.type = "button"; view.className = "api-button secondary"; view.textContent = "عرض الملف الشخصي";
+      view.addEventListener("click", async () => {
+        if (state.busy) return;
+        setBusy(true);
+        const detail = $("api-writer-detail");
+        try {
+          const profile = await state.api.profile(user.username);
+          detail.replaceChildren();
+          const title = document.createElement("h3"); title.textContent = profile.display_name || profile.username || "كاتب";
+          const handle = document.createElement("p"); handle.textContent = "@" + profile.username;
+          const about = document.createElement("p"); about.textContent = profile.bio || "لم يضف الكاتب نبذة بعد.";
+          const visibility = document.createElement("p"); visibility.textContent = "خصوصية الملف: " + (profile.profile_visibility || "غير محددة");
+          detail.append(title, handle, about, visibility);
+          detail.hidden = false;
+        } catch (error) {
+          detail.replaceChildren();
+          const notice = document.createElement("p"); notice.textContent = error.message || "تعذر عرض الملف الشخصي؛ قد تكون إعدادات الخصوصية تمنع ذلك.";
+          detail.append(notice); detail.hidden = false;
+        } finally { setBusy(false); }
+      });
       const bio = document.createElement("p"); bio.className = "api-status"; bio.textContent = user.bio || "لم يضف الكاتب نبذة بعد.";
       const follow = document.createElement("button"); follow.type = "button"; follow.className = "api-button secondary"; follow.textContent = "متابعة";
       follow.addEventListener("click", async () => {
@@ -304,7 +325,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         catch (error) { message(error.message || "تعذر إرسال طلب الصداقة.", true); }
         finally { setBusy(false); }
       });
-      card.append(name, bio, follow, friend, block, reportForm); host.append(card);
+      card.append(name, bio, view, follow, friend, block, reportForm); host.append(card);
     }
   }
   async function loadBlocks() {
