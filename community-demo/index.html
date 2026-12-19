@@ -62,7 +62,25 @@ function normalizeState(raw){
  });
  for(const key of ['friendRequests','friendships','notifications','reports','trash'])next[key]=Array.isArray(raw[key])?raw[key].filter(isRecord):[];
  next.messages=Array.isArray(raw.messages)?raw.messages.filter(isRecord).map((m,i)=>({...m,with:typeof m.with==='string'?m.with:'unknown-'+i,items:Array.isArray(m.items)?m.items.filter(isRecord).map(x=>({...x,from:typeof x.from==='string'?x.from:'unknown',text:typeof x.text==='string'?x.text:''})):[]})):structuredClone(base.messages);
- next.friendships=next.friendships.map(f=>({...f,key:typeof f.key==='string'?f.key:friendshipKey(f.a||'',f.b||'')}));
+ next.posts=next.posts.map(p=>({...p,comments:p.comments.map((c,i)=>({...c,by:typeof c.by==='string'?c.by:(typeof c.author==='string'?next.people.find(x=>x.id===c.author)?.name||'كاتب':'كاتب'),text:typeof c.text==='string'?c.text:'',author:typeof c.author==='string'?c.author:null,id:typeof c.id==='string'&&c.id?c.id:'recovered-comment-'+i})),revisions:Array.isArray(p.revisions)?p.revisions.filter(isRecord).map((r,i)=>({...r,title:typeof r.title==='string'?r.title:'',body:typeof r.body==='string'?r.body:'',savedAt:typeof r.savedAt==='string'?r.savedAt:''})).slice(0,10):[]}));
+ const knownIds=new Set(['me',...next.people.map(p=>p.id)]);
+ const seenRequests=new Set();
+ next.friendRequests=next.friendRequests.filter(r=>{
+  if(typeof r.from!=='string'||typeof r.to!=='string'||r.from===r.to||!knownIds.has(r.from)||!knownIds.has(r.to)||!['pending','accepted','rejected','cancelled'].includes(r.status))return false;
+  if(typeof r.id!=='string'||!r.id)r.id='recovered-request-'+seenRequests.size;
+  const pair=[r.from,r.to,r.status==='pending'?'pending':r.id].join('|');
+  if(seenRequests.has(pair))return false;seenRequests.add(pair);return true;
+ });
+ const seenFriendships=new Set();
+ next.friendships=next.friendships.filter(f=>{
+  if(typeof f.a!=='string'||typeof f.b!=='string'||f.a===f.b||!knownIds.has(f.a)||!knownIds.has(f.b))return false;
+  const key=friendshipKey(f.a,f.b);if(seenFriendships.has(key))return false;seenFriendships.add(key);f.key=key;return true;
+ });
+ const seenChats=new Set();
+ next.messages=next.messages.filter(m=>m.with!=='me'&&knownIds.has(m.with)&&!seenChats.has(m.with)&&(seenChats.add(m.with),true)).map(m=>({...m,items:m.items.filter(x=>(x.from==='me'||x.from===m.with)&&typeof x.text==='string')}));
+ next.notifications=next.notifications.filter(n=>typeof n.to==='string'&&knownIds.has(n.to)&&(!n.actor||knownIds.has(n.actor))).map(n=>({...n,text:typeof n.text==='string'?n.text:'',read:!!n.read}));
+ next.reports=next.reports.filter(r=>r.reporter==='me'&&typeof r.postId==='string'&&['post','comment'].includes(r.targetType)&&typeof r.reason==='string').map(r=>({...r,details:typeof r.details==='string'?r.details:'',status:['pending','reviewed','dismissed'].includes(r.status)?r.status:'pending'}));
+ next.trash=next.trash.filter(p=>p.author==='me').map(p=>({...p,title:typeof p.title==='string'?p.title:'',body:typeof p.body==='string'?p.body:''})).slice(0,30);
  if(!['public','followers','friends','private'].includes(next.me.defaultVisibility))next.me.defaultVisibility='public';
  if(!['everyone','followers','friends','nobody'].includes(next.me.defaultCommentPolicy))next.me.defaultCommentPolicy='everyone';
  if(!['public','followers','friends','private'].includes(next.me.profileVisibility))next.me.profileVisibility='public';
