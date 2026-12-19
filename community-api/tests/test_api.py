@@ -1319,6 +1319,12 @@ def test_suspended_account_content_and_notifications_are_hidden(monkeypatch):
     reporter={"Authorization":f"Bearer {reporter_token}"}
     target={"Authorization":f"Bearer {target_token}"}
     target_id=client.get("/v1/me",headers=target).json()["id"]
+    # Outstanding one-time account tokens must not survive a suspension.
+    with main.SessionLocal() as db:
+        expiry=main.datetime.now(main.timezone.utc)+main.timedelta(hours=1)
+        db.add(main.AccountToken(user_id=target_id,purpose="verify_email",token_digest="a"*64,expires_at=expiry))
+        db.add(main.AccountToken(user_id=target_id,purpose="reset_password",token_digest="b"*64,expires_at=expiry))
+        db.commit()
     # Create both public content and an activity notification before suspension.
     post=client.post("/v1/posts",headers=target,json={"body":"Visible only while account is active","visibility":"public"})
     assert post.status_code==201, post.text
@@ -1333,6 +1339,9 @@ def test_suspended_account_content_and_notifications_are_hidden(monkeypatch):
     acted=client.patch(f"/v1/moderation/reports/{report.json()['id']}",headers=reporter,
         json={"status":"actioned","note":"Account suspended after review."})
     assert acted.status_code==200, acted.text
+    with main.SessionLocal() as db:
+        remaining_tokens=db.scalars(select(main.AccountToken).where(main.AccountToken.user_id==target_id)).all()
+        assert remaining_tokens==[]
     assert client.get(f"/v1/users/suspensiontarget",headers=reporter).status_code==404
     assert all(item["id"]!=post.json()["id"] for item in client.get("/v1/feed",headers=reporter).json()["items"])
     assert all(not item["actor"] or item["actor"]["id"]!=target_id for item in client.get("/v1/notifications",headers=reporter).json()["items"])
