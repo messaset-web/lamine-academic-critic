@@ -129,7 +129,8 @@ The live demo is a single-browser localStorage simulation. Its JavaScript checks
 - Regression coverage verifies that unknown-email and wrong-password attempts return identical status and response bodies, and that the unknown-email path invokes password verification with the dummy hash.
 - Persistent login throttling is still **not implemented**. Do not expose public registration or production login until a shared, atomic limiter is configured and tested across multiple API instances.
 - A safe limiter requires an explicitly trusted client-IP extraction strategy for the hosting proxy, keyed pseudonymous identifiers (not raw email/IP storage), per-account and per-source controls, bounded retention, 429/Retry-After behavior, and concurrency tests against PostgreSQL. Do not trust arbitrary client-supplied X-Forwarded-For values.
-- The PostgreSQL integration job now proves the shared pair-lock helper and pending-request unique index only; it does not prove proxy identity, multi-instance rate limiting, or all endpoint-level relationship races.
+- Report submission now locks the reporter account row before checking the 10-per-hour quota, serializing concurrent submissions on PostgreSQL so parallel requests cannot all pass the same stale count. A PostgreSQL integration race test launches 11 simultaneous submissions and requires exactly 10 commits and one limited result. This is an account-scoped report quota only; it is not a general login/API rate limiter.
+- The PostgreSQL integration job proves selected row-lock and uniqueness races; it does not prove proxy identity, distributed login throttling, or all endpoint-level relationship races.
 
 ## CORS origin configuration (isolated branch)
 
