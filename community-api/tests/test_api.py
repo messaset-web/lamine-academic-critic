@@ -409,7 +409,11 @@ def test_moderator_action_hides_reported_post_and_exposes_audit(monkeypatch):
         json={"status":"actioned","note":"Confirmed spam; content hidden."})
     assert acted.status_code==200, acted.text
     assert acted.json()["enforcement_applied"] is True
-    assert all(p["id"]!=post_id for p in client.get("/v1/feed",headers=author).json()["items"])
+    # Moderation hides the post from other readers while retaining author access for appeal context.
+    assert any(p["id"]==post_id for p in client.get("/v1/feed",headers=author).json()["items"])
+    reader_token=register("actionreader@example.com","actionreader")
+    reader={"Authorization":f"Bearer {reader_token}"}
+    assert all(p["id"]!=post_id for p in client.get("/v1/feed",headers=reader).json()["items"])
     audit=client.get(f"/v1/moderation/reports/{report.json()['id']}/audit",headers=reporter)
     assert audit.status_code==200, audit.text
     assert audit.json()["items"][0]["new_status"]=="actioned"
