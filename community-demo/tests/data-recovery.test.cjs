@@ -20,20 +20,20 @@ const seed = {
 
 function makeHarness(storage, initialState = null) {
   const alerts = [];
-  const state = initialState || {};
   const api = new Function(
-    'seed', 'structuredClone', 'friendshipKey', 'KEY', 'localStorage', 'state', 'alert',
-    helpers + '; return { normalizeState, load, save };'
+    'seed', 'structuredClone', 'friendshipKey', 'KEY', 'localStorage', 'initialState', 'alert',
+    'let state = initialState || {}; let lastSavedSnapshot = JSON.stringify(state);' +
+    helpers + '; return { normalizeState, load, save, getState: () => state };'
   )(
     seed,
     structuredClone,
     (a, b) => [a, b].sort().join('|'),
     'demo-key',
     storage,
-    state,
+    initialState,
     message => alerts.push(message)
   );
-  return { ...api, alerts, state };
+  return { ...api, alerts };
 }
 
 test('normalizes an older saved state without losing its existing work', () => {
@@ -150,4 +150,31 @@ test('reset restores the previous in-memory state when storage write fails', () 
   assert.equal(reset.resetDemoState(), false);
   assert.equal(reset.getState(), previous);
   assert.deepEqual(reset.getState().posts, [{ id: 'important', body: 'Keep me' }]);
+});
+
+
+test('failed save restores the last committed in-memory snapshot', () => {
+  const values = new Map();
+  let failWrites = false;
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => {
+      if (failWrites) throw new Error('quota exceeded');
+      values.set(key, value);
+    }
+  };
+  const initial = {
+    me: { name: 'Writer', username: 'writer_01', bio: '' },
+    people: [], posts: [{ id: 'u1', author: 'me', title: 'Original', body: 'Original poem', visibility: 'private', public: false }],
+    messages: []
+  };
+  const h = makeHarness(storage, initial);
+  assert.equal(h.save(), true);
+  const committed = values.get('demo-key');
+  h.getState().posts[0].body = 'Uncommitted destructive change';
+  failWrites = true;
+  assert.equal(h.save(), false);
+  assert.equal(values.get('demo-key'), committed);
+  assert.equal(h.getState().posts[0].body, 'Original poem');
+  assert.equal(h.alerts.length, 1);
 });
