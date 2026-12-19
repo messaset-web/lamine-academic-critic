@@ -223,6 +223,9 @@ def analyze_prosody():
 {poem}
 </poem>
 
+الفحص البنيوي والتشكيل:
+{preflight_json}
+
 المسودة:
 <draft>
 {draft}
