@@ -168,6 +168,27 @@ def _source_identity_url(value):
     return urlunsplit(("https", host, path, urlencode(query, doseq=True), ""))
 
 
+def _classify_source_domain(domain):
+    """Classify only visible domain signals; never infer peer review or source quality."""
+    host = str(domain or "").strip(".").casefold()
+    labels = [label for label in host.split(".") if label]
+    if not labels:
+        return "موقع ويب؛ لم تُتحقق صفته الأكاديمية"
+
+    # Exact DNS labels avoid false positives such as 'university-news' or
+    # 'repository-project' appearing as arbitrary substrings.
+    if "gov" in labels:
+        return "نطاق حكومي محتمل؛ لا يثبت الصفة الأكاديمية"
+    if "edu" in labels or "ac" in labels:
+        return "نطاق تعليمي محتمل؛ لا يثبت التحكيم العلمي"
+
+    platform_labels = {"asjp", "dspace", "repository", "repositories", "journals"}
+    if any(label in platform_labels for label in labels):
+        return "منصة نشر أو مستودع محتمل؛ يلزم التحقق من الجهة والوثيقة"
+
+    return "موقع ويب؛ لم تُتحقق صفته الأكاديمية"
+
+
 def _normalize_tavily_sources(payload):
     """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
 
@@ -196,12 +217,7 @@ def _normalize_tavily_sources(payload):
         if isinstance(author_value, (list, tuple)):
             author_value = "، ".join(str(value).strip() for value in author_value if str(value).strip())
         author = str(author_value or "").strip()[:240]
-        academic_markers = (".edu", ".ac.", "univ", "university", "asjp", "dspace", "repository", "journals")
-        source_type = (
-            "نطاق جامعي أو منصة أكاديمية محتملة"
-            if any(marker in domain for marker in academic_markers)
-            else "موقع أو منصة ويب"
-        )
+        source_type = _classify_source_domain(domain)
         published_date = str(item.get("published_date") or "").strip()[:80]
         sources.append({
             "title": str(item.get("title") or domain).strip()[:240],
