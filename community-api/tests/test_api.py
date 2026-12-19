@@ -1510,3 +1510,41 @@ def test_feed_and_comment_pagination_indexes_are_declared():
     comment_indexes = {index.name for index in main.Comment.__table__.indexes}
     assert "ix_community_posts_created_id" in post_indexes
     assert "ix_community_comments_post_created_id" in comment_indexes
+
+
+
+def test_feed_and_comment_ordering_use_id_as_a_stable_tiebreaker():
+    from datetime import datetime, timezone
+    from main import Comment, Post, SessionLocal
+
+    owner_token=register("stableorderowner@example.com","stableorderowner")
+    reader_token=register("stableorderreader@example.com","stableorderreader")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+
+    older=client.post("/v1/posts",headers=owner,json={"body":"Tie-break post one","visibility":"public"})
+    newer=client.post("/v1/posts",headers=owner,json={"body":"Tie-break post two","visibility":"public"})
+    assert older.status_code==201 and newer.status_code==201
+
+    post_id=older.json()["id"]
+    first_comment=client.post(f"/v1/posts/{post_id}/comments",headers=owner,json={"body":"Tie-break comment one"})
+    second_comment=client.post(f"/v1/posts/{post_id}/comments",headers=owner,json={"body":"Tie-break comment two"})
+    assert first_comment.status_code==201 and second_comment.status_code==201
+
+    tied_time=datetime(2025,1,1,tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        for post_id_to_tie in (older.json()["id"],newer.json()["id"]):
+            db.get(Post,post_id_to_tie).created_at=tied_time
+        for comment_id in (first_comment.json()["id"],second_comment.json()["id"]):
+            db.get(Comment,comment_id).created_at=tied_time
+        db.commit()
+
+    feed=client.get("/v1/feed",headers=reader)
+    comments=client.get(f"/v1/posts/{post_id}/comments",headers=reader)
+    assert feed.status_code==200 and comments.status_code==200
+    assert [item["id"] for item in feed.json()["items"][:2]]==[
+        newer.json()["id"],older.json()["id"]
+    ]
+    assert [item["id"] for item in comments.json()["items"]]==[
+        first_comment.json()["id"],second_comment.json()["id"]
+    ]
