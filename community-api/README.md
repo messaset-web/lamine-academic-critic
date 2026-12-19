@@ -8,6 +8,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 - Short-lived signed bearer tokens (2 hours).
 - Editable writer profiles with public, followers-only, friends-only, and private visibility.
 - Literary post creation and paginated feed.
+- Paginated comment reads that enforce parent-post visibility and hide moderation-hidden comments from unrelated readers.
 - Public, followers-only, friends-only, and private post visibility checks.
 - Follow/unfollow, comments, and idempotent likes.
 - Friend requests with recipient-only accept/reject actions.
