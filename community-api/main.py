@@ -24,7 +24,7 @@ else:
     SessionLocal=sessionmaker(bind=engine,expire_on_commit=False)
 password_hash=PasswordHash.recommended()
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
-app=FastAPI(title="Literary Community API",version="0.1.0")
+app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/docs",redoc_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/redoc",openapi_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/openapi.json")
 origins=[x.strip() for x in os.getenv("COMMUNITY_CORS_ORIGINS","").split(",") if x.strip()]
 if origins: app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","DELETE"],allow_headers=["Authorization","Content-Type"])
 class Base(DeclarativeBase): pass
@@ -81,6 +81,7 @@ class PostIn(BaseModel):
     visibility:str=Field(default="public",pattern=r"^(public|followers|private)$")
 class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
 def db_session()->Generator[Session,None,None]:
+    if len(JWT_SECRET)<32: raise HTTPException(503,"Authentication secret is not configured safely")
     if SessionLocal is None: raise HTTPException(503,"Backend database is not configured")
     db=SessionLocal()
     try: yield db
@@ -104,6 +105,7 @@ def visible(p:Post,u:User,db:Session)->bool:
 def healthz(): return {"status":"ok","service":"literary-community-api","version":"0.1.0"}
 @app.post("/v1/auth/register",status_code=201)
 def register(data:RegisterIn,db:Session=Depends(db_session)):
+    if os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").lower()!="true": raise HTTPException(503,"Registration is disabled until email verification is configured")
     email=str(data.email).lower(); username=data.username.lower()
     if db.scalar(select(User.id).where((User.email==email)|(User.username==username))): raise HTTPException(409,"Email or username is already registered")
     user=User(email=email,username=username,display_name=data.display_name.strip(),password_hash=password_hash.hash(data.password))
