@@ -343,7 +343,7 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
             if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":p.created_at})
     return {"items":items,"limit":limit,"offset":offset}
 def profile_user_for_viewer(owner:User,viewer:User,db:Session)->dict:
-    """Return full public fields only when the viewer may access this profile."""
+    """Apply one shared profile-visibility decision to every social response payload."""
     if can_view_profile(owner,viewer,db):
         return public_user(owner)
     return {"id":owner.id,"username":owner.username,"display_name":"كاتب خاص",
