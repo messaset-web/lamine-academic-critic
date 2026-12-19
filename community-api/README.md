@@ -14,6 +14,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 - Private direct messages restricted to accepted friends; conversation reads are restricted to the two participants.
 - Private per-user notifications for follows, comments, likes, friend requests/acceptance, and direct messages; paginated inbox and recipient-only read actions.
 - A bounded social-graph traversal endpoint (`GET /v1/graph/me`) returning user nodes and typed relationship edges (following, follower, friend), filtered through profile visibility rules.
+- A separate recommended feed (`GET /v1/feed/recommended`) ranking a bounded candidate set using relationship strength, engagement, and recency; it exposes score signals for testing and remains separate from the chronological feed.
 - Author-only post editing/deletion and comment-author-only editing/deletion, with ownership checks enforced by the API.
 - Bounded input validation, parameterized ORM queries, explicit CORS allowlist.
 - Separate community-prefixed database tables.
