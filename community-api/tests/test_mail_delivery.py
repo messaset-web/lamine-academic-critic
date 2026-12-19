@@ -82,7 +82,7 @@ def test_message_contains_fragment_token_not_query_parameter(monkeypatch):
     sender.send_account_link("writer@example.test", "verify_email", "raw/token+secret")
     message = captured["message"]
     body = message.get_content()
-    assert "#token=raw%2Ftoken%2Bsecret" in body
+    assert "#purpose=verify_email&token=raw%2Ftoken%2Bsecret" in body
     assert "?token=" not in body
     assert message["To"] == "writer@example.test"
     assert captured["tls"] is not None
