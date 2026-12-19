@@ -725,3 +725,119 @@ def test_block_waits_for_inflight_unfollow(monkeypatch):
                 setup.commit()
         finally:
             setup.close()
+
+
+def test_follow_waits_for_inflight_unblock_then_creates_relationship(monkeypatch):
+    """A follow must serialize behind an unblock for the same user pair."""
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    first_id = second_id = None
+    unblock_locked = threading.Event()
+    allow_unblock = threading.Event()
+    follow_started = threading.Event()
+    follow_finished = threading.Event()
+    errors = []
+    unblock_thread = follow_thread = None
+    original_lock_user_pair = main.lock_user_pair
+
+    try:
+        first = main.User(
+            email=f"unblock-a-{suffix}@example.test",
+            username=f"unblocka{suffix}",
+            display_name="Unblock A",
+            password_hash="test-only",
+        )
+        second = main.User(
+            email=f"unblock-b-{suffix}@example.test",
+            username=f"unblockb{suffix}",
+            display_name="Unblock B",
+            password_hash="test-only",
+        )
+        setup.add_all([first, second])
+        setup.commit()
+        first_id, second_id = first.id, second.id
+        setup.add(main.Block(blocker_id=first_id, blocked_id=second_id))
+        setup.commit()
+
+        def pause_unblock_lock(db, a, b):
+            original_lock_user_pair(db, a, b)
+            if threading.current_thread().name == "unblock-race":
+                unblock_locked.set()
+                if not allow_unblock.wait(timeout=5):
+                    raise TimeoutError("unblock test was not released")
+
+        monkeypatch.setattr(main, "lock_user_pair", pause_unblock_lock)
+
+        def run_unblock():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, first_id)
+                main.unblock_user(second_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                db.close()
+
+        def run_follow():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, second_id)
+                follow_started.set()
+                main.follow(first_id, db, actor)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                follow_finished.set()
+                db.close()
+
+        unblock_thread = threading.Thread(target=run_unblock, name="unblock-race", daemon=True)
+        unblock_thread.start()
+        assert unblock_locked.wait(timeout=5), "unblock did not acquire its user-pair locks"
+
+        follow_thread = threading.Thread(target=run_follow, name="follow-after-unblock", daemon=True)
+        follow_thread.start()
+        assert follow_started.wait(timeout=5), "follow request did not start"
+        assert not follow_finished.wait(timeout=0.3), "follow bypassed the in-flight unblock row lock"
+
+        allow_unblock.set()
+        unblock_thread.join(timeout=5)
+        follow_thread.join(timeout=5)
+        assert not unblock_thread.is_alive(), "unblock transaction did not finish"
+        assert not follow_thread.is_alive(), "follow transaction did not finish"
+        assert not errors, f"unblock/follow endpoint failed: {errors!r}"
+
+        check = main.SessionLocal()
+        try:
+            assert check.scalar(main.select(main.Block.id).where(
+                main.Block.blocker_id == first_id, main.Block.blocked_id == second_id
+            )) is None
+            assert check.scalar(main.select(main.Follow.id).where(
+                main.Follow.follower_id == second_id, main.Follow.followed_id == first_id
+            )) is not None
+        finally:
+            check.close()
+    finally:
+        allow_unblock.set()
+        if unblock_thread is not None:
+            unblock_thread.join(timeout=5)
+        if follow_thread is not None:
+            follow_thread.join(timeout=5)
+        monkeypatch.setattr(main, "lock_user_pair", original_lock_user_pair)
+        try:
+            if first_id is not None and second_id is not None:
+                setup.query(main.Block).filter(
+                    main.Block.blocker_id.in_([first_id, second_id]),
+                    main.Block.blocked_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Follow).filter(
+                    main.Follow.follower_id.in_([first_id, second_id]),
+                    main.Follow.followed_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.Notification).filter(
+                    main.Notification.actor_id.in_([first_id, second_id]),
+                    main.Notification.user_id.in_([first_id, second_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id.in_([first_id, second_id])).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
