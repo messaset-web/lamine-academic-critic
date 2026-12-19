@@ -1070,3 +1070,134 @@ def test_follow_waits_for_inflight_unblock_then_creates_relationship(monkeypatch
                 setup.commit()
         finally:
             setup.close()
+
+
+def test_message_history_read_serializes_with_concurrent_block(monkeypatch):
+    """A block waits for an already-locked history read; later reads are denied."""
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    reader_id = peer_id = request_id = message_id = None
+    read_at_visibility_check = threading.Event()
+    allow_read = threading.Event()
+    block_started = threading.Event()
+    block_finished = threading.Event()
+    results = []
+    errors = []
+    read_thread = block_thread = None
+    original_is_blocked = main.is_blocked
+
+    try:
+        reader = main.User(
+            email=f"message-read-a-{suffix}@example.test",
+            username=f"messagereada{suffix}",
+            display_name="Message Reader",
+            password_hash="test-only",
+        )
+        peer = main.User(
+            email=f"message-read-b-{suffix}@example.test",
+            username=f"messagereadb{suffix}",
+            display_name="Message Peer",
+            password_hash="test-only",
+        )
+        setup.add_all([reader, peer])
+        setup.commit()
+        reader_id, peer_id = reader.id, peer.id
+        request = main.FriendRequest(
+            sender_id=reader_id, recipient_id=peer_id, status="accepted"
+        )
+        message = main.DirectMessage(
+            sender_id=peer_id, recipient_id=reader_id, body="private test message"
+        )
+        setup.add_all([request, message])
+        setup.commit()
+        request_id, message_id = request.id, message.id
+
+        def pause_visibility_check(first_id, second_id, db):
+            if threading.current_thread().name == "message-history-reader":
+                read_at_visibility_check.set()
+                if not allow_read.wait(timeout=5):
+                    raise TimeoutError("message history read was not released")
+            return original_is_blocked(first_id, second_id, db)
+
+        monkeypatch.setattr(main, "is_blocked", pause_visibility_check)
+
+        def run_read():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, reader_id)
+                payload = main.get_messages(peer_id, 50, 0, db, actor)
+                results.append(payload["items"])
+            except Exception as exc:
+                db.rollback()
+                errors.append(exc)
+            finally:
+                db.close()
+
+        def run_block():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, peer_id)
+                block_started.set()
+                main.block_user(reader_id, db, actor)
+            except Exception as exc:
+                db.rollback()
+                errors.append(exc)
+            finally:
+                block_finished.set()
+                db.close()
+
+        read_thread = threading.Thread(target=run_read, name="message-history-reader", daemon=True)
+        read_thread.start()
+        assert read_at_visibility_check.wait(timeout=5), "history read did not reach its locked visibility check"
+
+        block_thread = threading.Thread(target=run_block, daemon=True)
+        block_thread.start()
+        assert block_started.wait(timeout=5), "block operation did not start"
+        assert not block_finished.wait(timeout=0.3), "block bypassed the in-flight history read lock"
+
+        allow_read.set()
+        read_thread.join(timeout=5)
+        block_thread.join(timeout=5)
+        assert not read_thread.is_alive(), "history read did not finish"
+        assert not block_thread.is_alive(), "block operation did not finish"
+        assert not errors, f"concurrent message/block operation failed: {errors!r}"
+        assert len(results) == 1
+        assert [item["id"] for item in results[0]] == [message_id]
+
+        check = main.SessionLocal()
+        try:
+            actor = check.get(main.User, reader_id)
+            with pytest.raises(main.HTTPException) as denied:
+                main.get_messages(peer_id, 50, 0, check, actor)
+            assert denied.value.status_code == 403
+        finally:
+            check.close()
+    finally:
+        allow_read.set()
+        if read_thread is not None:
+            read_thread.join(timeout=5)
+        if block_thread is not None:
+            block_thread.join(timeout=5)
+        try:
+            if reader_id is not None and peer_id is not None:
+                setup.query(main.Notification).filter(
+                    main.Notification.actor_id.in_([reader_id, peer_id]),
+                    main.Notification.recipient_id.in_([reader_id, peer_id]),
+                ).delete(synchronize_session=False)
+                setup.query(main.DirectMessage).filter(
+                    main.DirectMessage.id == message_id
+                ).delete(synchronize_session=False)
+                setup.query(main.FriendRequest).filter(
+                    main.FriendRequest.id == request_id
+                ).delete(synchronize_session=False)
+                setup.query(main.Block).filter(
+                    main.Block.blocker_id == peer_id,
+                    main.Block.blocked_id == reader_id,
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(
+                    main.User.id.in_([reader_id, peer_id])
+                ).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "is_blocked", original_is_blocked)
