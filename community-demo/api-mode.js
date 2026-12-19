@@ -63,6 +63,13 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             <div class="api-profile-head"><h2>الإشعارات</h2><button id="api-notifications-refresh" class="api-button secondary" type="button">تحديث الإشعارات</button></div>
             <div id="api-notifications" aria-live="polite"></div>
             <button id="api-notifications-read-all" class="api-button secondary" type="button">تعليم الكل كمقروء</button>
+            <section id="api-moderation-panel" hidden>
+              <div class="api-rule"></div>
+              <div class="api-profile-head"><h2>إدارة البلاغات</h2><button id="api-moderation-refresh" class="api-button secondary" type="button">تحديث البلاغات</button></div>
+              <label for="api-moderation-filter">حالة البلاغ</label>
+              <select id="api-moderation-filter"><option value="pending">قيد المراجعة</option><option value="reviewed">تمت المراجعة</option><option value="dismissed">مرفوض</option><option value="actioned">تم اتخاذ إجراء</option><option value="">كل الحالات</option></select>
+              <div id="api-moderation-reports" aria-live="polite"></div>
+            </section>
           </section>
         </section>
         <p id="api-message" class="api-message" role="status" aria-live="polite"></p>
@@ -462,6 +469,78 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       host.append(line);
     }
   }
+  async function loadModerationReports() {
+    const panel = $("api-moderation-panel");
+    try {
+      const result = await state.api.moderationReports({ status: $("api-moderation-filter").value || undefined, limit: 50 });
+      if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid moderation reports");
+      panel.hidden = false;
+      const host = $("api-moderation-reports"); host.replaceChildren();
+      if (!result.items.length) { host.textContent = "لا توجد بلاغات ضمن هذا التصنيف."; return; }
+      const reasons = { harassment: "مضايقة", hate: "خطاب كراهية", spam: "رسائل مزعجة", privacy: "انتهاك الخصوصية", impersonation: "انتحال شخصية", other: "سبب آخر" };
+      const targets = { user: "حساب", post: "منشور", comment: "تعليق" };
+      const statuses = { pending: "قيد المراجعة", reviewed: "تمت المراجعة", dismissed: "مرفوض", actioned: "تم اتخاذ إجراء" };
+      for (const item of result.items) {
+        const card = document.createElement("article"); card.className = "api-post";
+        const heading = document.createElement("strong");
+        heading.textContent = "بلاغ #" + item.id + " · " + (targets[item.target_type] || "عنصر") + " #" + item.target_id;
+        const reporter = document.createElement("p");
+        reporter.textContent = "المبلّغ: " + (item.reporter?.display_name || item.reporter?.username || "حساب غير متاح");
+        const reason = document.createElement("p"); reason.textContent = "السبب: " + (reasons[item.reason] || item.reason);
+        const details = document.createElement("p"); details.textContent = "التفاصيل: " + (item.details || "لم تُرفق تفاصيل.");
+        const status = document.createElement("p"); status.textContent = "الحالة: " + (statuses[item.status] || item.status);
+        card.append(heading, reporter, reason, details, status);
+        if (item.status === "pending") {
+          const note = document.createElement("textarea"); note.rows = 2; note.maxLength = 1000;
+          note.placeholder = "ملاحظة المراجع (اختيارية)"; note.setAttribute("aria-label", "ملاحظة المراجع للبلاغ " + item.id);
+          const reviewed = document.createElement("button"); reviewed.type = "button"; reviewed.className = "api-button secondary"; reviewed.textContent = "تسجيل المراجعة";
+          reviewed.addEventListener("click", () => reviewModerationReport(item.id, "reviewed", note.value));
+          const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.className = "api-button secondary"; dismiss.textContent = "رفض البلاغ";
+          dismiss.addEventListener("click", () => reviewModerationReport(item.id, "dismissed", note.value));
+          const action = document.createElement("button"); action.type = "button"; action.className = "api-button"; action.textContent = "اتخاذ إجراء وإخفاء المحتوى/تعطيل الحساب";
+          action.addEventListener("click", () => {
+            if (window.confirm("تنبيه: سيؤدي هذا الإجراء إلى إخفاء المنشور أو التعليق، أو تعطيل الحساب المبلّغ عنه. هل تؤكد؟")) {
+              reviewModerationReport(item.id, "actioned", note.value);
+            }
+          });
+          card.append(note, reviewed, dismiss, action);
+        }
+        const audit = document.createElement("button"); audit.type = "button"; audit.className = "api-button secondary"; audit.textContent = "سجل المراجعة";
+        audit.addEventListener("click", async () => {
+          if (state.busy) return; setBusy(true);
+          try {
+            const result = await state.api.reportAudit(item.id);
+            const log = document.createElement("div"); log.className = "api-comments";
+            if (!Array.isArray(result.items) || !result.items.length) log.textContent = "لا توجد عمليات مراجعة مسجلة.";
+            else for (const entry of result.items) {
+              const line = document.createElement("p");
+              line.textContent = (entry.moderator?.display_name || entry.moderator?.username || "مشرف") + ": " +
+                (statuses[entry.previous_status] || entry.previous_status) + " ← " +
+                (statuses[entry.new_status] || entry.new_status) + (entry.note ? " · " + entry.note : "");
+              log.append(line);
+            }
+            card.append(log);
+            audit.disabled = true;
+          } catch (error) { message(error.message || "تعذر تحميل سجل المراجعة.", true); }
+          finally { setBusy(false); }
+        });
+        card.append(audit); host.append(card);
+      }
+    } catch (error) {
+      if (error.status === 403) { panel.hidden = true; return; }
+      throw error;
+    }
+  }
+  async function reviewModerationReport(reportId, status, note) {
+    if (state.busy) return;
+    setBusy(true);
+    try {
+      await state.api.reviewReport(reportId, { status, note: note.trim() });
+      await loadModerationReports();
+      message("تم تحديث حالة البلاغ وتسجيل المراجعة.");
+    } catch (error) { message(error.message || "تعذر تحديث البلاغ.", true); }
+    finally { setBusy(false); }
+  }
   async function loadNotifications() {
     const result = await state.api.notifications({ limit: 30 });
     if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid notifications");
@@ -512,7 +591,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       showProfile(profile);
       $("api-password").value = "";
       await loadFeed();
-      const optionalResults = await Promise.allSettled([loadWriters(), loadFriendRequests(), loadNotifications(), loadFriends(), loadBlocks()]);
+      const optionalResults = await Promise.allSettled([loadWriters(), loadFriendRequests(), loadNotifications(), loadFriends(), loadBlocks(), loadModerationReports()]);
       const failedOptional = optionalResults.filter(result => result.status === "rejected").length;
       message(failedOptional
         ? "تم الدخول وتحميل الساحة. تعذر تحميل بعض الأقسام الثانوية؛ يمكنك تحديثها منفردة."
@@ -599,6 +678,18 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       await loadMessages();
       message("أُرسلت الرسالة إلى صديقك.");
     } catch (error) { message(error.message || "تعذر إرسال الرسالة.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-moderation-refresh").addEventListener("click", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadModerationReports(); message("تم تحديث قائمة البلاغات."); }
+    catch (error) { message(error.message || "تعذر تحديث البلاغات.", true); }
+    finally { setBusy(false); }
+  });
+  $("api-moderation-filter").addEventListener("change", async () => {
+    if (state.busy) return; setBusy(true);
+    try { await loadModerationReports(); }
+    catch (error) { message(error.message || "تعذر تصفية البلاغات.", true); }
     finally { setBusy(false); }
   });
   $("api-notifications-refresh").addEventListener("click", async () => {
