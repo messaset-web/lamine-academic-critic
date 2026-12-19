@@ -1499,6 +1499,7 @@ def test_account_export_is_authenticated_complete_and_scoped_to_requester():
     data=response.json()
     assert data["format"]=="literary-community-account-export-v1"
     assert data["profile"]["email"]=="exportowner@example.com"
+    assert data["profile"]["email_verified"] is False
     assert [item["body"] for item in data["posts"]]==["My original literary work"]
     assert [item["body"] for item in data["comments"]]==["My comment"]
     assert data["reactions"] and data["reactions"][0]["post_id"]==peer_post.json()["id"]
