@@ -832,6 +832,7 @@ def delete_my_account(data:DeleteAccountIn,db:Session=Depends(db_session),user:U
 
 
 MAX_ACCOUNT_EXPORT_RECORDS=500
+MAX_ACCOUNT_EXPORT_TEXT_CHARS=2*1024*1024
 MAX_ACCOUNT_EXPORT_BYTES=8*1024*1024
 
 
@@ -869,6 +870,25 @@ def export_my_data(db:Session=Depends(db_session),user:User=Depends(current_user
         raise HTTPException(
             413,
             f"Account export exceeds the {MAX_ACCOUNT_EXPORT_RECORDS}-record limit. Contact support for an assisted export; no records were omitted.",
+        )
+
+    # Bound text before ORM materialization/JSON encoding, including legacy rows
+    # inserted before API-level field lengths were enforced.
+    text_sizes=[
+        db.scalar(select(func.coalesce(func.sum(func.length(Post.title)+func.length(Post.body)),0)).where(Post.author_id==uid)),
+        db.scalar(select(func.coalesce(func.sum(func.length(Comment.body)),0)).where(Comment.author_id==uid)),
+        db.scalar(select(func.coalesce(func.sum(func.length(DirectMessage.body)),0)).where(
+            or_(DirectMessage.sender_id==uid,DirectMessage.recipient_id==uid))),
+        db.scalar(select(func.coalesce(func.sum(func.length(Report.details)),0)).where(Report.reporter_id==uid)),
+    ]
+    profile_text_size=sum(len(value or "") for value in (
+        user.email,user.username,user.display_name,user.bio
+    ))
+    total_text_chars=sum(int(value or 0) for value in text_sizes)+profile_text_size
+    if total_text_chars>MAX_ACCOUNT_EXPORT_TEXT_CHARS:
+        raise HTTPException(
+            413,
+            f"Account export text exceeds the {MAX_ACCOUNT_EXPORT_TEXT_CHARS}-character safety limit. Contact support for an assisted export; no records were omitted.",
         )
 
     posts=load_export_rows(db,select(Post).where(Post.author_id==uid).order_by(Post.created_at.asc(),Post.id.asc()),counts["posts"])

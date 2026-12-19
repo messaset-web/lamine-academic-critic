@@ -1560,13 +1560,11 @@ def test_account_export_rejects_serialized_payload_over_byte_limit():
     token=register("exportbytecap@example.com","exportbytecap")
     headers={"Authorization":f"Bearer {token}"}
     uid=client.get("/v1/me",headers=headers).json()["id"]
-    large_body="x"*20000
+    # JSON escapes each control character, expanding the encoded response.
+    large_body=chr(1)*(1500*1024)
     with main.SessionLocal() as db:
-        db.add_all([
-            main.Post(author_id=uid,title=f"large post {i}",body=large_body,
-                category="other",visibility="private")
-            for i in range(430)
-        ])
+        db.add(main.Post(author_id=uid,title="large control-text post",body=large_body,
+            category="other",visibility="private"))
         db.commit()
     response=client.get("/v1/me/export",headers=headers)
     assert response.status_code==413
