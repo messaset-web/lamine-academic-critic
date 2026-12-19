@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, case, create_engine, select, func, or_, and_, delete
+from sqlalchemy import text as sql_text, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, case, create_engine, select, func, or_, and_, delete
 from sqlalchemy.sql.elements import Grouping
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -75,6 +75,7 @@ class LoginAttempt(Base):
     __table_args__=(
         Index("ix_community_login_attempts_email_created","email_key","created_at"),
         Index("ix_community_login_attempts_ip_created","ip_key","created_at"),
+        Index("ix_community_login_attempts_created_at","created_at"),
     )
     id:Mapped[int]=mapped_column(primary_key=True)
     email_key:Mapped[str]=mapped_column(String(64),nullable=False)
@@ -456,6 +457,18 @@ def login(data:LoginIn,request:Request,db:Session=Depends(db_session)):
     email_key=hmac.new(JWT_SECRET.encode(),("email:"+normalized_email).encode(),hashlib.sha256).hexdigest()
     ip_key=hmac.new(JWT_SECRET.encode(),("ip:"+remote_host).encode(),hashlib.sha256).hexdigest()
     now=datetime.now(timezone.utc)
+    # Serialize attempts sharing either identifier on PostgreSQL. Acquiring
+    # deterministic transaction-scoped advisory locks before counting prevents
+    # concurrent requests from all observing the same stale count and crossing
+    # the threshold together. SQLite remains a local/test backend, not a
+    # multi-worker abuse-control guarantee.
+    if db.get_bind().dialect.name=="postgresql":
+        lock_keys={
+            int.from_bytes(hmac.new(JWT_SECRET.encode(),("login-lock:"+key).encode(),hashlib.sha256).digest()[:8],"big",signed=True)
+            for key in (email_key,ip_key)
+        }
+        for lock_key in sorted(lock_keys):
+            db.execute(sql_text("SELECT pg_advisory_xact_lock(:lock_key)"),{"lock_key":lock_key})
     window_start=now-timedelta(minutes=15)
     email_attempts=db.scalar(select(func.count()).select_from(LoginAttempt).where(
         LoginAttempt.email_key==email_key,LoginAttempt.created_at>=window_start
