@@ -407,7 +407,7 @@ def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),
     items=[]
     for n in rows:
         actor=db.get(User,n.actor_id) if n.actor_id is not None else None
-        items.append({"id":n.id,"kind":n.kind,"object_id":n.object_id,"is_read":n.is_read,"actor":public_user(actor) if actor else None,"created_at":n.created_at})
+        items.append({"id":n.id,"kind":n.kind,"object_id":n.object_id,"related_id":n.related_id,"is_read":n.is_read,"actor":public_user(actor) if actor else None,"created_at":n.created_at})
     unread=db.scalar(select(Notification.id).where(Notification.recipient_id==user.id,Notification.is_read==False,actor_is_visible).limit(1))
     return {"items":items,"has_unread":unread is not None,"limit":limit,"offset":offset}
 @app.post("/v1/notifications/{notification_id}/read",status_code=204)
