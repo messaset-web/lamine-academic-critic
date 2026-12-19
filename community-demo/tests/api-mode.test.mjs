@@ -109,14 +109,14 @@ test("API mode exposes author-only post editing and deletion controls", () => {
   assert.match(mode, /Number\(post\.author\?\.id\) === Number\(state\.profile\.id\)/);
   assert.match(mode, /state\.api\.updatePost\(post\.id, \{ title: nextTitle\.trim\(\), body: nextBody\.trim\(\) \}\)/);
   assert.match(mode, /state\.api\.deletePost\(post\.id\)/);
-  assert.ok(mode.includes('window.confirm("هل أنت متأكد من حذف حسابك من الملتقى؟'));
+  assert.match(mode, /window\.confirm\("هل تريد حذف هذا المنشور نهائيًا؟"\)/);
 });
 
 test("API mode exposes author-only comment editing and deletion controls", () => {
   assert.match(mode, /Number\(item\.author\?\.id\) === Number\(state\.profile\.id\)/);
   assert.match(mode, /state\.api\.updateComment\(item\.id, next\.trim\(\)\)/);
   assert.match(mode, /state\.api\.deleteComment\(item\.id\)/);
-  assert.ok(mode.includes('window.confirm("هل أنت متأكد من حذف حسابك من الملتقى؟'));
+  assert.match(mode, /window\.confirm\("هل تريد حذف تعليقك؟"\)/);
   assert.match(mode, /comments\.append\(renderComment\(item, post\)\)/);
 });
 
