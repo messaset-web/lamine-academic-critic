@@ -1340,3 +1340,21 @@ def test_database_constraints_reject_invalid_profile_and_post_enums():
         with pytest.raises(IntegrityError):
             db.commit()
         db.rollback()
+
+
+def test_concurrent_duplicate_write_rolls_back_and_returns_conflict():
+    from fastapi import HTTPException
+
+    class DuplicateWriteSession:
+        rolled_back=False
+        def commit(self):
+            raise IntegrityError("INSERT duplicate", {}, Exception("unique constraint"))
+        def rollback(self):
+            self.rolled_back=True
+
+    session=DuplicateWriteSession()
+    with pytest.raises(HTTPException) as error:
+        main.commit_unique_or_conflict(session,"Already exists")
+    assert error.value.status_code==409
+    assert error.value.detail=="Already exists"
+    assert session.rolled_back is True
