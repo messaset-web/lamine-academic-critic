@@ -1503,3 +1503,10 @@ def test_cors_origin_configuration_rejects_wildcards_and_non_origin_urls():
     ):
         with pytest.raises(RuntimeError, match="COMMUNITY_CORS_ORIGINS"):
             main.parse_cors_origins(unsafe)
+
+
+def test_feed_and_comment_pagination_indexes_are_declared():
+    post_indexes = {index.name for index in main.Post.__table__.indexes}
+    comment_indexes = {index.name for index in main.Comment.__table__.indexes}
+    assert "ix_community_posts_created_id" in post_indexes
+    assert "ix_community_comments_post_created_id" in comment_indexes
