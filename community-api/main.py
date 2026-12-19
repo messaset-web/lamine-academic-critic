@@ -852,6 +852,8 @@ def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(cu
     target=db.get(User,target_id)
     if not target or not target.is_active: raise HTTPException(404,"User not found")
     lock_user_pair(db,user.id,target_id)
+    if not user.is_active: raise HTTPException(401,"Inactive account")
+    if not target.is_active: raise HTTPException(404,"User not found")
     if not db.scalar(select(Block.id).where(Block.blocker_id==user.id,Block.blocked_id==target_id)):
         db.add(Block(blocker_id=user.id,blocked_id=target_id))
         for relation in db.scalars(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id)))).all(): db.delete(relation)
@@ -864,6 +866,7 @@ def unblock_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(
     # Serialize unblock with follow, friend-request, messaging, and block
     # mutations so a concurrent operation cannot observe a half-updated pair.
     lock_user_pair(db,user.id,target_id)
+    if not user.is_active: raise HTTPException(401,"Inactive account")
     row=db.scalar(select(Block).where(Block.blocker_id==user.id,Block.blocked_id==target_id))
     if row: db.delete(row); db.commit()
     return None
@@ -888,6 +891,7 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
 def unfollow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     # Match follow/block lock ordering to prevent stale relationship writes.
     lock_user_pair(db,user.id,target_id)
+    if not user.is_active: raise HTTPException(401,"Inactive account")
     row=db.scalar(select(Follow).where(Follow.follower_id==user.id,Follow.followed_id==target_id))
     if row: db.delete(row); db.commit()
     return None
@@ -1017,6 +1021,7 @@ def lock_pending_friend_request(request_id:int,recipient_id:int,db:Session)->Fri
 @app.post("/v1/friend-requests/{request_id}/accept")
 def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     req=lock_pending_friend_request(request_id,user.id,db)
+    if not user.is_active: raise HTTPException(401,"Inactive account")
     sender=db.get(User,req.sender_id)
     if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="accepted"; notify(db,req.sender_id,user.id,"friend_accept",req.id); db.commit()
@@ -1024,6 +1029,7 @@ def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
 @app.post("/v1/friend-requests/{request_id}/reject")
 def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     req=lock_pending_friend_request(request_id,user.id,db)
+    if not user.is_active: raise HTTPException(401,"Inactive account")
     sender=db.get(User,req.sender_id)
     if not sender or not sender.is_active or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="rejected"; db.commit()
