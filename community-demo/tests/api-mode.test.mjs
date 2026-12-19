@@ -25,3 +25,22 @@ test("profile updates send only fields accepted by the backend schema", () => {
   assert.match(mode, /bio:\s*\$\("api-bio"\)\.value\.trim\(\)/);
   assert.match(mode, /profile_visibility:\s*\$\("api-visibility"\)\.value/);
 });
+
+test("API mode loads recommended posts and renders user content as text, not HTML", () => {
+  assert.match(mode, /recommendedFeed\(\{ limit: 30 \}\)/);
+  assert.match(mode, /createElement\("article"\)/);
+  assert.match(mode, /body\.textContent\s*=\s*post\.body/);
+  assert.match(mode, /replaceChildren\(\)/);
+});
+
+test("API mode publishes posts with the backend's exact PostIn fields", () => {
+  assert.match(mode, /state\.api\.createPost\(\{/);
+  assert.match(mode, /category:\s*\$\("api-post-category"\)\.value/);
+  assert.match(mode, /visibility:\s*\$\("api-post-visibility"\)\.value/);
+  assert.match(mode, /await loadFeed\(\)/);
+});
+
+test("API mode exposes server-backed like and comment retrieval actions", () => {
+  assert.match(mode, /state\.api\.like\(post\.id\)/);
+  assert.match(mode, /state\.api\.comments\(post\.id\)/);
+});
