@@ -83,6 +83,9 @@ test("API mode supports user reporting, blocking, and reversible block managemen
   assert.match(mode, /state\.api\.block\(user\.id\)/);
   assert.match(mode, /state\.api\.unblock\(user\.id\)/);
   assert.match(mode, /state\.api\.blocks\(\)/);
+  assert.match(mode, /async function refreshRelationshipViews\(\)/);
+  assert.match(mode, /loadFeed\(\), loadWriters\(\), loadFriendRequests\(\), loadNotifications\(\),\s*loadFriends\(\), loadBlocks\(\)/);
+  assert.match(mode, /const refreshed = await refreshRelationshipViews\(\)/);
   assert.match(mode, /state\.api\.report\(\{ target_type: "user", target_id: user\.id/);
   assert.match(mode, /لا يعني ذلك اتخاذ إجراء تلقائيًا/);
   assert.match(mode, /لا تعود العلاقات السابقة تلقائيًا/);
