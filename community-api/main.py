@@ -138,7 +138,6 @@ class Notification(Base):
     __tablename__="community_notifications"
     __table_args__=(
         CheckConstraint("kind IN ('follow','comment','like','friend_request','friend_accept','message')",name="ck_community_notifications_kind"),
-        Index("ix_community_notifications_recipient_created_id","recipient_id","created_at","id"),
         Index("ix_community_notifications_recipient_unread","recipient_id","is_read"),
     )
     id:Mapped[int]=mapped_column(primary_key=True)
