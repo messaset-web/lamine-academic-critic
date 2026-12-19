@@ -325,6 +325,48 @@ def test_recommended_feed_prioritizes_relationships_and_respects_visibility():
     assert data["candidate_window"]==200
 
 
+def test_discovery_and_recommendation_ignore_moderation_hidden_activity():
+    from main import SessionLocal, Post, Comment
+
+    viewer_token=register("hiddenactivityviewer@example.com","hiddenactivityviewer")
+    author_token=register("hiddenactivityauthor@example.com","hiddenactivityauthor")
+    commenter_token=register("hiddenactivitycommenter@example.com","hiddenactivitycommenter")
+    viewer={"Authorization":f"Bearer {viewer_token}"}
+    author={"Authorization":f"Bearer {author_token}"}
+    commenter={"Authorization":f"Bearer {commenter_token}"}
+
+    hidden_post=client.post("/v1/posts",headers=author,json={
+        "body":"A post hidden by moderation","visibility":"public"
+    })
+    visible_post=client.post("/v1/posts",headers=author,json={
+        "body":"A visible post with a hidden comment","visibility":"public"
+    })
+    assert hidden_post.status_code==201 and visible_post.status_code==201
+    comment=client.post(
+        f"/v1/posts/{visible_post.json()['id']}/comments",headers=commenter,
+        json={"body":"A comment later hidden by moderation"}
+    )
+    assert comment.status_code==201
+
+    with SessionLocal() as db:
+        post=db.get(Post,hidden_post.json()["id"])
+        post.moderation_hidden=True
+        hidden_comment=db.get(Comment,comment.json()["id"])
+        hidden_comment.moderation_hidden=True
+        db.commit()
+
+    discovery=client.get("/v1/discover/writers",headers=viewer)
+    assert discovery.status_code==200, discovery.text
+    assert all(item["user"]["id"]!=client.get("/v1/me",headers=author).json()["id"]
+        for item in discovery.json()["items"])
+
+    recommended=client.get("/v1/feed/recommended?limit=20",headers=viewer)
+    assert recommended.status_code==200, recommended.text
+    item=next(item for item in recommended.json()["items"]
+        if item["id"]==visible_post.json()["id"])
+    assert item["ranking"]["signals"]["engagement"]==0.0
+
+
 def test_social_graph_returns_relationship_edges_without_private_profile_leaks():
     me_token=register("graphme@example.com","graphme")
     followed_token=register("graphfollowed@example.com","graphfollowed")
