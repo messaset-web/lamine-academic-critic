@@ -602,3 +602,29 @@ def test_blocked_pending_friend_request_cannot_be_accepted_or_listed():
     assert client.post(f"/v1/users/{sender_id}/block",headers=recipient).status_code==204
     assert client.get("/v1/friend-requests/incoming",headers=recipient).json()["items"]==[]
     assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=recipient).status_code==404
+
+
+def test_suspended_account_content_and_notifications_are_hidden(monkeypatch):
+    reporter_token=register("suspensionobserver@example.com","suspensionobserver")
+    target_token=register("suspensiontarget@example.com","suspensiontarget")
+    reporter={"Authorization":f"Bearer {reporter_token}"}
+    target={"Authorization":f"Bearer {target_token}"}
+    target_id=client.get("/v1/me",headers=target).json()["id"]
+    # Create both public content and an activity notification before suspension.
+    post=client.post("/v1/posts",headers=target,json={"body":"Visible only while account is active","visibility":"public"})
+    assert post.status_code==201, post.text
+    assert client.post(f"/v1/users/{client.get('/v1/me',headers=reporter).json()['id']}/follow",headers=target).status_code==204
+    assert any(n["actor"] and n["actor"]["id"]==target_id for n in client.get("/v1/notifications",headers=reporter).json()["items"])
+    report=client.post("/v1/reports",headers=reporter,json={
+        "target_type":"user","target_id":target_id,"reason":"impersonation"
+    })
+    assert report.status_code==201, report.text
+    reporter_id=client.get("/v1/me",headers=reporter).json()["id"]
+    monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS",str(reporter_id))
+    acted=client.patch(f"/v1/moderation/reports/{report.json()['id']}",headers=reporter,
+        json={"status":"actioned","note":"Account suspended after review."})
+    assert acted.status_code==200, acted.text
+    assert client.get(f"/v1/users/suspensiontarget",headers=reporter).status_code==404
+    assert all(item["id"]!=post.json()["id"] for item in client.get("/v1/feed",headers=reporter).json()["items"])
+    assert all(not item["actor"] or item["actor"]["id"]!=target_id for item in client.get("/v1/notifications",headers=reporter).json()["items"])
+    assert client.get("/v1/me",headers=target).status_code==401
