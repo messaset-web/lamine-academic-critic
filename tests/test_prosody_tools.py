@@ -107,6 +107,9 @@ class ProsodyToolsTests(unittest.TestCase):
         self.assertIn("pattern_consistency", data["preflight"])
         self.assertEqual(data["preflight"]["pattern_consistency"]["sadr"]["comparable_count"], 0)
         self.assertIn("لا تبدأ بافتراض البحر", gemini.call_args_list[0].args[0])
+        self.assertIn("ضبطاً آلياً للكلمات غير المشكولة", gemini.call_args_list[0].args[0])
+        self.assertIn("لا تستخدم البحر لفرض الحركات", gemini.call_args_list[0].args[0])
+        self.assertIn("دقّق أولاً الضبط الآلي المقترح", gemini.call_args_list[1].args[0])
         self.assertIn("أعد فحص كل شطر", gemini.call_args_list[1].args[0])
 
     @patch("prosody_tools._call_gemini")
