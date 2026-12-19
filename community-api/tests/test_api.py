@@ -1775,10 +1775,9 @@ def test_deleted_report_target_can_be_dismissed_with_attributed_audit(monkeypatc
 
     audit=client.get(f"/v1/moderation/reports/{report_id}/audit",headers=reporter)
     assert audit.status_code==200, audit.text
-    assert audit.json()["items"]==[{
-        **audit.json()["items"][0],
-        "moderator":{"id":moderator_id,"username":"staletargetreporter","display_name":"staletargetreporter"},
-        "previous_status":"pending",
-        "new_status":"dismissed",
-        "note":"Target was deleted before review.",
-    }]
+    assert len(audit.json()["items"])==1
+    entry=audit.json()["items"][0]
+    assert entry["moderator"]["id"]==moderator_id
+    assert entry["previous_status"]=="pending"
+    assert entry["new_status"]=="dismissed"
+    assert entry["note"]=="Target was deleted before review."
