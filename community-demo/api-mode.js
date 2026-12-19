@@ -329,6 +329,17 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     state.posts = result.items;
     renderFeed();
   }
+  async function refreshRelationshipViews() {
+    // A block/unblock changes several server-filtered surfaces at once:
+    // feed visibility, discovery, friend contacts, requests, notifications.
+    const results = await Promise.allSettled([
+      loadFeed(), loadWriters(), loadFriendRequests(), loadNotifications(),
+      loadFriends(), loadBlocks()
+    ]);
+    const failed = results.filter(result => result.status === "rejected").length;
+    if (failed) message("تغيّرت العلاقة، لكن تعذّر تحديث بعض الأقسام. استخدم أزرار التحديث لإعادة المحاولة.", true);
+    return failed === 0;
+  }
   async function loadWriters() {
     const result = await state.api.discoverWriters({ limit: 20 });
     if (!result || !Array.isArray(result.items)) throw new Error("The API returned an invalid writer list");
@@ -359,9 +370,8 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             $("api-message-peer").value = "";
             $("api-message-thread").textContent = "تعذر استمرار المحادثة بعد الحظر.";
           }
-          await loadFriends();
-          await loadBlocks();
-          message("تم حظر الحساب وتحديث قائمة الأصدقاء.");
+          await refreshRelationshipViews();
+          message("تم حظر الحساب وتحديث الأقسام المرتبطة.");
         } catch (error) { message(error.message || "تعذر حظر الحساب.", true); }
         finally { setBusy(false); }
       });
@@ -408,7 +418,12 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const unblock = document.createElement("button"); unblock.type = "button"; unblock.className = "api-button secondary"; unblock.textContent = "إلغاء الحظر";
       unblock.addEventListener("click", async () => {
         if (state.busy) return; setBusy(true);
-        try { await state.api.unblock(user.id); row.remove(); message("أُلغي الحظر. لا تعود العلاقات السابقة تلقائيًا."); }
+        try {
+          await state.api.unblock(user.id);
+          row.remove();
+          await refreshRelationshipViews();
+          message("أُلغي الحظر. لا تعود العلاقات السابقة تلقائيًا.");
+        }
         catch (error) { message(error.message || "تعذر إلغاء الحظر.", true); }
         finally { setBusy(false); }
       });
