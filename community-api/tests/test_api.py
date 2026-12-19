@@ -878,3 +878,55 @@ def test_account_export_is_authenticated_complete_and_scoped_to_requester():
     assert all(item["sender_id"]!=client.get("/v1/me",headers=outsider).json()["id"] for item in data["messages"])
     assert client.get("/v1/me/export").status_code==401
     assert client.get("/v1/me/export",headers=peer).json()["profile"]["email"]=="exportpeer@example.com"
+
+
+
+def test_private_profile_fields_are_redacted_in_feed_comments_and_notifications():
+    private_token=register("activityprivate@example.com","activityprivate")
+    reader_token=register("activityreader@example.com","activityreader")
+    private={"Authorization":f"Bearer {private_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+
+    assert client.patch("/v1/me",headers=private,json={
+        "display_name":"Secret Activity Name","bio":"Secret activity biography","profile_visibility":"private"
+    }).status_code==200
+
+    private_post=client.post("/v1/posts",headers=private,json={
+        "body":"A public poem from a private-profile writer","visibility":"public"
+    })
+    reader_post=client.post("/v1/posts",headers=reader,json={
+        "body":"A public poem for comments","visibility":"public"
+    })
+    assert private_post.status_code==201
+    assert reader_post.status_code==201
+
+    feed=client.get("/v1/feed",headers=reader)
+    assert feed.status_code==200
+    feed_item=next(item for item in feed.json()["items"] if item["id"]==private_post.json()["id"])
+    assert feed_item["author"]["username"]=="activityprivate"
+    assert feed_item["author"]["display_name"]=="كاتب خاص"
+    assert feed_item["author"]["bio"]==""
+    assert "Secret Activity Name" not in str(feed_item)
+    assert "Secret activity biography" not in str(feed_item)
+
+    comment=client.post(
+        f"/v1/posts/{reader_post.json()['id']}/comments",headers=private,
+        json={"body":"A comment from a private-profile writer"}
+    )
+    assert comment.status_code==201
+    comments=client.get(f"/v1/posts/{reader_post.json()['id']}/comments",headers=reader)
+    assert comments.status_code==200
+    comment_item=next(item for item in comments.json()["items"] if item["id"]==comment.json()["id"])
+    assert comment_item["author"]["display_name"]=="كاتب خاص"
+    assert comment_item["author"]["bio"]==""
+    assert "Secret Activity Name" not in str(comment_item)
+    assert "Secret activity biography" not in str(comment_item)
+
+    notifications=client.get("/v1/notifications",headers=reader)
+    assert notifications.status_code==200
+    activity=next(item for item in notifications.json()["items"] if item["kind"]=="comment")
+    assert activity["actor"]["username"]=="activityprivate"
+    assert activity["actor"]["display_name"]=="كاتب خاص"
+    assert activity["actor"]["bio"]==""
+    assert "Secret Activity Name" not in str(activity)
+    assert "Secret activity biography" not in str(activity)
