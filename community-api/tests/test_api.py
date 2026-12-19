@@ -1000,3 +1000,18 @@ def test_private_profile_fields_are_redacted_in_feed_comments_and_notifications(
     assert client.post(
         f"/v1/notifications/{activity['id']}/read",headers=reader
     ).status_code==404
+
+
+def test_blocked_pending_friend_request_cannot_be_rejected():
+    sender_token=register("blockedrejectsender@example.com","blockedrejectsender")
+    recipient_token=register("blockedrejectrecipient@example.com","blockedrejectrecipient")
+    sender={"Authorization":f"Bearer {sender_token}"}
+    recipient={"Authorization":f"Bearer {recipient_token}"}
+    sender_id=client.get("/v1/me",headers=sender).json()["id"]
+    recipient_id=client.get("/v1/me",headers=recipient).json()["id"]
+
+    request=client.post(f"/v1/friend-requests/{recipient_id}",headers=sender)
+    assert request.status_code==201, request.text
+    assert client.post(f"/v1/users/{sender_id}/block",headers=recipient).status_code==204
+    rejected=client.post(f"/v1/friend-requests/{request.json()['id']}/reject",headers=recipient)
+    assert rejected.status_code==404
