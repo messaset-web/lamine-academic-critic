@@ -7,7 +7,12 @@ import rate_limit
 
 class ApiInputValidationTests(unittest.TestCase):
     def setUp(self):
+        self._original_rate_limiter = rate_limit.rate_limiter
+        rate_limit.rate_limiter = rate_limit.SlidingWindowRateLimiter()
         self.client = app_module.app.test_client()
+
+    def tearDown(self):
+        rate_limit.rate_limiter = self._original_rate_limiter
 
     @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
     @patch("app.requests.post")
