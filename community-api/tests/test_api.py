@@ -656,6 +656,43 @@ def test_comment_listing_requires_post_visibility_and_filters_moderated_comments
     assert all(item["id"]!=second.json()["id"] for item in reader_view)
 
 
+
+def test_comment_pagination_counts_only_comments_visible_to_the_reader():
+    owner_token=register("commentpageowner@example.com","commentpageowner")
+    hidden_token=register("commentpagehidden@example.com","commentpagehidden")
+    second_token=register("commentpagesecond@example.com","commentpagesecond")
+    reader_token=register("commentpagereader@example.com","commentpagereader")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    hidden_author={"Authorization":f"Bearer {hidden_token}"}
+    second_author={"Authorization":f"Bearer {second_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+
+    post=client.post("/v1/posts",headers=owner,json={
+        "body":"Comment pagination target","visibility":"public"
+    })
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+
+    hidden=client.post(f"/v1/posts/{post_id}/comments",headers=hidden_author,
+        json={"body":"Hidden comment must not consume a page slot"})
+    first_visible=client.post(f"/v1/posts/{post_id}/comments",headers=reader,
+        json={"body":"First visible comment"})
+    second_visible=client.post(f"/v1/posts/{post_id}/comments",headers=second_author,
+        json={"body":"Second visible comment"})
+    assert hidden.status_code==201 and first_visible.status_code==201 and second_visible.status_code==201
+
+    from main import Comment, SessionLocal
+    with SessionLocal() as db:
+        hidden_row=db.get(Comment,hidden.json()["id"])
+        hidden_row.moderation_hidden=True
+        db.commit()
+
+    page_one=client.get(f"/v1/posts/{post_id}/comments?limit=1&offset=0",headers=reader)
+    page_two=client.get(f"/v1/posts/{post_id}/comments?limit=1&offset=1",headers=reader)
+    assert page_one.status_code==200 and page_two.status_code==200
+    assert [item["body"] for item in page_one.json()["items"]]==["First visible comment"]
+    assert [item["body"] for item in page_two.json()["items"]]==["Second visible comment"]
+
 def test_moderation_queue_filters_and_paginates_and_audit_is_restricted(monkeypatch):
     reporter_token=register("queueuser@example.com","queueuser")
     author_token=register("queueauthor@example.com","queueauthor")
