@@ -1520,3 +1520,122 @@ def test_user_report_rejects_target_suspended_while_waiting_for_pair_lock(monkey
         finally:
             setup.close()
             monkeypatch.setattr(main, "lock_user_pair", original_lock_user_pair)
+
+def test_concurrent_action_and_dismiss_cannot_leave_report_and_target_inconsistent(monkeypatch):
+    """Only the winning moderator decision may change the reported post."""
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    moderator_id = reporter_id = post_id = report_id = None
+    threads = []
+    outcomes = []
+    try:
+        moderator = main.User(
+            email=f"moderator-decision-{suffix}@example.test",
+            username=f"moddecision{suffix}",
+            display_name="Moderator Decision",
+            password_hash="test-only",
+        )
+        reporter = main.User(
+            email=f"decision-reporter-{suffix}@example.test",
+            username=f"decisionreporter{suffix}",
+            display_name="Decision Reporter",
+            password_hash="test-only",
+        )
+        author = main.User(
+            email=f"decision-author-{suffix}@example.test",
+            username=f"decisionauthor{suffix}",
+            display_name="Decision Author",
+            password_hash="test-only",
+        )
+        setup.add_all([moderator, reporter, author])
+        setup.commit()
+        moderator_id, reporter_id = moderator.id, reporter.id
+        post = main.Post(
+            author_id=author.id, body="Post under concurrent review", visibility="public"
+        )
+        setup.add(post)
+        setup.commit()
+        post_id = post.id
+        report = main.Report(
+            reporter_id=reporter_id,
+            target_type="post",
+            target_id=post_id,
+            reason="spam",
+            details="Conflicting moderator decisions",
+            status="pending",
+        )
+        setup.add(report)
+        setup.commit()
+        report_id = report.id
+        monkeypatch.setenv("COMMUNITY_MODERATOR_USER_IDS", str(moderator_id))
+
+        barrier = threading.Barrier(2)
+
+        def review(decision):
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, moderator_id)
+                barrier.wait(timeout=10)
+                result = main.review_report(
+                    report_id,
+                    main.ReportReviewIn(status=decision, note=f"Concurrent {decision}"),
+                    db,
+                    actor,
+                )
+                outcomes.append(("accepted", decision, result["status"]))
+            except main.HTTPException as exc:
+                db.rollback()
+                outcomes.append(("rejected", decision, exc.status_code))
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(("unexpected", decision, f"{type(exc).__name__}:{exc}"))
+            finally:
+                db.close()
+
+        threads = [
+            threading.Thread(target=review, args=("actioned",), daemon=True),
+            threading.Thread(target=review, args=("dismissed",), daemon=True),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+
+        assert all(not thread.is_alive() for thread in threads), "moderator decisions did not finish"
+        accepted = [item for item in outcomes if item[0] == "accepted"]
+        rejected = [item for item in outcomes if item[0] == "rejected"]
+        assert len(accepted) == 1, outcomes
+        assert len(rejected) == 1 and rejected[0][2] == 409, outcomes
+        assert not any(item[0] == "unexpected" for item in outcomes), outcomes
+
+        setup.expire_all()
+        final_report = setup.get(main.Report, report_id)
+        final_post = setup.get(main.Post, post_id)
+        assert final_report.status == accepted[0][1]
+        assert final_post.moderation_hidden is (final_report.status == "actioned")
+        assert setup.scalar(main.select(main.func.count(main.ReportAudit.id)).where(
+            main.ReportAudit.report_id == report_id
+        )) == 1
+    finally:
+        for thread in threads:
+            thread.join(timeout=5)
+        try:
+            if report_id is not None:
+                setup.query(main.ReportAudit).filter(
+                    main.ReportAudit.report_id == report_id
+                ).delete(synchronize_session=False)
+                setup.query(main.Report).filter(
+                    main.Report.id == report_id
+                ).delete(synchronize_session=False)
+            if post_id is not None:
+                setup.query(main.Post).filter(
+                    main.Post.id == post_id
+                ).delete(synchronize_session=False)
+            for user_id in (moderator_id, reporter_id):
+                if user_id is not None:
+                    setup.query(main.User).filter(
+                        main.User.id == user_id
+                    ).delete(synchronize_session=False)
+            setup.commit()
+        finally:
+            setup.close()
