@@ -39,6 +39,15 @@ def test_readiness_probe_returns_503_when_database_query_fails(monkeypatch):
     assert response.status_code==503
     assert response.json()=={"detail":"Backend dependencies are not ready"}
 
+def test_production_environment_detection_is_case_and_whitespace_safe(monkeypatch):
+    for value in ("production","Production"," PRODUCTION ","Production  "):
+        monkeypatch.setenv("COMMUNITY_ENV",value)
+        assert main.is_production_environment() is True
+
+    for value in ("development","test","staging",""):
+        monkeypatch.setenv("COMMUNITY_ENV",value)
+        assert main.is_production_environment() is False
+
 def test_registration_rejects_duplicate_email_or_username_with_conflict():
     register("uniqueconflict@example.com","uniqueconflict")
     duplicate_email=client.post("/v1/auth/register",json={

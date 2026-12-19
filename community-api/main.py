@@ -30,7 +30,11 @@ password_hash=PasswordHash.recommended()
 # account enumeration. This is not a substitute for persistent rate limiting.
 DUMMY_PASSWORD_HASH=password_hash.hash("community-dummy-password-never-used")
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
-app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/docs",redoc_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/redoc",openapi_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/openapi.json")
+def is_production_environment()->bool:
+    """Normalize deployment environment labels before applying production safeguards."""
+    return os.getenv("COMMUNITY_ENV","").strip().lower()=="production"
+
+app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if is_production_environment() else "/docs",redoc_url=None if is_production_environment() else "/redoc",openapi_url=None if is_production_environment() else "/openapi.json")
 
 @app.middleware("http")
 async def protect_api_responses_from_caching(request, call_next):
@@ -415,7 +419,7 @@ def readyz(db:Session=Depends(db_session)):
     return {"status":"ready","service":"literary-community-api"}
 @app.post("/v1/auth/register",status_code=201)
 def register(data:RegisterIn,db:Session=Depends(db_session)):
-    if os.getenv("COMMUNITY_ENV","").lower()=="production" or os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").lower()!="true": raise HTTPException(503,"Registration is disabled until email verification is configured")
+    if is_production_environment() or os.getenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","false").lower()!="true": raise HTTPException(503,"Registration is disabled until email verification is configured")
     email=str(data.email).lower(); username=data.username.lower()
     if db.scalar(select(User.id).where((User.email==email)|(User.username==username))): raise HTTPException(409,"Email or username is already registered")
     user=User(email=email,username=username,display_name=data.display_name.strip(),password_hash=password_hash.hash(data.password))
