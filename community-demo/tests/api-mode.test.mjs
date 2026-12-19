@@ -159,9 +159,12 @@ test("API client exposes moderator report review and audit endpoints", async () 
   assert.match(mode, /state\.api\.reportAudit\(item\.id\)/);
 });
 
-test("friend graph matching normalizes numeric IDs from JSON responses", () => {
+test("friend graph matching normalizes IDs and ignores unrelated or invalid friend edges", () => {
   assert.ok(mode.includes("const currentUserId = Number(state.profile.id);"));
-  assert.ok(mode.includes("Number(edge.source) === currentUserId ? Number(edge.target) : Number(edge.source)"));
+  assert.ok(mode.includes("if (sourceId === currentUserId) return targetId;"));
+  assert.ok(mode.includes("if (targetId === currentUserId) return sourceId;"));
+  assert.ok(mode.includes("return NaN;"));
+  assert.ok(mode.includes("Number.isSafeInteger(id) && id > 0 && id !== currentUserId"));
   assert.ok(mode.includes("friendIds.has(Number(person.id))"));
 });
 
