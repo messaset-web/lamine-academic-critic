@@ -135,9 +135,9 @@ test('save and reload preserves messages, reports, notifications, trash and revi
 
 
 test('reset restores the previous in-memory state when storage write fails', () => {
-  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/i)?.[1];
+  const script = html.match(/<script>([\s\S]*?)<\/script>/i)?.[1];
   const start = script.indexOf('function resetDemoState(){');
-  const end = script.indexOf('\\ndocument.getElementById(\'resetBtn\')', start);
+  const end = script.indexOf('\ndocument.getElementById(\'resetBtn\')', start);
   assert.ok(start >= 0 && end > start);
   const previous = { posts: [{ id: 'important', body: 'Keep me' }] };
   const reset = new Function(
