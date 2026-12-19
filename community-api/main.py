@@ -96,8 +96,8 @@ class FriendRequest(Base):
 # history remains intact, so a new request can be sent after rejection.
 Index(
     "uq_community_friend_requests_pending_pair",
-    case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.sender_id), else_=FriendRequest.recipient_id),
-    case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.recipient_id), else_=FriendRequest.sender_id),
+    case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.sender_id), else_=FriendRequest.recipient_id).self_group(),
+    case((FriendRequest.sender_id < FriendRequest.recipient_id, FriendRequest.recipient_id), else_=FriendRequest.sender_id).self_group(),
     unique=True,
     sqlite_where=FriendRequest.status == "pending",
     postgresql_where=FriendRequest.status == "pending",
