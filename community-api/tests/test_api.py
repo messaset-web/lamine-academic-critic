@@ -117,6 +117,8 @@ def test_friend_request_and_private_messages():
     assert sent.status_code==201, sent.text
     assert client.get(f'/v1/messages/{aid}',headers=bh).json()['items'][0]['body']=='private message test'
     assert client.get(f'/v1/messages/{aid}',headers=oh).status_code==403
+    # A terminal accepted request cannot be changed to rejected afterward.
+    assert client.post(f'/v1/friend-requests/{rid}/reject',headers=bh).status_code==404
 
 
 def test_friend_requests_are_unique_per_pair_but_can_be_resent_after_rejection():
