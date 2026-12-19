@@ -64,3 +64,9 @@ CREATE TABLE IF NOT EXISTS community_report_audit (
 );
 CREATE INDEX IF NOT EXISTS ix_community_report_audit_report_created
   ON community_report_audit(report_id,created_at DESC);
+
+-- Forward-compatible columns for moderator enforcement on existing installations.
+ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS moderation_hidden BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE community_comments ADD COLUMN IF NOT EXISTS moderation_hidden BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS ix_community_posts_moderation_hidden ON community_posts(moderation_hidden);
+CREATE INDEX IF NOT EXISTS ix_community_comments_moderation_hidden ON community_comments(moderation_hidden);
