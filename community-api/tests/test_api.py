@@ -1538,6 +1538,43 @@ def test_account_export_is_authenticated_complete_and_scoped_to_requester():
 
 
 
+
+def test_account_export_rejects_more_than_record_limit_without_truncating():
+    token=register("exportrecordcap@example.com","exportrecordcap")
+    headers={"Authorization":f"Bearer {token}"}
+    uid=client.get("/v1/me",headers=headers).json()["id"]
+    with main.SessionLocal() as db:
+        db.add_all([
+            main.Post(author_id=uid,title=f"post {i}",body="bounded export test",
+                category="other",visibility="private")
+            for i in range(main.MAX_ACCOUNT_EXPORT_RECORDS+1)
+        ])
+        db.commit()
+    response=client.get("/v1/me/export",headers=headers)
+    assert response.status_code==413
+    assert "500-record limit" in response.json()["detail"]
+    assert "no records were omitted" in response.json()["detail"]
+
+
+def test_account_export_rejects_serialized_payload_over_byte_limit():
+    token=register("exportbytecap@example.com","exportbytecap")
+    headers={"Authorization":f"Bearer {token}"}
+    uid=client.get("/v1/me",headers=headers).json()["id"]
+    large_body="x"*20000
+    with main.SessionLocal() as db:
+        db.add_all([
+            main.Post(author_id=uid,title=f"large post {i}",body=large_body,
+                category="other",visibility="private")
+            for i in range(430)
+        ])
+        db.commit()
+    response=client.get("/v1/me/export",headers=headers)
+    assert response.status_code==413
+    assert "8 MiB response limit" in response.json()["detail"]
+    assert "no records were omitted" in response.json()["detail"]
+
+
+
 def test_private_profile_fields_are_redacted_in_feed_comments_and_notifications():
     private_token=register("activityprivate@example.com","activityprivate")
     reader_token=register("activityreader@example.com","activityreader")
