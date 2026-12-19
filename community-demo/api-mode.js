@@ -89,6 +89,38 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     $("api-profile-panel").hidden = false;
     $("api-community-panel").hidden = false;
   }
+  function buildReportForm(targetType, targetId) {
+    const form = document.createElement("form");
+    form.className = "api-comment-form";
+    const reason = document.createElement("select");
+    reason.setAttribute("aria-label", "سبب الإبلاغ");
+    for (const [value, label] of [["harassment", "مضايقة"], ["hate", "خطاب كراهية"], ["spam", "رسائل مزعجة"], ["privacy", "انتهاك الخصوصية"], ["impersonation", "انتحال شخصية"], ["other", "سبب آخر"]]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = label; reason.append(option);
+    }
+    const details = document.createElement("textarea");
+    details.rows = 2; details.maxLength = 1000; details.required = true;
+    details.placeholder = "اشرح سبب الإبلاغ بإيجاز…";
+    details.setAttribute("aria-label", "تفاصيل الإبلاغ");
+    const submit = document.createElement("button");
+    submit.type = "submit"; submit.className = "api-button secondary"; submit.textContent = "إبلاغ للمراجعة";
+    form.append(reason, details, submit);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const explanation = details.value.trim();
+      if (!explanation || state.busy) return;
+      setBusy(true);
+      try {
+        await state.api.report({ target_type: targetType, target_id: targetId, reason: reason.value, details: explanation });
+        form.replaceChildren();
+        const sent = document.createElement("p");
+        sent.textContent = "وصل البلاغ إلى قائمة المراجعة.";
+        form.append(sent);
+        message("أُرسل البلاغ للمراجعة. لا يعني ذلك اتخاذ إجراء تلقائيًا.");
+      } catch (error) { message(error.message || "تعذر إرسال البلاغ.", true); }
+      finally { setBusy(false); }
+    });
+    return form;
+  }
   function renderComment(item, post) {
     const line = document.createElement("div");
     line.className = "api-comment-line";
@@ -103,6 +135,9 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     const bodyText = document.createTextNode(": " + (item.body || ""));
     content.append(authorLink, bodyText);
     line.append(content);
+    if (Number(item.author?.id) !== Number(state.profile.id)) {
+      line.append(buildReportForm("comment", item.id));
+    }
     if (Number(item.author?.id) === Number(state.profile.id)) {
       const edit = document.createElement("button");
       edit.type = "button"; edit.className = "api-button secondary"; edit.textContent = "تعديل التعليق";
@@ -273,6 +308,9 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         finally { setBusy(false); }
       });
       actions.append(like, commentsButton);
+      if (Number(post.author?.id) !== Number(state.profile.id)) {
+        actions.append(buildReportForm("post", post.id));
+      }
       article.append(author, heading, body, actions, comments, commentForm);
       feed.append(article);
     }
