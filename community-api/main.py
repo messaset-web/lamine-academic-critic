@@ -36,6 +36,7 @@ class User(Base):
     display_name:Mapped[str]=mapped_column(String(80))
     password_hash:Mapped[str]=mapped_column(String(255))
     bio:Mapped[str]=mapped_column(String(500),default="")
+    profile_visibility:Mapped[str]=mapped_column(String(16),default="public")
     is_active:Mapped[bool]=mapped_column(Boolean,default=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Post(Base):
@@ -95,6 +96,10 @@ class PostIn(BaseModel):
     visibility:str=Field(default="public",pattern=r"^(public|followers|private)$")
 class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
 class MessageIn(BaseModel): body:str=Field(min_length=1,max_length=4000)
+class ProfileUpdateIn(BaseModel):
+    display_name:str=Field(min_length=2,max_length=80)
+    bio:str=Field(default="",max_length=500)
+    profile_visibility:str=Field(default="public",pattern=r"^(public|followers|private)$")
 def db_session()->Generator[Session,None,None]:
     if len(JWT_SECRET)<32: raise HTTPException(503,"Authentication secret is not configured safely")
     if SessionLocal is None: raise HTTPException(503,"Backend database is not configured")
@@ -111,7 +116,7 @@ def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User
     user=db.get(User,uid)
     if not user or not user.is_active: raise HTTPException(401,"Account unavailable")
     return user
-def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio}
+def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio,"profile_visibility":u.profile_visibility}
 def visible(p:Post,u:User,db:Session)->bool:
     if p.visibility=="public" or p.author_id==u.id: return True
     if p.visibility=="followers": return db.scalar(select(Follow.id).where(Follow.follower_id==u.id,Follow.followed_id==p.author_id)) is not None
@@ -135,6 +140,22 @@ def login(data:LoginIn,db:Session=Depends(db_session)):
     return {"user":public_user(user),"access_token":token_for(user.id),"token_type":"bearer","expires_in":7200}
 @app.get("/v1/me")
 def me(user:User=Depends(current_user)): return public_user(user)
+@app.patch("/v1/me")
+def update_me(data:ProfileUpdateIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    user.display_name=data.display_name.strip()
+    user.bio=data.bio.strip()
+    user.profile_visibility=data.profile_visibility
+    db.commit()
+    return public_user(user)
+@app.get("/v1/users/{username}")
+def get_profile(username:str,db:Session=Depends(db_session),viewer:User=Depends(current_user)):
+    owner=db.scalar(select(User).where(User.username==username.lower(),User.is_active==True))
+    if not owner: raise HTTPException(404,"Profile not found")
+    if owner.id!=viewer.id and owner.profile_visibility=="private": raise HTTPException(404,"Profile not found")
+    if owner.id!=viewer.id and owner.profile_visibility=="followers":
+        follows=db.scalar(select(Follow.id).where(Follow.follower_id==viewer.id,Follow.followed_id==owner.id))
+        if not follows: raise HTTPException(404,"Profile not found")
+    return public_user(owner)
 @app.post("/v1/posts",status_code=201)
 def create_post(data:PostIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     p=Post(author_id=user.id,title=data.title.strip(),body=data.body.strip(),category=data.category,visibility=data.visibility)
