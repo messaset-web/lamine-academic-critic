@@ -356,7 +356,7 @@ test("account erasure rolls back all in-memory changes when persistence fails", 
 });
 
 
-test('demo export includes the user's own data and excludes other authors private content', () => {
+test("demo export includes the user's own data and excludes other authors private content", () => {
   const h = makeHarness({ getItem: () => null, setItem: () => {} }, {
     me: { name: 'Writer', username: 'writer_01', bio: 'My bio', profileVisibility: 'private' },
     people: [{ id: 'p1', name: 'Reader', following: true, followsMe: false }],
