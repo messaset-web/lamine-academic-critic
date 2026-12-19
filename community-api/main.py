@@ -567,7 +567,7 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
 
 @app.get("/v1/notifications")
 def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    limit=max(1,min(limit,100)); offset=max(0,offset)
+    limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
     actor_is_visible=notification_actor_visible(user.id)
     rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id,actor_is_visible).order_by(Notification.created_at.desc(),Notification.id.desc()).offset(offset).limit(limit)).all()
     items=[]
