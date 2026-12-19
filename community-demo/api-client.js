@@ -118,7 +118,7 @@ export class LiteraryCommunityApi {
   sendFriendRequest(userId) { return this.request(`/v1/friend-requests/${encodeURIComponent(userId)}`, { method: "POST" }); }
   acceptFriendRequest(id) { return this.request(`/v1/friend-requests/${encodeURIComponent(id)}/accept`, { method: "POST" }); }
   rejectFriendRequest(id) { return this.request(`/v1/friend-requests/${encodeURIComponent(id)}/reject`, { method: "POST" }); }
-  messages(peerId, { limit = 50 } = {}) { return this.request(`/v1/messages/${encodeURIComponent(peerId)}`, { query: { limit } }); }
+  messages(peerId, { limit = 50, offset = 0 } = {}) { return this.request(`/v1/messages/${encodeURIComponent(peerId)}`, { query: { limit, offset } }); }
   sendMessage(peerId, body) { return this.request(`/v1/messages/${encodeURIComponent(peerId)}`, { method: "POST", body: { body } }); }
   notifications({ limit = 30, offset = 0 } = {}) { return this.request("/v1/notifications", { query: { limit, offset } }); }
   markNotificationRead(id) { return this.request(`/v1/notifications/${encodeURIComponent(id)}/read`, { method: "POST" }); }
