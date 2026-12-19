@@ -69,6 +69,11 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(_normalize_tavily_sources([]), [])
         self.assertEqual(_normalize_tavily_sources(None), [])
 
+    def test_rejects_malformed_results_collection(self):
+        for malformed in (None, "unexpected", {"item": "not-a-list"}, 7):
+            with self.subTest(results=malformed):
+                self.assertEqual(_normalize_tavily_sources({"results": malformed}), [])
+
     def test_rejects_non_string_search_content(self):
         result = _normalize_tavily_sources({"results": [
             {"title": "قائمة وليست نصاً", "url": "https://bad.example/list", "content": ["word", "word"]},
