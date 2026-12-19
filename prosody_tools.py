@@ -344,7 +344,8 @@ def analyze_prosody():
             "bayt_count": preflight["bayt_count"],
             "all_fully_vocalized": preflight["all_fully_vocalized"],
             "audit": preflight["audit"],
-            "warnings": preflight["warnings"]
+            "warnings": preflight["warnings"],
+            "pattern_consistency": preflight["pattern_consistency"]
         },
         "first_model": first_model,
         "review_model": review_model

@@ -104,6 +104,8 @@ class ProsodyToolsTests(unittest.TestCase):
         data = response.get_json()
         self.assertTrue(data["reviewed"])
         self.assertEqual(data["report"], "التقطيع بعد المراجعة.")
+        self.assertIn("pattern_consistency", data["preflight"])
+        self.assertEqual(data["preflight"]["pattern_consistency"]["sadr"]["comparable_count"], 0)
         self.assertIn("لا تبدأ بافتراض البحر", gemini.call_args_list[0].args[0])
         self.assertIn("أعد فحص كل شطر", gemini.call_args_list[1].args[0])
 
