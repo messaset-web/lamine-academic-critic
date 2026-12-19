@@ -331,7 +331,10 @@ def identify_poet(text):
     # Always check the independent catalogue before returning an incomplete
     # primary-catalogue result. It may provide a complete, independently
     # verified attribution without adding any new provider or API key.
-    aldiwan_result = _identify_with_aldiwan(excerpts)
+    aldiwan_result = (
+        None if verified_matches and not lookup_errors
+        else _identify_with_aldiwan(excerpts)
+    )
     if aldiwan_result is not None:
         if aldiwan_result.get("status") in ("verified", "ambiguous", "unavailable"):
             return aldiwan_result
