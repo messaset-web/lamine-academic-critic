@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, EmailStr, Field
 from pwdlib import PasswordHash
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select, func, or_
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -342,12 +342,16 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
 @app.get("/v1/notifications")
 def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     limit=max(1,min(limit,100)); offset=max(0,offset)
-    rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id).order_by(Notification.created_at.desc(),Notification.id.desc()).offset(offset).limit(limit)).all()
+    actor_is_visible=or_(Notification.actor_id.is_(None),~select(Block.id).where(
+        ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
+        ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
+    ).exists())
+    rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id,actor_is_visible).order_by(Notification.created_at.desc(),Notification.id.desc()).offset(offset).limit(limit)).all()
     items=[]
     for n in rows:
         actor=db.get(User,n.actor_id) if n.actor_id is not None else None
         items.append({"id":n.id,"kind":n.kind,"object_id":n.object_id,"is_read":n.is_read,"actor":public_user(actor) if actor else None,"created_at":n.created_at})
-    unread=db.scalar(select(Notification.id).where(Notification.recipient_id==user.id,Notification.is_read==False).limit(1))
+    unread=db.scalar(select(Notification.id).where(Notification.recipient_id==user.id,Notification.is_read==False,actor_is_visible).limit(1))
     return {"items":items,"has_unread":unread is not None,"limit":limit,"offset":offset}
 @app.post("/v1/notifications/{notification_id}/read",status_code=204)
 def mark_notification_read(notification_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
