@@ -31,7 +31,7 @@ Set DATABASE_URL to a dedicated PostgreSQL database URL and COMMUNITY_JWT_SECRET
 
 Install dependencies, apply schema.sql to the dedicated database, then run: uvicorn main:app --host 0.0.0.0 --port $PORT
 
-Health check: /healthz. FastAPI docs are enabled for isolated development and must be disabled or protected before public production use.
+Health/liveness check: /healthz (does not prove database availability). Readiness check: /readyz (executes a trivial query against the configured database and returns 503 when the database is unavailable). FastAPI docs are enabled for isolated development and must be disabled or protected before public production use.
 
 This is a backend foundation, not a finished social network. The existing community demo stays unchanged. Do not merge this branch into main or point the critic service at this API/database.
 
