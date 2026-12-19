@@ -46,8 +46,6 @@ CREATE TABLE IF NOT EXISTS community_notifications (
 );
 CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_created
   ON community_notifications(recipient_id, created_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_created_id
-  ON community_notifications(recipient_id, created_at, id);
 CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_unread
   ON community_notifications(recipient_id, is_read);
 
