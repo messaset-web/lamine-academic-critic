@@ -33,6 +33,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             <label for="api-visibility">خصوصية الملف الشخصي</label><select id="api-visibility" name="visibility"><option value="public">عام</option><option value="followers">المتابعون فقط</option><option value="friends">الأصدقاء فقط</option><option value="private">خاص</option></select>
             <button class="api-button" type="submit">حفظ الملف الشخصي</button>
           </form>
+          <div class="api-profile-head"><div><h3>بيانات حسابي</h3><p class="api-status">نزّل نسخة JSON من بياناتك المسجلة في هذه الخدمة.</p></div><button id="api-export-data" class="api-button secondary" type="button">تصدير بياناتي</button></div>
         </section>
         <section id="api-community-panel" hidden>
           <div class="api-rule"></div><h2>ساحة الكتاب</h2>
@@ -611,6 +612,26 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       $("api-profile-panel").hidden = true;
       $("api-community-panel").hidden = true;
       message(error.message || "تعذر تسجيل الدخول أو تحميل الساحة.", true);
+    } finally { setBusy(false); }
+  });
+  $("api-export-data").addEventListener("click", async () => {
+    if (!state.api?.authenticated || state.busy) return;
+    setBusy(true); message("جارٍ تجهيز نسخة بيانات الحساب…");
+    try {
+      const data = await state.api.exportMyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "literary-community-account-export.json";
+      link.hidden = true;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      message("تم تجهيز ملف بيانات حسابك. احفظه في مكان آمن لأنه يحتوي على معلومات خاصة.");
+    } catch (error) {
+      message(error.message || "تعذر تصدير بيانات الحساب.", true);
     } finally { setBusy(false); }
   });
   $("api-profile-form").addEventListener("submit", async event => {
