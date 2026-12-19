@@ -423,9 +423,21 @@ def test_moderator_action_hides_reported_post_and_exposes_audit(monkeypatch):
 def test_moderator_action_can_suspend_reported_account(monkeypatch):
     reporter_token=register("suspendreporter@example.com","suspendreporter")
     target_token=register("suspendtarget@example.com","suspendtarget")
+    friend_token=register("suspendfriend@example.com","suspendfriend")
     reporter={"Authorization":f"Bearer {reporter_token}"}
     target={"Authorization":f"Bearer {target_token}"}
+    friend={"Authorization":f"Bearer {friend_token}"}
     target_id=client.get("/v1/me",headers=target).json()["id"]
+    friend_id=client.get("/v1/me",headers=friend).json()["id"]
+
+    # Establish a real conversation before suspension; afterward neither side
+    # may continue using the suspended account as a messaging peer.
+    request=client.post(f"/v1/friend-requests/{friend_id}",headers=target)
+    assert request.status_code==201, request.text
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=friend).status_code==200
+    sent=client.post(f"/v1/messages/{friend_id}",headers=target,json={"body":"Before suspension"})
+    assert sent.status_code==201, sent.text
+
     report=client.post("/v1/reports",headers=reporter,json={
         "target_type":"user","target_id":target_id,"reason":"impersonation"
     })
@@ -436,6 +448,12 @@ def test_moderator_action_can_suspend_reported_account(monkeypatch):
         json={"status":"actioned","note":"Impersonation confirmed; account suspended."})
     assert acted.status_code==200, acted.text
     assert client.get("/v1/me",headers=target).status_code==401
+    assert client.get("/v1/users/suspendtarget",headers=friend).status_code==404
+    assert client.get(f"/v1/messages/{target_id}",headers=friend).status_code==403
+    assert client.post(f"/v1/messages/{target_id}",headers=friend,json={"body":"After suspension"}).status_code==403
+    discovered=client.get("/v1/discover/writers",headers=friend)
+    assert discovered.status_code==200, discovered.text
+    assert all(item["id"]!=target_id for item in discovered.json()["items"])
 
 
 def test_login_rejects_deactivated_accounts():
