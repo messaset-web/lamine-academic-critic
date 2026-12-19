@@ -485,10 +485,25 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
     for relation in friendships:
         friend_ids.add(relation.recipient_id if relation.sender_id==user.id else relation.sender_id)
     post_ids=[p.id for p in candidates]
-    like_counts=dict(db.execute(select(Reaction.post_id,func.count(Reaction.id)).where(
-        Reaction.post_id.in_(post_ids)).group_by(Reaction.post_id)).all()) if post_ids else {}
-    comment_counts=dict(db.execute(select(Comment.post_id,func.count(Comment.id)).where(
-        Comment.post_id.in_(post_ids),Comment.moderation_hidden==False).group_by(Comment.post_id)).all()) if post_ids else {}
+    # Blocked or inactive participants must not influence the viewer's ranking
+    # through engagement totals that are otherwise hidden from that viewer.
+    block_rows=db.scalars(select(Block).where(
+        (Block.blocker_id==user.id)|(Block.blocked_id==user.id)
+    )).all()
+    blocked_ids={row.blocked_id if row.blocker_id==user.id else row.blocker_id
+        for row in block_rows}
+    like_query=select(Reaction.post_id,func.count(Reaction.id)).join(
+        User,User.id==Reaction.user_id
+    ).where(Reaction.post_id.in_(post_ids),User.is_active==True)
+    comment_query=select(Comment.post_id,func.count(Comment.id)).join(
+        User,User.id==Comment.author_id
+    ).where(Comment.post_id.in_(post_ids),Comment.moderation_hidden==False,
+        User.is_active==True)
+    if blocked_ids:
+        like_query=like_query.where(Reaction.user_id.not_in(blocked_ids))
+        comment_query=comment_query.where(Comment.author_id.not_in(blocked_ids))
+    like_counts=dict(db.execute(like_query.group_by(Reaction.post_id)).all()) if post_ids else {}
+    comment_counts=dict(db.execute(comment_query.group_by(Comment.post_id)).all()) if post_ids else {}
     now=datetime.now(timezone.utc)
     ranked=[]
     for post in candidates:
