@@ -1,89 +1,65 @@
 # Authentication lifecycle: verification and password recovery
 
-Status: design contract only. No email provider is configured, no messages are sent, and public registration remains disabled in production.
+Status: implementation and automated tests are present on the isolated feature branch. No SMTP provider is configured, no real email has been sent, and the community API is not deployed. Production registration remains closed unless an operator deliberately configures verified signup and mail delivery.
 
-## Current implementation boundary
+## Current implementation
 
-- Password login uses a generic denial for unknown accounts and wrong passwords, a dummy hash verification, and persistent email/IP throttles.
+- Login uses a generic denial for unknown accounts and wrong passwords, a dummy password-hash verification, and persistent database-backed email/IP throttles.
 - Authenticated password changes verify the current password and increment `token_version`, revoking existing sessions.
-- Registration is rejected in production and when `COMMUNITY_ALLOW_UNVERIFIED_SIGNUP` is not explicitly enabled. The development-only path is not a production onboarding flow.
-- Email verification and password recovery endpoints do not exist.
+- Verified registration creates an unverified account, issues a one-time verification token, sends an email, and does not issue an authenticated session. It is enabled only with `COMMUNITY_ALLOW_VERIFIED_SIGNUP=true` and a fully configured enabled mail sender.
+- The legacy `COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true` path is restricted to non-production test environments.
+- Email verification, verification-link resend, and password recovery endpoints are implemented.
+- Bearer tokens are held in browser memory only. Email tokens are passed in URL fragments and submitted to the API; they are not placed in query strings or browser storage.
 
-## Required account states
+## One-time token storage and lifecycle
 
-Add an explicit `email_verified` boolean (default false) before enabling public registration. Existing accounts must not be silently marked verified by a schema migration. Login must reject unverified accounts with the same public response as other credential failures; internal logs may record the reason without recording secrets.
-
-## One-time token storage
-
-Use a dedicated token table with:
-- user foreign key, purpose constrained to `verify_email` or `reset_password`;
-- SHA-256/HMAC digest only (never persist or log the raw token);
-- created and expiry timestamps, nullable consumed timestamp;
-- indexes supporting lookup by purpose/digest and expiry cleanup.
-
-Generate at least 32 random bytes using a cryptographically secure generator and encode URL-safe without padding. Tokens expire, are single-use, and are invalidated after successful consumption. Issuing a newer token for the same user and purpose invalidates older outstanding tokens.
+- Tokens use cryptographically secure random values with at least 32 bytes of entropy.
+- The database stores SHA-256 digests only; raw tokens are not persisted.
+- Tokens are purpose-scoped, expire, and can be consumed once.
+- Issuing a replacement token invalidates older outstanding tokens for the same user and purpose.
+- Verification and reset operations lock the relevant rows and commit token consumption with the account change.
+- Password reset increments `token_version` to revoke existing sessions.
 
 ## Endpoint behavior
 
-- Registration: create an unverified account and issue a verification token; do not issue an authenticated session. Respond generically where duplicate-account enumeration is a concern.
-- Verification request: return the same generic success response whether the account exists or not. Apply per-IP and per-account keyed throttles.
-- Verification consume: lock token and user rows in one transaction; reject expired, consumed, mismatched-purpose, inactive-user, or invalid tokens. Mark verified and consume token atomically.
-- Password-reset request: generic response regardless of account existence; do not disclose whether mail was sent. Apply throttles.
-- Password-reset consume: validate token and password policy, lock token and user rows, update password hash, consume token, and increment `token_version` atomically to revoke every session.
-- Do not put tokens in logs, analytics, referrers, or query strings if avoidable. Prefer a short-lived URL fragment or a POST body from the client flow, with no third-party assets on the token page.
+- `POST /v1/auth/register`: verified signup is closed by default. When explicitly enabled, create an unverified account, issue a verification token, and send the email; do not return an access token.
+- `POST /v1/auth/verify-email`: consume a valid one-time verification token.
+- `POST /v1/auth/verify-email/request`: return a generic `202` response for unknown, already-verified, and eligible accounts. Only an active unverified account receives a replacement token.
+- `POST /v1/auth/password-reset/request`: return a generic `202` response regardless of account existence.
+- `POST /v1/auth/password-reset/confirm`: validate the token and new password, update the password hash, consume the token, and revoke existing sessions.
+- Login rejects unverified accounts with the same public response used for other credential failures.
+- Account-token requests are limited to five per email/purpose and twenty per source IP per fifteen-minute window. HMAC-derived identifiers are stored instead of raw email/IP values. Login attempts also use persistent database-backed throttles.
 
-## Mail delivery boundary
+## Mail delivery configuration
 
-Define a small mail-sender interface with an SMTP implementation configured only by environment variables (host, port, username, password, sender, TLS mode, and public app URL). Validate configuration at startup when verification/recovery is enabled. Fail closed: never enable production signup if the mail sender is absent or invalid. Do not hardcode credentials or test against a live mail server in CI. Tests must inject a fake sender and assert message intent without printing token values.
-
-## Required automated tests before enabling the feature
-
-- token entropy, digest-only persistence, expiry, single-use, purpose separation, and invalidation of older tokens;
-- concurrent token consumption allows exactly one successful use (PostgreSQL row locks);
-- generic request responses for existing and unknown addresses;
-- throttling and cleanup for request endpoints;
-- verification required before login;
-- password reset revokes all previously issued access tokens;
-- SMTP misconfiguration prevents production startup or keeps signup disabled;
-- migration behavior for existing accounts is explicit and does not auto-verify them;
-- API and demo client never store or log raw reset/verification tokens.
-
-## Release gates
-
-1. Implement models, migration/schema, sender interface, endpoints, and tests on the feature branch.
-2. Review client UX and token-handling behavior.
-3. Configure a mail provider and secrets only after the owner chooses a provider and explicitly authorizes configuration.
-4. Run CI and security review.
-5. Keep production signup closed until all gates pass. No deployment or merge is implied by this document.
-
-
-## Implemented API wiring
-
-The FastAPI account routes now include:
-
-- `POST /v1/auth/verify-email` with a one-time token body.
-- `POST /v1/auth/password-reset/request` with an email body and a generic eligible-account response.
-- `POST /v1/auth/password-reset/confirm` with a one-time token and a new password.
-- Verified registration is enabled only when `COMMUNITY_ALLOW_VERIFIED_SIGNUP=true` and mail delivery is enabled with complete TLS SMTP settings. Production registration remains closed by default.
-- Verified registration never returns an access token. Login rejects unverified accounts.
-- The legacy `COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true` path is development/test-only and is rejected in production.
-- Account token request throttling stores HMAC-derived email and IP identifiers, never raw values. It allows at most five requests per email/purpose and twenty per source IP in fifteen minutes.
-
-The following environment variables are required to enable verified signup and email delivery:
+Verified signup and account email require explicit server-side configuration:
 
 - `COMMUNITY_ALLOW_VERIFIED_SIGNUP=true`
 - `COMMUNITY_MAIL_ENABLED=true`
-- `COMMUNITY_SMTP_HOST`, `COMMUNITY_SMTP_PORT`, `COMMUNITY_SMTP_USERNAME`, `COMMUNITY_SMTP_PASSWORD`
+- `COMMUNITY_SMTP_HOST`
+- `COMMUNITY_SMTP_PORT` (optional; defaults to 587)
+- `COMMUNITY_SMTP_USERNAME`
+- `COMMUNITY_SMTP_PASSWORD`
 - `COMMUNITY_SMTP_SENDER`
 - `COMMUNITY_PUBLIC_APP_URL` (HTTPS)
-- Optional `COMMUNITY_SMTP_TLS=starttls|ssl`
+- `COMMUNITY_SMTP_TLS=starttls|ssl` (optional; defaults to starttls)
 
-No SMTP credentials are committed, no real email has been sent in CI, and the public service has not been deployed or enabled.
+No SMTP credentials are committed and CI uses fake mail senders. Live delivery has not been verified. If delivery fails during registration, the newly created unverified account is removed. If resend or reset delivery fails, the newly issued token is invalidated while the public response remains generic.
 
-### إعادة إرسال رابط التحقق
+## Automated test coverage
 
-- `POST /v1/auth/verify-email/request` يستقبل البريد الإلكتروني ويعيد استجابة عامة `202` سواء كان الحساب غير موجود أو موثقاً أو مؤهلاً لإعادة الإرسال.
-- لا يصدر رمزاً إلا لحساب نشط غير موثق، ويستبدل أي رمز تحقق سابق غير مستهلك.
-- يستخدم محدد الطلبات نفسه: 5 طلبات لكل بريد/غرض و20 طلباً لكل عنوان شبكة خلال 15 دقيقة؛ لا يُخزن البريد أو عنوان الشبكة الخام.
-- إذا تعذر تسليم الرسالة، يُبطل الرمز الجديد وتبقى الاستجابة عامة حتى لا تتحول أخطاء البريد إلى وسيلة لكشف الحسابات.
-- رابط الرسالة يفتح وضع API في الواجهة. يجب على المستخدم الاتصال بعنوان API الصحيح قبل إرسال الرمز؛ لا تُضمّن رموز التحقق في query string أو التخزين المحلي.
+The feature branch includes tests for token expiry, single use, purpose separation, replacement/invalidation, verification-required login, generic request responses, rate limiting, password-reset session revocation, SMTP configuration failures, and mail-delivery failure behavior. PostgreSQL-specific tests exercise database locking and concurrency. These automated tests do not prove that a real SMTP provider, deployed API, public frontend, DNS, or browser CORS configuration works end to end.
+
+## Release gates
+
+1. Choose and explicitly authorize a mail provider; configure its credentials only in server-side secrets.
+2. Provision and approve a dedicated PostgreSQL database; apply and verify the current schema there.
+3. Deploy a separately named community API only after explicit approval; do not change the critic service or its database.
+4. Configure the frontend origin in `COMMUNITY_CORS_ORIGINS` and the correct HTTPS frontend in `COMMUNITY_PUBLIC_APP_URL`.
+5. Run real SMTP delivery and browser-to-API end-to-end tests in an isolated environment.
+6. Complete the remaining security, privacy, backup/restore, moderation, and account-deletion reviews.
+7. Keep production registration closed until all release gates pass. No deployment or merge is implied by this document.
+
+## Verification-link resend
+
+`POST /v1/auth/verify-email/request` accepts an email address and returns a generic `202` response. It issues a replacement only for an active unverified account, invalidates any older unused verification token, and invalidates the new token if mail delivery fails. The emailed link opens API mode in the frontend. The user must connect to the correct API base URL before submitting the token; the token is not stored in localStorage or sessionStorage.

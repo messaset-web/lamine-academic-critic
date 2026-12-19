@@ -1,12 +1,12 @@
 # Literary community — pre-launch checklist
 
-Status: **blocked / not approved for public launch**. This checklist describes release evidence that must exist before the isolated community backend can be exposed to real users. A checked item requires recorded evidence, not an intention or a passing unit test alone.
+Status: **blocked / not approved for public launch**. The authentication implementation and automated test coverage have advanced, but no SMTP provider, dedicated production database, or hosted community API is configured. A checked implementation item does not imply operational or end-to-end launch readiness.
 
 ## 1. Account access and abuse controls
 
-- [ ] Implement email verification with expiring, single-use verification tokens; keep public registration closed until it is tested end to end.
-- [ ] Implement password recovery with expiring, single-use tokens, generic responses that do not disclose whether an account exists, and token/session revocation after a successful reset.
-- [ ] Add shared, persistent rate limiting for login, registration, password recovery, verification attempts, and other abuse-sensitive routes. An in-process counter is not sufficient across multiple workers or instances.
+- [x] Implement email verification, verification-link resend, and password recovery with expiring, single-use tokens, generic request responses, and session revocation after password reset. Automated API and PostgreSQL tests pass on the current feature-branch commit; real mail and hosted browser flows remain unverified.
+- [x] Add persistent database-backed throttles for login, registration, password recovery, and verification requests. Confirm proxy/client-IP trust and production behavior in the target hosting environment before launch.
+- [ ] Complete real SMTP delivery and browser-to-hosted-API end-to-end verification in an isolated environment before enabling public registration.
 - [ ] Verify the hosting proxy/client-IP trust configuration before using IP-based limits; never trust arbitrary forwarded-IP headers from the public internet.
 - [ ] Define trusted moderator onboarding, identity verification, least privilege, emergency access revocation, and an auditable operator process.
 - [ ] Complete and test the account deletion/tombstone workflow. The account export endpoint is not account deletion; follow the data-lifecycle policy.
@@ -44,7 +44,7 @@ Status: **blocked / not approved for public launch**. This checklist describes r
 - [ ] Run the complete API and demo regression workflows on the exact release commit.
 - [ ] Run PostgreSQL concurrency and migration tests against the isolated release database.
 - [ ] Complete browser-to-API end-to-end tests against an isolated environment; do not use the critic service or production user data as test fixtures.
-- [ ] Verify registration remains closed in production configuration until all account-access and abuse gates above pass.
+- [ ] Verify production registration remains closed until real SMTP delivery, hosted browser/API integration, migration, security, privacy, backup, moderation, and operational gates above pass.
 - [ ] Record service owner, incident contact, monitoring/alert thresholds, backup owner, and rollback decision-maker.
 - [ ] Obtain explicit approval for provisioning, deployment, DNS/CORS changes, and any production data migration.
 

@@ -32,7 +32,19 @@ Email verification, password reset, global API rate limiting, trusted moderator 
 
 ## Configuration
 
-Set DATABASE_URL to a dedicated PostgreSQL database URL and COMMUNITY_JWT_SECRET to a random secret of at least 32 bytes. Set COMMUNITY_ENV=production to hide interactive API documentation. Registration is disabled by default and is unconditionally disabled when COMMUNITY_ENV=production, even if COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true is accidentally set. The opt-in flag is for isolated non-production tests only; public registration remains unavailable until email verification and abuse controls exist. Set COMMUNITY_CORS_ORIGINS to exact approved origins only after integration review. Configure COMMUNITY_MODERATOR_USER_IDS only through trusted server-side environment settings after verifying each account identity. Never put secrets in browser code or Git.
+Set `DATABASE_URL` to a dedicated PostgreSQL database URL and `COMMUNITY_JWT_SECRET` to a random secret of at least 32 bytes. Set `COMMUNITY_ENV=production` to hide interactive API documentation. Registration is disabled by default. To enable verified registration, explicitly set `COMMUNITY_ALLOW_VERIFIED_SIGNUP=true`, `COMMUNITY_MAIL_ENABLED=true`, and the SMTP settings below; the API fails closed if mail configuration is missing or invalid. `COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true` is a non-production test-only path and is rejected in production. Set `COMMUNITY_CORS_ORIGINS` to exact approved browser origins (comma-separated scheme/host/optional port, no paths or trailing slash) only after integration review. Set `COMMUNITY_PUBLIC_APP_URL` to the HTTPS community frontend URL used in account emails. Configure `COMMUNITY_MODERATOR_USER_IDS` only through trusted server-side environment settings after verifying each account identity. Never put secrets in browser code or Git.
+
+Email settings when verified signup is explicitly enabled:
+- `COMMUNITY_SMTP_HOST`
+- `COMMUNITY_SMTP_PORT` (optional; defaults to `587`)
+- `COMMUNITY_SMTP_USERNAME`
+- `COMMUNITY_SMTP_PASSWORD`
+- `COMMUNITY_SMTP_SENDER`
+- `COMMUNITY_PUBLIC_APP_URL` (HTTPS)
+- `COMMUNITY_SMTP_TLS` (optional: `starttls` or `ssl`; defaults to `starttls`)
+- `COMMUNITY_MAIL_ENABLED=true`
+
+The frontend API mode remains opt-in and asks for the API base URL manually. Its URL syntax is validated locally; the actual connection is only tested when a request is made. The community API is not currently deployed, so no public API URL should be entered or assumed.
 
 Install dependencies, apply schema.sql to the dedicated database, then run: uvicorn main:app --host 0.0.0.0 --port $PORT
 
