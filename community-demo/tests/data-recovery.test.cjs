@@ -181,9 +181,9 @@ test('failed save restores the last committed in-memory snapshot', () => {
 
 
 test('all direct save call sites guard subsequent success UI and navigation', () => {
-  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/i)?.[1];
+  const script = html.match(/<script>([\s\S]*?)<\/script>/i)?.[1];
   assert.ok(script);
-  const unchecked = script.match(/(?<![!])save\\(\\);/g) || [];
+  const unchecked = script.match(/(?<![!])save\(\);/g) || [];
   assert.equal(unchecked.length, 0, 'every mutation path must stop when persistence fails');
-  assert.ok((script.match(/if\\(!save\\(\\)\\)return;/g) || []).length >= 21);
+  assert.ok((script.match(/if\(!save\(\)\)return;/g) || []).length >= 21);
 });
