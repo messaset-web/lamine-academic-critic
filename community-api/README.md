@@ -23,7 +23,7 @@ This service is separate from the critic app and the browser-only demo. It is no
 
 ## Not implemented yet
 
-Email verification, password reset, global API rate limiting, moderator account provisioning, media uploads, export/deletion, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+Email verification, password reset, global API rate limiting, moderator account provisioning, media uploads, permanent account deletion, backups/restore drills, and frontend integration. Authenticated JSON export is implemented at `GET /v1/me/export`. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
 
 ## Configuration
 
@@ -73,3 +73,10 @@ This is an integration building block, not completed end-to-end integration. Bef
 ### Notification reference migration
 
 The current schema adds nullable `community_notifications.related_id`. Apply the updated `schema.sql` to an existing dedicated community database before deploying this API version. New comment notifications populate `object_id` with the parent post ID and `related_id` with the comment ID. Older comment notifications have `related_id = NULL`; they remain compatible with post-level cleanup but cannot be individually identified for comment-only cleanup. Do not run this migration against the critic application's database.
+
+
+### Account data export and deletion boundary
+
+- `GET /v1/me/export` returns a JSON export scoped to the authenticated account, including profile data, authored posts/comments, reactions, relationships, participant messages, received notifications, reports filed, and blocks.
+- The export includes conversation messages where the requester is either participant; those shared records can contain another participant's text. Moderator-only audit notes and internal security logs are excluded.
+- Permanent account deletion is **not implemented**. Do not hard-delete a user row: current foreign-key cascades could destroy shared conversation history and moderation records. See `docs/community-account-data-lifecycle.md` for the required tombstone, content, messaging, report-retention, backup-expiry, and release-gate policy.
