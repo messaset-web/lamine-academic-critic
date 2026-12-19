@@ -127,6 +127,22 @@ export class LiteraryCommunityApi {
   }
   exportMyData() { return this.request("/v1/me/export"); }
   updateMe(patch) { return this.request("/v1/me", { method: "PATCH", body: patch }); }
+  async deleteMyAccount(currentPassword) {
+    try {
+      const result = await this.request("/v1/me", {
+        method: "DELETE", body: { current_password: currentPassword }
+      });
+      this.clearSession();
+      return result;
+    } catch (error) {
+      // A transport/server failure may occur after the transaction committed.
+      // Keep the token only for a definite password-validation response.
+      if (!Number.isInteger(error?.status) || error.status >= 500 || error.status === 401) {
+        this.clearSession();
+      }
+      throw error;
+    }
+  }
   async changePassword(currentPassword, newPassword) {
     try {
       return await this.request("/v1/me/password", {

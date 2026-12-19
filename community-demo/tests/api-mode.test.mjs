@@ -246,3 +246,15 @@ test("API mode exposes a resend-verification form backed by the generic API requ
   assert.match(mode, /state\.api\.requestEmailVerification\(/);
   assert.match(mode, /إعادة إرسال رابط التحقق/);
 });
+
+
+test("API mode exposes a password-confirmed account deletion flow with clear retention warning", async () => {
+  const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
+  assert.match(mode, /id="api-delete-account-form"/);
+  assert.match(mode, /id="api-delete-current-password"[^>]*autocomplete="current-password"/);
+  assert.match(mode, /window\\.confirm\\("هل أنت متأكد من حذف حسابك/);
+  assert.match(mode, /state\\.api\\.deleteMyAccount\\(currentPassword\\)/);
+  assert.match(mode, /تبقى رسائل الآخرين وبلاغات المراجعة وسجلات المشرفين/);
+  assert.match(mode, /api-login-panel"\\)\\.hidden = false/);
+  assert.match(client, /async deleteMyAccount\\(currentPassword\\)/);
+});

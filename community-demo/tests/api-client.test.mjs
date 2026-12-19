@@ -191,3 +191,32 @@ test("email verification resend adapter uses the generic request endpoint", asyn
   assert.equal(call.options.headers.Authorization, undefined);
   assert.deepEqual(JSON.parse(call.options.body), { email: "writer@example.com" });
 });
+
+
+test("account deletion requires current password and clears session after commit", async () => {
+  let call;
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => {
+      call = { url, options };
+      return response(204, null, "");
+    }
+  });
+  api.setToken("d".repeat(48));
+  assert.equal(await api.deleteMyAccount("current-password"), null);
+  assert.equal(call.url, "https://community.example.test/v1/me");
+  assert.equal(call.options.method, "DELETE");
+  assert.deepEqual(JSON.parse(call.options.body), { current_password: "current-password" });
+  assert.equal(call.options.headers.Authorization, "Bearer " + "d".repeat(48));
+  assert.equal(api.authenticated, false);
+});
+
+test("account deletion keeps the session only for a definite password error", async () => {
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async () => response(400, { detail: "Current password is incorrect" })
+  });
+  api.setToken("e".repeat(48));
+  await assert.rejects(api.deleteMyAccount("wrong-password"), error => error.status === 400);
+  assert.equal(api.authenticated, true);
+});

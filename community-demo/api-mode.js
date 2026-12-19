@@ -83,6 +83,16 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             <button class="api-button secondary" type="submit">تغيير كلمة المرور وإنهاء الجلسات</button>
           </form>
           <div class="api-profile-head"><div><h3>بيانات حسابي</h3><p class="api-status">نزّل نسخة JSON من بياناتك المسجلة في هذه الخدمة.</p></div><button id="api-export-data" class="api-button secondary" type="button">تصدير بياناتي</button></div>
+          <div class="api-rule"></div>
+          <details class="api-auth-extra">
+            <summary>حذف الحساب من الملتقى</summary>
+            <p class="api-status">سيُزال ملفك ومنشوراتك وتعليقاتك وعلاقاتك، وتُحذف نصوص رسائلك من المحادثات. تبقى رسائل الآخرين وبلاغات المراجعة وسجلات المشرفين وفق سياسة الاحتفاظ. لا يمكن التراجع عن العملية.</p>
+            <form id="api-delete-account-form">
+              <label for="api-delete-current-password">أدخل كلمة المرور الحالية لتأكيد الحذف</label>
+              <input id="api-delete-current-password" type="password" autocomplete="current-password" minlength="1" maxlength="128" required>
+              <button class="api-button secondary" type="submit">تأكيد حذف الحساب</button>
+            </form>
+          </details>
         </section>
         <section id="api-community-panel" hidden>
           <div class="api-rule"></div><h2>ساحة الكتاب</h2>
@@ -805,6 +815,33 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       message("تم تجهيز ملف بيانات حسابك. احفظه في مكان آمن لأنه يحتوي على معلومات خاصة.");
     } catch (error) {
       message(error.message || "تعذر تصدير بيانات الحساب.", true);
+    } finally { setBusy(false); }
+  });
+  $("api-delete-account-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!state.api?.authenticated || state.busy) return;
+    const currentPassword = $("api-delete-current-password").value;
+    if (!currentPassword) return;
+    if (!window.confirm("هل أنت متأكد من حذف حسابك من الملتقى؟ لا يمكن التراجع عن هذه العملية.")) return;
+    setBusy(true); message("جارٍ تنفيذ حذف الحساب بأمان…");
+    try {
+      await state.api.deleteMyAccount(currentPassword);
+      state.profile = null; state.posts = [];
+      $("api-delete-current-password").value = "";
+      $("api-profile-panel").hidden = true;
+      $("api-community-panel").hidden = true;
+      $("api-login-panel").hidden = true;
+      message("اكتملت عملية حذف الحساب. أُغلقت جلستك وأزيلت بيانات الملف والمحتوى وفق سياسة الحذف.");
+    } catch (error) {
+      if (!state.api.authenticated) {
+        state.profile = null; state.posts = [];
+        $("api-profile-panel").hidden = true;
+        $("api-community-panel").hidden = true;
+        $("api-login-panel").hidden = false;
+        message("تعذر تأكيد نتيجة العملية، لذلك أُغلقت الجلسة احتياطياً. يمكنك تسجيل الدخول للتحقق من حالة الحساب.", true);
+      } else {
+        message(error.message || "تعذر حذف الحساب.", true);
+      }
     } finally { setBusy(false); }
   });
   $("api-profile-form").addEventListener("submit", async event => {
