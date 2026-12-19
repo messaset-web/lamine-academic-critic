@@ -130,3 +130,9 @@ The live demo is a single-browser localStorage simulation. Its JavaScript checks
 - `COMMUNITY_CORS_ORIGINS` accepts only explicit HTTP/HTTPS browser origins; wildcard origins, URL paths, credentials, query strings, fragments, whitespace/control characters, missing hosts, malformed ports, and out-of-range ports fail closed at startup.
 - The allowlist remains empty by default. When configured, credentials are enabled only for those exact origins; CORS is not an authentication or authorization mechanism.
 - Regression tests cover valid default/custom ports and each rejected origin form. Deployment must still set the exact trusted frontend origin; no production origin is assumed in code.
+
+## Authentication failure handling
+
+- Login uses a dummy password hash when the email is unknown and returns the same generic denial for unknown accounts, wrong passwords, and inactive accounts.
+- If a stored password hash is malformed or unsupported, login fails closed with the same generic 401 response after a dummy verification; it must not leak a hash-format error as a server exception.
+- Regression coverage verifies the malformed-hash path. These controls reduce account-enumeration signals but do not replace persistent rate limiting or make timing behavior constant-time.
