@@ -16,3 +16,19 @@ CREATE INDEX IF NOT EXISTS ix_community_friend_requests_sender_status ON communi
 CREATE TABLE IF NOT EXISTS community_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,body VARCHAR(4000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),CHECK(sender_id<>recipient_id));
 CREATE INDEX IF NOT EXISTS ix_community_messages_sender_recipient_created ON community_messages(sender_id,recipient_id,created_at);
 CREATE INDEX IF NOT EXISTS ix_community_messages_recipient_sender_created ON community_messages(recipient_id,sender_id,created_at);
+
+
+-- Private activity notifications; only the recipient may list or mark these rows.
+CREATE TABLE IF NOT EXISTS community_notifications (
+  id BIGSERIAL PRIMARY KEY,
+  recipient_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
+  actor_id BIGINT REFERENCES community_users(id) ON DELETE SET NULL,
+  kind VARCHAR(24) NOT NULL CHECK(kind IN ('follow','comment','like','friend_request','friend_accept','message')),
+  object_id BIGINT,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_created
+  ON community_notifications(recipient_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_unread
+  ON community_notifications(recipient_id, is_read);
