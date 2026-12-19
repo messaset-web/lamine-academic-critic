@@ -12,6 +12,7 @@ prosody_bp = Blueprint("prosody", __name__)
 register_api_rate_limits(prosody_bp)
 
 import unicodedata
+import json
 
 ARABIC_DIACRITICS = re.compile(r"[\\u064B-\\u065F\\u0670]")
 ARABIC_LETTERS = re.compile(r"[\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3]")
@@ -195,13 +196,20 @@ def analyze_prosody():
     if len(poem) > 12000:
         return jsonify({"error": "القصيدة طويلة جداً؛ الحد الأقصى 12 ألف حرف."}), 400
 
-    lines = [line.strip() for line in poem.splitlines() if line.strip()]
-    if len(lines) < 2 and "|" not in poem:
-        return jsonify({
-            "error": "لتحليل التشطير بدقة، افصل الصدر عن العجز بالرمز | أو ضع كل شطر في سطر مستقل."
-        }), 400
+    preflight, preflight_error = _prosody_preflight(poem)
+    if preflight_error:
+        return jsonify(preflight_error), 400
+    if preflight["bayt_count"] > 100:
+        return jsonify({"error": "الحد الأقصى للتحليل العروضي هو 100 بيت في الطلب الواحد."}), 400
 
-    prompt = FIRST_PROMPT.format(poem=poem)
+    preflight_json = json.dumps(preflight, ensure_ascii=False, indent=2)
+    prompt = FIRST_PROMPT.format(poem=poem) + (
+        "\n\nنتيجة الفحص البنيوي الأولي المستقل (بيانات مساعدة وليست حكماً بالبحر):\n"
+        + preflight_json
+        + "\n\nاستعمل هذه البيانات للتحقق من عدد الأبيات وحدود الأشطر ودرجة التشكيل. "
+        "إذا لم يكن النص مشكولاً بالكامل فلا تدّعِ أن التقطيع الصوتي محسوم؛ اذكر "
+        "مواضع الحاجة إلى الضبط. لا تساوِ بين اكتمال التشكيل وصحة الوزن."
+    )
     draft, first_model, error = _call_gemini(
         prompt, PROSODY_SYSTEM, max_output_tokens=8500
     )
@@ -239,6 +247,12 @@ def analyze_prosody():
     return jsonify({
         "report": final_report,
         "reviewed": True,
+        "preflight": {
+            "bayt_count": preflight["bayt_count"],
+            "all_fully_vocalized": preflight["all_fully_vocalized"],
+            "audit": preflight["audit"],
+            "warnings": preflight["warnings"]
+        },
         "first_model": first_model,
         "review_model": review_model
     })
