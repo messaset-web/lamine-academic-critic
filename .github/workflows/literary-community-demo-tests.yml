@@ -4,9 +4,12 @@ on:
   push:
     branches:
       - feature/literary-community-foundation
+      - feature/literary-community-real-backend
     paths:
       - "community-demo/**"
+      - "community-api/**"
       - ".github/workflows/literary-community-demo-tests.yml"
+      - ".github/workflows/literary-community-api-tests.yml"
   pull_request:
     paths:
       - "community-demo/**"
@@ -21,6 +24,16 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API test dependencies
+        run: pip install -r community-api/requirements.txt pytest httpx
+      - name: Compile and test community API
+        run: |
+          python -m compileall -q community-api/main.py
+          pytest -q community-api/tests
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
