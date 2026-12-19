@@ -9,7 +9,7 @@ Status: **blocked / not approved for public launch**. The authentication impleme
 - [ ] Complete real SMTP delivery and browser-to-hosted-API end-to-end verification in an isolated environment before enabling public registration.
 - [ ] Verify the hosting proxy/client-IP trust configuration before using IP-based limits; never trust arbitrary forwarded-IP headers from the public internet.
 - [ ] Define trusted moderator onboarding, identity verification, least privilege, emergency access revocation, and an auditable operator process.
-- [ ] Complete and test the account deletion/tombstone workflow. The account export endpoint is not account deletion; follow the data-lifecycle policy.
+- [x] Implement the password-reconfirmed tombstone workflow; API rollback/retention tests and PostgreSQL concurrent-delete CI pass on the current feature branch. Remaining release gates: expanded failure injection, report/audit free-text retention policy, backup expiry, restore-time tombstone replay, and isolated hosted E2E. The account export endpoint is separate from deletion.
 
 ## 2. Database and migration safety
 
@@ -36,8 +36,9 @@ Status: **blocked / not approved for public launch**. The authentication impleme
 - [ ] Run dependency and vulnerability scanning; triage and resolve or explicitly accept findings before launch.
 - [ ] Review data minimization, retention, privacy notices, report handling, moderator access, and jurisdiction-appropriate legal obligations.
 - [ ] Test account export scoping and deletion effects on both participants in shared conversations, reports, audit trails, and backups.
-- [ ] Implement and test the retained tombstone design, including read-only access to surviving conversation history after relationship cleanup.
-- [ ] Define and load-test a bounded delivery strategy for large account exports; never silently truncate exported records.
+- [x] Implement and test the retained tombstone transaction and read-only surviving-conversation history in API regression tests; hosted isolated E2E remains open.
+- [ ] Define and load-test a bounded delivery strategy for large account exports; the current synchronous handler materializes all matching rows in memory. Never silently truncate exported records.
+- [ ] Approve and implement a retention/redaction policy for reporter-supplied `Report.details` and moderator-authored `ReportAudit.note`; both can contain personal data and are currently retained without automatic expiry.
 - [ ] Define an abuse-response process for reports, urgent safety issues, moderator misuse, account compromise, and security incidents.
 - [ ] Ensure audit logs do not expose passwords, bearer tokens, reset/verification tokens, or unnecessary private message contents.
 

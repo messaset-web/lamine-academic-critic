@@ -1,6 +1,6 @@
 # Account data export and deletion policy
 
-Status: authenticated account export implemented in the isolated backend; permanent account deletion is not implemented and must not be represented as available.
+Status: authenticated JSON export and password-reconfirmed account tombstoning are implemented in the isolated feature branch. The tombstone transaction, SQLite rollback coverage, and PostgreSQL concurrent-delete test pass in CI. Public launch remains blocked by export size controls, report/audit free-text retention, backup expiry and restore replay, and production operations.
 
 ## Export endpoint
 
@@ -17,7 +17,7 @@ Status: authenticated account export implemented in the isolated backend; perman
 
 A direct `DELETE community_users` is unsafe with the current schema. Several foreign keys cascade from users into content, messages, notifications, and reports. Moderator audit records also use `ON DELETE RESTRICT`. A naive hard delete can destroy another participant's conversation history or moderation evidence.
 
-Before implementing permanent deletion, the service must adopt and test these rules:
+These rules govern the implemented tombstone workflow and the remaining release work:
 
 1. **Immediate access revocation:** deactivate the account in the same transaction as the deletion request so existing bearer tokens stop working.
 2. **Profile and authentication data:** remove email, username, display name, biography, and usable password credentials from the public/authentication surface. Keep only a non-identifying tombstone identifier where required by retained records.
@@ -29,9 +29,9 @@ Before implementing permanent deletion, the service must adopt and test these ru
 7. **Backups:** explain that deletion from active databases does not instantly remove copies in encrypted backups. Define a finite backup-expiry period, access restrictions, and restore-time reapplication of deletion tombstones before promising full erasure.
 8. **Operational controls:** require recent re-authentication or an equivalent verified confirmation, idempotent processing, an audit event, and a recoverable job/state model. Never perform an irreversible multi-table deletion in an unbounded web request.
 
-## Proposed deletion architecture (design only; not implemented)
+## Implemented deletion architecture
 
-The safest initial design for this schema is a **retained, non-authenticating tombstone row**, not a hard delete of `community_users`. This preserves stable foreign-key identity for reports and moderator audit history while removing the account's identifying/authentication fields. It also avoids the current cascades that would otherwise erase another participant's messages. The tombstone is not a recoverable account and must never be reactivated as an ordinary user.
+The isolated backend uses a **retained, non-authenticating tombstone row**, not a hard delete of `community_users`. `DELETE /v1/me` requires the current password, locks the account row, removes authored posts/comments and relationships, redacts messages authored by the account, revokes account tokens and sessions, replaces login identity fields, and commits the complete transition atomically. The user row remains only to preserve foreign-key references for reports and moderator audit history. The tombstone is not a recoverable account and must never be reactivated as an ordinary user.
 
 ### Required account-state distinction
 
@@ -45,7 +45,7 @@ The safest initial design for this schema is a **retained, non-authenticating to
 - Delete authored posts and comments and their dependent reactions/activity notifications, following the documented default content-removal policy. Preserve report rows even when their target content is removed; the report's target type and numeric target ID remain historical evidence, not a live foreign-key lookup.
 - Delete follows, blocks, friend-request edges, notifications received by the deleted account, and outstanding account tokens. Do not restore these relationships if a tombstone is ever inspected by an operator.
 - Preserve each direct-message row's recipient-side history for the other participant, but replace the body of messages authored by the deleted account with a fixed deletion marker. Keep the sender's tombstone ID as a non-identifying historical reference; do not delete messages in which the other participant was the author.
-- **Conversation access is a separate required change:** the current `GET /v1/messages/{peer_id}` requires an active peer and a current accepted friendship. If deletion removes friendship edges and marks the peer inactive, the surviving participant can no longer read even their own retained messages. Add a narrowly scoped read-only history rule for existing conversations with a deleted peer; it must not permit sending, profile access, friendship restoration, or any other interaction with the tombstone.
+- **Conversation access:** the API exposes a narrowly scoped read-only history path for existing conversations with a deleted peer. It must not permit sending, profile access, friendship restoration, or any other interaction with the tombstone; preserve regression coverage for both participants.
 - Keep `community_reports.reporter_id` and `community_report_audit.moderator_id` linked to the tombstone row. This prevents reporter deletion from cascading away reports/audit and avoids the moderator `ON DELETE RESTRICT` problem without hard-deleting moderators. Restrict audit access to authorized moderators; review free-text report details and audit notes for unnecessary personal data and define a retention/redaction rule before launch.
 - Remove the deleted account's pending login-attempt and one-time-token state where safely addressable. Existing HMAC rate-limit records expire under their existing short retention policy; do not add raw email/IP values to support deletion.
 
@@ -57,28 +57,36 @@ The safest initial design for this schema is a **retained, non-authenticating to
 4. Do not report deletion as complete until commit succeeds. If later work requires a background job, introduce an explicit deletion state and durable job/outbox record first; never leave an account half-anonymized and active.
 5. Keep backup expiry and restore-time tombstone replay as separate operational release gates. A tombstone row in the live database does not prove that old backup copies have expired.
 
-### Required regression tests before implementation is approved
+### Regression tests and remaining verification
 
-- A deleted user cannot log in, use old bearer tokens, reset/verify email, or access any endpoint; a temporarily suspended but not deleted user remains distinguishable.
-- Original email and username can be registered by a new account after deletion, while the reserved tombstone namespace cannot be claimed.
-- Reports filed by the deleted user and all associated moderator audit rows survive; a moderator tombstone does not break audit foreign keys.
-- The deleted user's posts/comments disappear according to policy, while unrelated posts and comments remain.
-- Messages authored by the deleted user are redacted; messages authored by the other participant remain readable to that participant through the read-only history path. Sending a new message to the tombstone is rejected.
-- Relationships and notifications are removed; repeated and concurrent deletion requests produce one consistent outcome.
-- Failure injection at each cleanup stage leaves either the complete pre-deletion state or the complete tombstone state, never a partial state.
-- Export, profile, feed, search, notifications, and moderator views do not expose former identifiers or treat the tombstone as an active person.
+- [x] A deleted user cannot log in or use old bearer tokens; the deleted state remains distinct from temporary suspension.
+- [x] Original email and username can be registered by a new account after deletion, while the reserved tombstone namespace cannot be claimed.
+- [x] Reports filed by the deleted user and associated moderator audit rows survive reporter anonymization.
+- [x] The deleted user's posts/comments disappear according to policy, while unrelated posts and comments remain.
+- [x] Messages authored by the deleted user are redacted; the other participant's messages remain available through read-only history. Sending a new message to the tombstone is rejected.
+- [x] Relationships and notifications are removed; repeated and concurrent deletion requests converge on one tombstone.
+- [x] Failure injection at the deletion transaction boundary leaves the complete pre-deletion state, never a partial state.
+- [x] PostgreSQL CI concurrency test verifies concurrent deletion requests converge on one tombstone.
+- [ ] Expand failure injection to each cleanup stage and verify behavior against the release database.
+- [ ] Complete an end-to-end privacy review proving export, profile, feed, search, notifications, and moderator views never expose former identifiers or treat the tombstone as an active person.
+
+## Report and audit free-text retention review
+
+`community_reports.details` stores optional reporter-supplied free text, and `community_report_audit.note` stores moderator-supplied free text. Both are returned to authorized moderators; report details are also included in the reporting user's own export. Account tombstoning currently preserves these fields and their report/audit rows. They may contain personal information about the reporter, the reported person, witnesses, or third parties. No automatic expiry or redaction policy is currently implemented. Before public launch, the service owner must approve a jurisdiction-appropriate purpose, access, retention period, deletion/redaction criteria, legal-hold exception, and appeal process. Do not invent a retention period in code or silently erase safety evidence. Add tests for the approved policy once decided.
 
 ## Release gates
 
-- Implement a dedicated deletion-request/tombstone model and migration; do not rely on implicit cascade behavior.
-- Add transaction and failure-injection tests proving partial deletion cannot be reported as complete.
-- Test the effect on both sides of private conversations.
-- Test reports, moderator audit history, and appeals after account anonymization.
-- Test idempotency, concurrent requests, token invalidation, and unique email/username reuse policy.
+- [x] Implement the retained tombstone transaction; do not rely on implicit user-row cascade deletion.
+- [x] Add transaction rollback coverage and PostgreSQL concurrent-delete coverage.
+- [ ] Expand failure injection across cleanup stages and run against the release database.
+- [ ] Test the effect on both sides of private conversations in a hosted isolated E2E environment.
+- [x] Test reports and moderator audit history after reporter anonymization.
+- [ ] Define report/audit free-text retention and redaction policy, then implement and test it.
+- [ ] Test idempotency, concurrent requests, token invalidation, and unique email/username reuse policy in the release environment.
 - Define and test backup expiry and restore behavior before claiming full erasure.
 - Obtain a privacy/legal policy review appropriate to the service's operating jurisdiction.
 - Keep this API isolated and un-deployed until migration and PostgreSQL integration tests pass.
 
 ## Current boundary
 
-The JSON export endpoint is implemented and tested in the isolated branch. Email verification, verification-link resend, and password recovery are implemented with automated API and PostgreSQL coverage; real SMTP delivery and hosted browser flows remain unverified. Moderator account suspension is a separate enforcement action: it deactivates the account, increments the session version, invalidates outstanding one-time account tokens, rejects pending friend requests, and hides the account's public activity. It does not perform permanent deletion, anonymize retained content, or erase conversation history. The isolated branch now implements password-reconfirmed atomic tombstoning and cleanup at `DELETE /v1/me`, with automated SQLite rollback and retention tests. PostgreSQL failure/concurrency verification, backup expiry, restore-time tombstone replay, and production operations remain release blockers. Do not describe the current endpoint as account deletion.
+The JSON export endpoint is implemented and tested in the isolated branch, but still materializes every matching row in memory; a bounded/background strategy or strict load-tested account-size limit is required before public launch. Email verification, verification-link resend, and password recovery have automated API and PostgreSQL coverage; real SMTP delivery and hosted browser flows remain unverified. Moderator account suspension is separate from deletion. The `DELETE /v1/me` tombstone workflow has automated SQLite rollback/retention coverage and a passing PostgreSQL concurrent-delete CI test. Backup expiry, restore-time tombstone replay, report/audit free-text retention, expanded failure injection, and production operations remain release blockers. Do not enable public registration or represent the isolated backend as launch-ready.
