@@ -147,3 +147,32 @@ def test_notifications_are_private_and_can_be_marked_read():
     refreshed=client.get("/v1/notifications",headers=owner)
     assert refreshed.json()["has_unread"] is False
     assert all(item["is_read"] for item in refreshed.json()["items"])
+
+
+def test_post_and_comment_mutations_are_owner_only():
+    author_token=register("manageauthor@example.com","manageauthor")
+    reader_token=register("managereader@example.com","managereader")
+    author={"Authorization":f"Bearer {author_token}"}
+    reader={"Authorization":f"Bearer {reader_token}"}
+
+    created=client.post("/v1/posts",headers=author,json={"title":"Before","body":"Original text","category":"poetry","visibility":"public"})
+    assert created.status_code==201, created.text
+    post_id=created.json()["id"]
+    assert client.patch(f"/v1/posts/{post_id}",headers=reader,json={"title":"Hijacked"}).status_code==403
+    changed=client.patch(f"/v1/posts/{post_id}",headers=author,json={"title":"After","body":"Revised text"})
+    assert changed.status_code==200, changed.text
+    assert changed.json()["title"]=="After" and changed.json()["body"]=="Revised text"
+
+    comment=client.post(f"/v1/posts/{post_id}/comments",headers=reader,json={"body":"Reader comment"})
+    assert comment.status_code==201, comment.text
+    comment_id=comment.json()["id"]
+    assert client.patch(f"/v1/comments/{comment_id}",headers=author,json={"body":"Unauthorized edit"}).status_code==403
+    edited=client.patch(f"/v1/comments/{comment_id}",headers=reader,json={"body":"Reader edit"})
+    assert edited.status_code==200, edited.text
+    assert edited.json()["body"]=="Reader edit"
+    assert client.delete(f"/v1/comments/{comment_id}",headers=author).status_code==403
+    assert client.delete(f"/v1/comments/{comment_id}",headers=reader).status_code==204
+
+    assert client.delete(f"/v1/posts/{post_id}",headers=reader).status_code==403
+    assert client.delete(f"/v1/posts/{post_id}",headers=author).status_code==204
+    assert all(item["id"]!=post_id for item in client.get("/v1/feed",headers=reader).json()["items"])
