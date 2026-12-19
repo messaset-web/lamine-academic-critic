@@ -37,7 +37,7 @@ def parse_cors_origins(raw:str)->list[str]:
     for origin in origins:
         parsed=urlsplit(origin)
         if (origin=="*" or parsed.scheme not in ("http","https") or not parsed.netloc
-            or parsed.path not in ("","/") or parsed.query or parsed.fragment
+            or parsed.path != "" or parsed.query or parsed.fragment
             or parsed.username is not None or parsed.password is not None):
             raise RuntimeError("COMMUNITY_CORS_ORIGINS must contain explicit http(s) origins without paths, credentials, query strings, or wildcards")
     return origins
