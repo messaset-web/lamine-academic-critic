@@ -189,6 +189,16 @@ def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_
 def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
     return db.scalar(select(Block.id).where(((Block.blocker_id==a)&(Block.blocked_id==b))|((Block.blocker_id==b)&(Block.blocked_id==a)))) is not None
+def notification_actor_visible(recipient_id:int):
+    """Shared visibility predicate for listing and acknowledging notifications."""
+    return and_(
+        or_(Notification.actor_id.is_(None),select(User.id).where(
+            User.id==Notification.actor_id,User.is_active==True).exists()),
+        or_(Notification.actor_id.is_(None),~select(Block.id).where(
+            ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==recipient_id))|
+            ((Block.blocker_id==recipient_id)&(Block.blocked_id==Notification.actor_id))
+        ).exists())
+    )
 def visible(p:Post,u:User,db:Session)->bool:
     author=db.get(User,p.author_id)
     if not author or not author.is_active: return False
@@ -395,14 +405,7 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
 @app.get("/v1/notifications")
 def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     limit=max(1,min(limit,100)); offset=max(0,offset)
-    actor_is_visible=and_(
-        or_(Notification.actor_id.is_(None),select(User.id).where(
-            User.id==Notification.actor_id,User.is_active==True).exists()),
-        or_(Notification.actor_id.is_(None),~select(Block.id).where(
-            ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
-            ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
-        ).exists())
-    )
+    actor_is_visible=notification_actor_visible(user.id)
     rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id,actor_is_visible).order_by(Notification.created_at.desc(),Notification.id.desc()).offset(offset).limit(limit)).all()
     items=[]
     for n in rows:
@@ -413,14 +416,7 @@ def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),
 @app.post("/v1/notifications/{notification_id}/read",status_code=204)
 def mark_notification_read(notification_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     # A notification hidden by a blocked or inactive actor is not actionable.
-    actor_is_visible=and_(
-        or_(Notification.actor_id.is_(None),select(User.id).where(
-            User.id==Notification.actor_id,User.is_active==True).exists()),
-        or_(Notification.actor_id.is_(None),~select(Block.id).where(
-            ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
-            ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
-        ).exists())
-    )
+    actor_is_visible=notification_actor_visible(user.id)
     row=db.scalar(select(Notification).where(
         Notification.id==notification_id,Notification.recipient_id==user.id,actor_is_visible
     ))
@@ -432,14 +428,7 @@ def mark_notification_read(notification_id:int,db:Session=Depends(db_session),us
 def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends(current_user)):
     # Match the visibility rules used by the notification list. Hidden activity
     # remains unread if it becomes visible again after an unblock/reactivation.
-    actor_is_visible=and_(
-        or_(Notification.actor_id.is_(None),select(User.id).where(
-            User.id==Notification.actor_id,User.is_active==True).exists()),
-        or_(Notification.actor_id.is_(None),~select(Block.id).where(
-            ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
-            ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
-        ).exists())
-    )
+    actor_is_visible=notification_actor_visible(user.id)
     rows=db.scalars(select(Notification).where(
         Notification.recipient_id==user.id,Notification.is_read==False,actor_is_visible
     )).all()
@@ -661,16 +650,16 @@ def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
     req.status="rejected"; db.commit()
     return {"id":req.id,"status":req.status}
 @app.get("/v1/messages/{peer_id}")
-def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:User=Depends(current_user)):
+def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
     if peer_id==user.id or not peer or not peer.is_active or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
-    limit=max(1,min(limit,100))
+    limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
     rows=db.scalars(select(DirectMessage).where(
         ((DirectMessage.sender_id==user.id)&(DirectMessage.recipient_id==peer_id)) |
         ((DirectMessage.sender_id==peer_id)&(DirectMessage.recipient_id==user.id))
-    ).order_by(DirectMessage.created_at.desc(),DirectMessage.id.desc()).limit(limit)).all()
+    ).order_by(DirectMessage.created_at.desc(),DirectMessage.id.desc()).offset(offset).limit(limit)).all()
     rows=list(reversed(rows))
-    return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,"body":m.body,"created_at":m.created_at} for m in rows]}
+    return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,"body":m.body,"created_at":m.created_at} for m in rows],"limit":limit,"offset":offset}
 @app.post("/v1/messages/{peer_id}",status_code=201)
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
