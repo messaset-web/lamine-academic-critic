@@ -1525,7 +1525,7 @@ def test_concurrent_action_and_dismiss_cannot_leave_report_and_target_inconsiste
     """Only the winning moderator decision may change the reported post."""
     suffix = uuid.uuid4().hex[:12]
     setup = main.SessionLocal()
-    moderator_id = reporter_id = post_id = report_id = None
+    moderator_id = reporter_id = author_id = post_id = report_id = None
     threads = []
     outcomes = []
     try:
@@ -1549,9 +1549,9 @@ def test_concurrent_action_and_dismiss_cannot_leave_report_and_target_inconsiste
         )
         setup.add_all([moderator, reporter, author])
         setup.commit()
-        moderator_id, reporter_id = moderator.id, reporter.id
+        moderator_id, reporter_id, author_id = moderator.id, reporter.id, author.id
         post = main.Post(
-            author_id=author.id, body="Post under concurrent review", visibility="public"
+            author_id=author_id, body="Post under concurrent review", visibility="public"
         )
         setup.add(post)
         setup.commit()
@@ -1631,7 +1631,7 @@ def test_concurrent_action_and_dismiss_cannot_leave_report_and_target_inconsiste
                 setup.query(main.Post).filter(
                     main.Post.id == post_id
                 ).delete(synchronize_session=False)
-            for user_id in (moderator_id, reporter_id):
+            for user_id in (moderator_id, reporter_id, author_id):
                 if user_id is not None:
                     setup.query(main.User).filter(
                         main.User.id == user_id
