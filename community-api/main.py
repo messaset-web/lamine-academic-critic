@@ -303,6 +303,10 @@ class MessageIn(BaseModel):
         if not value:
             raise ValueError("Message cannot be empty")
         return value
+class ChangePasswordIn(BaseModel):
+    current_password:str=Field(min_length=1,max_length=128)
+    new_password:str=Field(min_length=12,max_length=128)
+
 class ProfileUpdateIn(BaseModel):
     display_name:str=Field(min_length=2,max_length=80)
     bio:str=Field(default="",max_length=500)
@@ -454,6 +458,25 @@ def logout(db:Session=Depends(db_session),user:User=Depends(current_user)):
     return Response(status_code=204)
 @app.get("/v1/me")
 def me(user:User=Depends(current_user)): return public_user(user)
+@app.post("/v1/me/password")
+def change_my_password(data:ChangePasswordIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Change the authenticated account password and revoke every existing session."""
+    locked=db.scalar(select(User).where(User.id==user.id).with_for_update()
+        .execution_options(populate_existing=True))
+    if not locked or not locked.is_active:
+        raise HTTPException(401,"Account unavailable")
+    try:
+        valid=password_hash.verify(data.current_password,locked.password_hash)
+    except Exception:
+        valid=False
+    if not valid:
+        raise HTTPException(400,"Current password is incorrect")
+    if data.current_password==data.new_password:
+        raise HTTPException(400,"New password must be different from the current password")
+    locked.password_hash=password_hash.hash(data.new_password)
+    locked.token_version += 1
+    db.commit()
+    return {"message":"Password changed. Please sign in again."}
 @app.get("/v1/me/export")
 def export_my_data(response:Response,db:Session=Depends(db_session),user:User=Depends(current_user)):
     """Return a JSON export scoped exclusively to the authenticated account."""

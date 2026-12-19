@@ -121,3 +121,34 @@ test("registration adapter sends the required display_name field", async () => {
     display_name: "Writer Name"
   });
 });
+
+test("password change sends credentials only in the request body and clears the session", async () => {
+  let call;
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async (url, options) => {
+      call = { url, options };
+      return response(200, { message: "Password changed. Please sign in again." });
+    }
+  });
+  api.setToken("p".repeat(48));
+  await api.changePassword("current-secret", "new-secret-that-is-long-enough");
+  assert.equal(call.url, "https://community.example.test/v1/me/password");
+  assert.equal(call.options.method, "POST");
+  assert.equal(call.options.headers.Authorization, "Bearer " + "p".repeat(48));
+  assert.deepEqual(JSON.parse(call.options.body), {
+    current_password: "current-secret",
+    new_password: "new-secret-that-is-long-enough"
+  });
+  assert.equal(api.authenticated, false);
+});
+
+test("password change clears the local session if the response is lost", async () => {
+  const api = new LiteraryCommunityApi({
+    baseUrl: "https://community.example.test",
+    fetchImpl: async () => { throw new Error("connection lost"); }
+  });
+  api.setToken("q".repeat(48));
+  await assert.rejects(api.changePassword("current-secret", "new-secret-that-is-long-enough"), /connection lost/);
+  assert.equal(api.authenticated, false);
+});

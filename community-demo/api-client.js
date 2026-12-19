@@ -106,6 +106,20 @@ export class LiteraryCommunityApi {
   }
   exportMyData() { return this.request("/v1/me/export"); }
   updateMe(patch) { return this.request("/v1/me", { method: "PATCH", body: patch }); }
+  async changePassword(currentPassword, newPassword) {
+    try {
+      return await this.request("/v1/me/password", {
+        method: "POST", body: {
+          current_password: currentPassword,
+          new_password: newPassword
+        }
+      });
+    } finally {
+      // The API revokes every session; discard this token even if the
+      // response is interrupted after the server commits the password change.
+      this.clearSession();
+    }
+  }
   profile(username) { return this.request(`/v1/users/${encodeURIComponent(username)}`); }
   feed({ limit = 30, offset = 0 } = {}) { return this.request("/v1/feed", { query: { limit, offset } }); }
   recommendedFeed({ limit = 30 } = {}) { return this.request("/v1/feed/recommended", { query: { limit } }); }

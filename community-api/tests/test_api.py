@@ -125,6 +125,74 @@ def test_logout_revokes_all_existing_tokens_and_new_login_works():
     assert client.get("/v1/me",headers=second_headers).status_code==401
 
 
+def test_password_change_requires_authentication_and_validates_payload():
+    unauthenticated=client.post("/v1/me/password",json={
+        "current_password":"strong-test-password-123",
+        "new_password":"another-strong-password-456"
+    })
+    assert unauthenticated.status_code==401
+
+    token=register("passwordvalidation@example.com","passwordvalidation")
+    headers={"Authorization":f"Bearer {token}"}
+    wrong=client.post("/v1/me/password",headers=headers,json={
+        "current_password":"incorrect-current-password",
+        "new_password":"another-strong-password-456"
+    })
+    assert wrong.status_code==400
+    assert wrong.json()=={"detail":"Current password is incorrect"}
+
+    short=client.post("/v1/me/password",headers=headers,json={
+        "current_password":"strong-test-password-123","new_password":"short"
+    })
+    assert short.status_code==422
+    too_long=client.post("/v1/me/password",headers=headers,json={
+        "current_password":"strong-test-password-123","new_password":"n"*129
+    })
+    assert too_long.status_code==422
+    same=client.post("/v1/me/password",headers=headers,json={
+        "current_password":"strong-test-password-123",
+        "new_password":"strong-test-password-123"
+    })
+    assert same.status_code==400
+
+
+def test_password_change_updates_hash_and_revokes_every_existing_session():
+    token=register("passwordchange@example.com","passwordchange")
+    headers={"Authorization":f"Bearer {token}"}
+    second_login=client.post("/v1/auth/login",json={
+        "email":"passwordchange@example.com",
+        "password":"strong-test-password-123"
+    })
+    assert second_login.status_code==200, second_login.text
+    second_headers={"Authorization":f"Bearer {second_login.json()['access_token']}"}
+    assert client.get("/v1/me",headers=headers).status_code==200
+    assert client.get("/v1/me",headers=second_headers).status_code==200
+
+    changed=client.post("/v1/me/password",headers=headers,json={
+        "current_password":"strong-test-password-123",
+        "new_password":"brand-new-secure-password-789"
+    })
+    assert changed.status_code==200, changed.text
+    assert changed.json()=={"message":"Password changed. Please sign in again."}
+    assert client.get("/v1/me",headers=headers).status_code==401
+    assert client.get("/v1/me",headers=second_headers).status_code==401
+
+    old_login=client.post("/v1/auth/login",json={
+        "email":"passwordchange@example.com",
+        "password":"strong-test-password-123"
+    })
+    assert old_login.status_code==401
+    new_login=client.post("/v1/auth/login",json={
+        "email":"passwordchange@example.com",
+        "password":"brand-new-secure-password-789"
+    })
+    assert new_login.status_code==200, new_login.text
+    fresh_headers={"Authorization":f"Bearer {new_login.json()['access_token']}"}
+    assert client.get("/v1/me",headers=fresh_headers).status_code==200
+    assert "password_hash" not in changed.text
+    assert "brand-new-secure-password-789" not in changed.text
+
+
 def test_accounts_posts_visibility_and_follow_flow():
     author_token=register("writer@example.com","writer")
     reader_token=register("reader@example.com","reader")
