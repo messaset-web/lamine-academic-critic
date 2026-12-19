@@ -33,6 +33,7 @@ if origins: app.add_middleware(CORSMiddleware,allow_origins=origins,allow_creden
 class Base(DeclarativeBase): pass
 class User(Base):
     __tablename__="community_users"
+    __table_args__=(CheckConstraint("profile_visibility IN ('public','followers','friends','private')",name="ck_community_users_profile_visibility"),)
     id:Mapped[int]=mapped_column(primary_key=True)
     email:Mapped[str]=mapped_column(String(320),unique=True,index=True)
     username:Mapped[str]=mapped_column(String(32),unique=True,index=True)
@@ -45,6 +46,7 @@ class User(Base):
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Post(Base):
     __tablename__="community_posts"
+    __table_args__=(CheckConstraint("category IN ('poetry','criticism','prose','thought','other')",name="ck_community_posts_category"),CheckConstraint("visibility IN ('public','followers','friends','private')",name="ck_community_posts_visibility"))
     id:Mapped[int]=mapped_column(primary_key=True)
     author_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     title:Mapped[str]=mapped_column(String(180),default="")
