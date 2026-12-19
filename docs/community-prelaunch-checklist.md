@@ -5,7 +5,9 @@ Status: **blocked / not approved for public launch**. The authentication impleme
 ## 1. Account access and abuse controls
 
 - [x] Implement email verification, verification-link resend, and password recovery with expiring, single-use tokens, generic request responses, and session revocation after password reset. Automated API and PostgreSQL tests pass on the current feature-branch commit; real mail and hosted browser flows remain unverified.
-- [x] Add persistent database-backed throttles for login, registration, password recovery, and verification requests. Confirm proxy/client-IP trust and production behavior in the target hosting environment before launch.
+- [x] Add persistent database-backed throttles for login, registration, password recovery, and verification requests.
+- [x] Add persistent general API rate limits (600 total and 180 write requests per IP per 15-minute window by default), using HMAC-derived bucket identifiers and PostgreSQL advisory locks; health/readiness probes and CORS `OPTIONS` preflight requests are excluded. API and PostgreSQL concurrency CI passed on commit `850f070`.
+- [ ] Verify the hosting proxy/client-IP trust configuration before launch. The limiter currently uses the direct client address; do not trust arbitrary forwarded-IP headers or change proxy handling without an explicit trusted-proxy configuration.
 - [ ] Complete real SMTP delivery and browser-to-hosted-API end-to-end verification in an isolated environment before enabling public registration.
 - [ ] Verify the hosting proxy/client-IP trust configuration before using IP-based limits; never trust arbitrary forwarded-IP headers from the public internet.
 - [ ] Define trusted moderator onboarding, identity verification, least privilege, emergency access revocation, and an auditable operator process.

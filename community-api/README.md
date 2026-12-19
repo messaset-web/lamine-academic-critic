@@ -33,7 +33,9 @@ The release blockers and required evidence are tracked in [the pre-launch checkl
 
 ## Remaining implementation and operational work
 
-The following are still incomplete or not yet operationally verified: general-purpose rate limiting across all API routes; trusted moderator onboarding and identity-verification procedures (moderator endpoints are closed by default and require an explicit server-side ID allowlist); media uploads; production database provisioning and migration/restore drills; real SMTP delivery; and hosted browser-to-API end-to-end verification. Authenticated JSON export is implemented at `GET /v1/me/export`. Automated tests cover the implemented authentication flows, but no real mail provider or hosted community API has been configured. Public registration must remain closed until the operational launch gates are satisfied.
+The following are still incomplete or not yet operationally verified: trusted moderator onboarding and identity-verification procedures (moderator endpoints are closed by default and require an explicit server-side ID allowlist); media uploads; production database provisioning and migration/restore drills; real SMTP delivery; and hosted browser-to-API end-to-end verification. Authenticated JSON export is implemented at `GET /v1/me/export`. Automated tests cover the implemented authentication flows, but no real mail provider or hosted community API has been configured. Public registration must remain closed until the operational launch gates are satisfied.
+
+The persistent general API limits described above are implemented and covered by API and PostgreSQL concurrency tests. Before launch, verify the hosting proxy/client-IP trust configuration: the current limiter uses the direct client address and must not be switched to arbitrary forwarded headers without a trusted-proxy configuration.
 
 ## Configuration
 
