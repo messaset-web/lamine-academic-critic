@@ -286,3 +286,24 @@ def test_post_and_comment_mutations_are_owner_only():
     assert client.delete(f"/v1/posts/{post_id}",headers=reader).status_code==403
     assert client.delete(f"/v1/posts/{post_id}",headers=author).status_code==204
     assert all(item["id"]!=post_id for item in client.get("/v1/feed",headers=reader).json()["items"])
+
+
+def test_blocking_hides_profiles_posts_and_disables_social_interactions():
+    owner_token=register("blockowner@example.com","blockowner")
+    visitor_token=register("blockvisitor@example.com","blockvisitor")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    visitor={"Authorization":f"Bearer {visitor_token}"}
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    post=client.post("/v1/posts",headers=owner,json={"body":"Visible until blocked","visibility":"public"})
+    assert post.status_code==201
+    post_id=post.json()["id"]
+    assert client.get("/v1/users/blockowner",headers=visitor).status_code==200
+    assert client.post(f"/v1/users/{owner_id}/follow",headers=visitor).status_code==204
+    assert client.post(f"/v1/users/{owner_id}/block",headers=visitor).status_code==204
+    assert client.get("/v1/users/blockowner",headers=visitor).status_code==404
+    feed=client.get("/v1/feed",headers=visitor)
+    assert all(item["id"]!=post_id for item in feed.json()["items"])
+    assert client.post(f"/v1/users/{owner_id}/follow",headers=visitor).status_code==404
+    assert client.get("/v1/me/blocks",headers=visitor).json()["items"][0]["id"]==owner_id
+    assert client.delete(f"/v1/users/{owner_id}/block",headers=visitor).status_code==204
+    assert client.get("/v1/users/blockowner",headers=visitor).status_code==200
