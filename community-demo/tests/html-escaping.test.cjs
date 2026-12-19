@@ -53,3 +53,74 @@ test('untrusted title and body remain text rather than markup', () => {
   assert.equal(rendered.includes('<script>'), false);
   assert.ok(rendered.includes('&lt;script&gt;'));
 });
+
+
+function extractFunction(startMarker, endMarker) {
+  const start = script.indexOf(startMarker);
+  const end = script.indexOf(endMarker, start);
+  if (start < 0 || end <= start) throw new Error('Could not isolate ' + startMarker);
+  return script.slice(start, end);
+}
+
+test('message text and writer names stay escaped in chat rendering', () => {
+  const render = new Function('state', 'activeChat', 'person', 'esc',
+    extractFunction('function chatArea(){', '\\nfunction bindMessages()') + '; return chatArea;'
+  )(
+    { messages: [{ with: 'p1', items: [{ from: 'p1', text: '<img src=x onerror=alert(1)>' }] }] },
+    'p1',
+    () => ({ name: 'Writer <svg onload=alert(1)>' }),
+    esc
+  );
+  assert.equal(render.includes('<img'), false);
+  assert.equal(render.includes('<svg'), false);
+  assert.ok(render.includes('&lt;img'));
+  assert.ok(render.includes('&lt;svg'));
+});
+
+test('trash titles, bodies and identifiers stay escaped', () => {
+  const attack = 'x"><img src=x onerror=alert(1)>';
+  const render = new Function('state', 'esc',
+    extractFunction('function trashView(){', '\\nfunction bindTrash()') + '; return trashView;'
+  )(
+    { trash: [{ author: 'me', id: attack, title: attack, body: attack, deletedAt: '2026-12-19T10:00:00Z' }] },
+    esc
+  );
+  assert.equal(render.includes('<img'), false);
+  assert.ok(render.includes('data-restore-post="x&quot;&gt;&lt;img'));
+  assert.ok(render.includes('&lt;img'));
+});
+
+test('report target, reason, details and identifiers stay escaped', () => {
+  const attack = 'x"><img src=x onerror=alert(1)>';
+  const render = new Function('state', 'esc', 'postVisibility',
+    extractFunction('function reportView(){', '\\nfunction openReport(') + '; return reportView;'
+  )(
+    {
+      reports: [{ reporter: 'me', id: attack, postId: 'p1', targetType: 'post',
+        reason: attack, details: attack, status: 'pending' }],
+      posts: [{ id: 'p1', title: attack, visibility: 'public', public: true }]
+    },
+    esc,
+    p => p.visibility
+  );
+  assert.equal(render.includes('<img'), false);
+  assert.ok(render.includes('&lt;img'));
+  assert.ok(render.includes('data-id="x&quot;&gt;&lt;img'));
+});
+
+test('revision titles and bodies stay escaped in history modal', () => {
+  const attack = '<svg onload=alert(1)>';
+  let captured = '';
+  const show = new Function('state', 'esc', 'modal', 'document',
+    extractFunction('function showHistory(id){', '\\nfunction reportView()') + '; return showHistory;'
+  )(
+    { posts: [{ id: 'p1', author: 'me', title: 'Current', body: 'Current body',
+      revisions: [{ title: attack, body: attack, savedAt: '2026-12-19T10:00:00Z' }] }] },
+    esc,
+    html => { captured = html; },
+    { querySelectorAll: () => [] }
+  );
+  show('p1');
+  assert.equal(captured.includes('<svg'), false);
+  assert.ok(captured.includes('&lt;svg'));
+});
