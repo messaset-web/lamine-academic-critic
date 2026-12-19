@@ -418,7 +418,19 @@ def mark_notification_read(notification_id:int,db:Session=Depends(db_session),us
     return None
 @app.post("/v1/notifications/read-all",status_code=204)
 def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends(current_user)):
-    rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id,Notification.is_read==False)).all()
+    # Match the visibility rules used by the notification list. Hidden activity
+    # remains unread if it becomes visible again after an unblock/reactivation.
+    actor_is_visible=and_(
+        or_(Notification.actor_id.is_(None),select(User.id).where(
+            User.id==Notification.actor_id,User.is_active==True).exists()),
+        or_(Notification.actor_id.is_(None),~select(Block.id).where(
+            ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
+            ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
+        ).exists())
+    )
+    rows=db.scalars(select(Notification).where(
+        Notification.recipient_id==user.id,Notification.is_read==False,actor_is_visible
+    )).all()
     for row in rows: row.is_read=True
     if rows: db.commit()
     return None
