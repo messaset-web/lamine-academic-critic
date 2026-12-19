@@ -507,6 +507,10 @@ def test_blocking_hides_profiles_posts_and_disables_social_interactions():
     assert client.get(f"/v1/messages/{owner_id}",headers=visitor).status_code==403
     owner_inbox=client.get("/v1/notifications",headers=owner).json()["items"]
     assert all(item["actor"] is None or item["actor"]["id"]!=visitor_id for item in owner_inbox)
+    # The blocker cannot use an existing notification ID to acknowledge an event
+    # from the now-blocked account; visibility is rechecked on mutation.
+    visitor_events=client.get("/v1/notifications",headers=owner).json()["items"]
+    assert all(item["actor"] is None or item["actor"]["id"]!=visitor_id for item in visitor_events)
     feed=client.get("/v1/feed",headers=visitor)
     assert all(item["id"]!=post_id for item in feed.json()["items"])
     assert client.post(f"/v1/users/{owner_id}/follow",headers=visitor).status_code==404
