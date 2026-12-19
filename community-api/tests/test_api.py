@@ -1068,17 +1068,28 @@ def test_unknown_email_login_still_performs_dummy_password_verification(monkeypa
 
 
 
-def test_unknown_email_and_wrong_password_return_same_login_error():
+def test_unknown_email_wrong_password_and_inactive_account_share_login_error():
+    from main import SessionLocal, User
     register("loginuniform@example.com", "loginuniform")
-    unknown = client.post("/v1/auth/login", json={
-        "email": "absent-login@example.com",
-        "password": "wrong-password-123"
-    })
-    wrong_password = client.post("/v1/auth/login", json={
-        "email": "loginuniform@example.com",
-        "password": "wrong-password-123"
-    })
-    assert unknown.status_code == wrong_password.status_code == 401
-    assert unknown.json() == wrong_password.json() == {
-        "detail": "Incorrect email or password"
-    }
+    register("logininactive@example.com", "logininactive")
+    with SessionLocal() as db:
+        inactive = db.query(User).filter(User.email == "logininactive@example.com").one()
+        inactive.is_active = False
+        db.commit()
+
+    attempts = [
+        client.post("/v1/auth/login", json={
+            "email": "absent-login@example.com",
+            "password": "wrong-password-123"
+        }),
+        client.post("/v1/auth/login", json={
+            "email": "loginuniform@example.com",
+            "password": "wrong-password-123"
+        }),
+        client.post("/v1/auth/login", json={
+            "email": "logininactive@example.com",
+            "password": "wrong-password-123"
+        }),
+    ]
+    assert all(response.status_code == 401 for response in attempts)
+    assert all(response.json() == {"detail": "Incorrect email or password"} for response in attempts)
