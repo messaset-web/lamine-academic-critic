@@ -64,7 +64,7 @@ function extractFunction(startMarker, endMarker) {
 
 test('message text and writer names stay escaped in chat rendering', () => {
   const render = new Function('state', 'activeChat', 'person', 'esc',
-    extractFunction('function chatArea(){', '\\nfunction bindMessages()') + '; return chatArea;'
+    extractFunction('function chatArea(){', '\nfunction bindMessages()') + '; return chatArea;'
   )(
     { messages: [{ with: 'p1', items: [{ from: 'p1', text: '<img src=x onerror=alert(1)>' }] }] },
     'p1',
@@ -80,7 +80,7 @@ test('message text and writer names stay escaped in chat rendering', () => {
 test('trash titles, bodies and identifiers stay escaped', () => {
   const attack = 'x"><img src=x onerror=alert(1)>';
   const render = new Function('state', 'esc',
-    extractFunction('function trashView(){', '\\nfunction bindTrash()') + '; return trashView;'
+    extractFunction('function trashView(){', '\nfunction bindTrash()') + '; return trashView;'
   )(
     { trash: [{ author: 'me', id: attack, title: attack, body: attack, deletedAt: '2026-12-19T10:00:00Z' }] },
     esc
@@ -93,7 +93,7 @@ test('trash titles, bodies and identifiers stay escaped', () => {
 test('report target, reason, details and identifiers stay escaped', () => {
   const attack = 'x"><img src=x onerror=alert(1)>';
   const render = new Function('state', 'esc', 'postVisibility',
-    extractFunction('function reportView(){', '\\nfunction openReport(') + '; return reportView;'
+    extractFunction('function reportView(){', '\nfunction openReport(') + '; return reportView;'
   )(
     {
       reports: [{ reporter: 'me', id: attack, postId: 'p1', targetType: 'post',
@@ -112,7 +112,7 @@ test('revision titles and bodies stay escaped in history modal', () => {
   const attack = '<svg onload=alert(1)>';
   let captured = '';
   const show = new Function('state', 'esc', 'modal', 'document',
-    extractFunction('function showHistory(id){', '\\nfunction reportView()') + '; return showHistory;'
+    extractFunction('function showHistory(id){', '\nfunction reportView()') + '; return showHistory;'
   )(
     { posts: [{ id: 'p1', author: 'me', title: 'Current', body: 'Current body',
       revisions: [{ title: attack, body: attack, savedAt: '2026-12-19T10:00:00Z' }] }] },
