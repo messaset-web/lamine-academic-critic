@@ -63,13 +63,14 @@ function extractFunction(startMarker, endMarker) {
 }
 
 test('message text and writer names stay escaped in chat rendering', () => {
-  const render = new Function('state', 'activeChat', 'person', 'esc',
+  const render = new Function('state', 'activeChat', 'person', 'esc', 'canMessage',
     extractFunction('function chatArea(){', '\nfunction bindMessages()') + '; return chatArea;'
   )(
     { messages: [{ with: 'p1', items: [{ from: 'p1', text: '<img src=x onerror=alert(1)>' }] }] },
     'p1',
     () => ({ name: 'Writer <svg onload=alert(1)>' }),
-    esc
+    esc,
+    id => id === 'p1'
   )();
   assert.equal(render.includes('<img'), false);
   assert.equal(render.includes('<svg'), false);
