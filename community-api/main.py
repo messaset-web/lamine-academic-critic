@@ -1,0 +1,162 @@
+"""Isolated first backend slice for the literary community; not wired to the demo UI."""
+from __future__ import annotations
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Generator
+import jwt
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordBearer
+from pydantic import BaseModel, EmailStr, Field
+from pwdlib import PasswordHash
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+DATABASE_URL=os.environ.get("DATABASE_URL","")
+JWT_SECRET=os.environ.get("COMMUNITY_JWT_SECRET","")
+if not DATABASE_URL or not JWT_SECRET:
+    engine=None; SessionLocal=None
+else:
+    if DATABASE_URL.startswith("postgres://"): DATABASE_URL=DATABASE_URL.replace("postgres://","postgresql+psycopg://",1)
+    elif DATABASE_URL.startswith("postgresql://"): DATABASE_URL=DATABASE_URL.replace("postgresql://","postgresql+psycopg://",1)
+    engine=create_engine(DATABASE_URL,pool_pre_ping=True,pool_size=3,max_overflow=2)
+    SessionLocal=sessionmaker(bind=engine,expire_on_commit=False)
+password_hash=PasswordHash.recommended()
+oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
+app=FastAPI(title="Literary Community API",version="0.1.0")
+origins=[x.strip() for x in os.getenv("COMMUNITY_CORS_ORIGINS","").split(",") if x.strip()]
+if origins: app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","DELETE"],allow_headers=["Authorization","Content-Type"])
+class Base(DeclarativeBase): pass
+class User(Base):
+    __tablename__="community_users"
+    id:Mapped[int]=mapped_column(primary_key=True)
+    email:Mapped[str]=mapped_column(String(320),unique=True,index=True)
+    username:Mapped[str]=mapped_column(String(32),unique=True,index=True)
+    display_name:Mapped[str]=mapped_column(String(80))
+    password_hash:Mapped[str]=mapped_column(String(255))
+    bio:Mapped[str]=mapped_column(String(500),default="")
+    is_active:Mapped[bool]=mapped_column(Boolean,default=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+class Post(Base):
+    __tablename__="community_posts"
+    id:Mapped[int]=mapped_column(primary_key=True)
+    author_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+    title:Mapped[str]=mapped_column(String(180),default="")
+    body:Mapped[str]=mapped_column(Text)
+    category:Mapped[str]=mapped_column(String(24),default="other")
+    visibility:Mapped[str]=mapped_column(String(16),default="public",index=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+class Follow(Base):
+    __tablename__="community_follows"
+    __table_args__=(UniqueConstraint("follower_id","followed_id"),)
+    id:Mapped[int]=mapped_column(primary_key=True)
+    follower_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+    followed_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+class Comment(Base):
+    __tablename__="community_comments"
+    id:Mapped[int]=mapped_column(primary_key=True)
+    post_id:Mapped[int]=mapped_column(ForeignKey("community_posts.id",ondelete="CASCADE"),index=True)
+    author_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+    body:Mapped[str]=mapped_column(String(1000))
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+class Reaction(Base):
+    __tablename__="community_reactions"
+    __table_args__=(UniqueConstraint("post_id","user_id"),)
+    id:Mapped[int]=mapped_column(primary_key=True)
+    post_id:Mapped[int]=mapped_column(ForeignKey("community_posts.id",ondelete="CASCADE"),index=True)
+    user_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+class RegisterIn(BaseModel):
+    email:EmailStr
+    username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
+    display_name:str=Field(min_length=2,max_length=80)
+    password:str=Field(min_length=12,max_length=128)
+class LoginIn(BaseModel):
+    email:EmailStr
+    password:str=Field(min_length=1,max_length=128)
+class PostIn(BaseModel):
+    title:str=Field(default="",max_length=180)
+    body:str=Field(min_length=1,max_length=20000)
+    category:str=Field(default="other",pattern=r"^(poetry|criticism|prose|thought|other)$")
+    visibility:str=Field(default="public",pattern=r"^(public|followers|private)$")
+class CommentIn(BaseModel): body:str=Field(min_length=1,max_length=1000)
+def db_session()->Generator[Session,None,None]:
+    if SessionLocal is None: raise HTTPException(503,"Backend database is not configured")
+    db=SessionLocal()
+    try: yield db
+    finally: db.close()
+def token_for(uid:int)->str:
+    if not JWT_SECRET: raise HTTPException(503,"Authentication is not configured")
+    now=datetime.now(timezone.utc)
+    return jwt.encode({"sub":str(uid),"iat":now,"exp":now+timedelta(hours=2)},JWT_SECRET,algorithm="HS256")
+def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User:
+    try: uid=int(jwt.decode(token,JWT_SECRET,algorithms=["HS256"])["sub"])
+    except (jwt.PyJWTError,KeyError,ValueError): raise HTTPException(401,"Invalid or expired session",headers={"WWW-Authenticate":"Bearer"})
+    user=db.get(User,uid)
+    if not user or not user.is_active: raise HTTPException(401,"Account unavailable")
+    return user
+def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio}
+def visible(p:Post,u:User,db:Session)->bool:
+    if p.visibility=="public" or p.author_id==u.id: return True
+    if p.visibility=="followers": return db.scalar(select(Follow.id).where(Follow.follower_id==u.id,Follow.followed_id==p.author_id)) is not None
+    return False
+@app.get("/healthz")
+def healthz(): return {"status":"ok","service":"literary-community-api","version":"0.1.0"}
+@app.post("/v1/auth/register",status_code=201)
+def register(data:RegisterIn,db:Session=Depends(db_session)):
+    email=str(data.email).lower(); username=data.username.lower()
+    if db.scalar(select(User.id).where((User.email==email)|(User.username==username))): raise HTTPException(409,"Email or username is already registered")
+    user=User(email=email,username=username,display_name=data.display_name.strip(),password_hash=password_hash.hash(data.password))
+    db.add(user)
+    try: db.commit()
+    except Exception: db.rollback(); raise HTTPException(409,"Account could not be created")
+    return {"user":public_user(user),"access_token":token_for(user.id),"token_type":"bearer","expires_in":7200,"notice":"Testing only: email verification and password recovery are not implemented."}
+@app.post("/v1/auth/login")
+def login(data:LoginIn,db:Session=Depends(db_session)):
+    user=db.scalar(select(User).where(User.email==str(data.email).lower()))
+    if not user or not password_hash.verify(data.password,user.password_hash): raise HTTPException(401,"Incorrect email or password")
+    return {"user":public_user(user),"access_token":token_for(user.id),"token_type":"bearer","expires_in":7200}
+@app.get("/v1/me")
+def me(user:User=Depends(current_user)): return public_user(user)
+@app.post("/v1/posts",status_code=201)
+def create_post(data:PostIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    p=Post(author_id=user.id,title=data.title.strip(),body=data.body.strip(),category=data.category,visibility=data.visibility)
+    db.add(p); db.commit(); db.refresh(p)
+    return {"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(user),"created_at":p.created_at}
+@app.get("/v1/feed")
+def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    limit=max(1,min(limit,50)); offset=max(0,offset); posts=db.scalars(select(Post).order_by(Post.created_at.desc(),Post.id.desc()).offset(offset).limit(limit)).all(); items=[]
+    for p in posts:
+        if visible(p,user,db):
+            author=db.get(User,p.author_id)
+            if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(author),"created_at":p.created_at})
+    return {"items":items,"limit":limit,"offset":offset}
+@app.post("/v1/users/{target_id}/follow",status_code=204)
+def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
+    if not db.get(User,target_id): raise HTTPException(404,"User not found")
+    if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
+        db.add(Follow(follower_id=user.id,followed_id=target_id)); db.commit()
+    return None
+@app.delete("/v1/users/{target_id}/follow",status_code=204)
+def unfollow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    row=db.scalar(select(Follow).where(Follow.follower_id==user.id,Follow.followed_id==target_id))
+    if row: db.delete(row); db.commit()
+    return None
+@app.post("/v1/posts/{post_id}/comments",status_code=201)
+def add_comment(post_id:int,data:CommentIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    p=db.get(Post,post_id)
+    if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
+    c=Comment(post_id=post_id,author_id=user.id,body=data.body.strip()); db.add(c); db.commit(); db.refresh(c)
+    return {"id":c.id,"post_id":post_id,"author":public_user(user),"body":c.body,"created_at":c.created_at}
+@app.post("/v1/posts/{post_id}/like",status_code=204)
+def like(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    p=db.get(Post,post_id)
+    if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
+    if not db.scalar(select(Reaction.id).where(Reaction.post_id==post_id,Reaction.user_id==user.id)):
+        db.add(Reaction(post_id=post_id,user_id=user.id)); db.commit()
+    return None
+@app.delete("/v1/posts/{post_id}/like",status_code=204)
+def unlike(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    row=db.scalar(select(Reaction).where(Reaction.post_id==post_id,Reaction.user_id==user.id))
+    if row: db.delete(row); db.commit()
+    return None
