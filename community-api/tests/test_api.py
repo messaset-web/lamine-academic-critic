@@ -19,6 +19,15 @@ def register(email, username):
     assert response.status_code==201, response.text
     return response.json()["access_token"]
 
+def test_readiness_probe_checks_database_and_health_probe_remains_lightweight():
+    health=client.get("/healthz")
+    assert health.status_code==200
+    assert health.json()["status"]=="ok"
+
+    ready=client.get("/readyz")
+    assert ready.status_code==200
+    assert ready.json()=={"status":"ready","service":"literary-community-api"}
+
 def test_registration_rejects_duplicate_email_or_username_with_conflict():
     register("uniqueconflict@example.com","uniqueconflict")
     duplicate_email=client.post("/v1/auth/register",json={
