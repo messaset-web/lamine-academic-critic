@@ -104,13 +104,14 @@ function save(){try{const serialized=JSON.stringify(state);localStorage.setItem(
 function eraseDemoAccountData(){
  const previous=state;
  const ownedPostIds=new Set([...state.posts,...state.trash].filter(p=>p.author==='me').map(p=>p.id));
+ const ownedCommentTargets=new Set([...state.posts,...state.trash].flatMap(p=>(p.comments||[]).flatMap((comment,index)=>comment.author==='me'?[p.id+':'+(comment.id||index)]:[])));
  const next=structuredClone(state);
  next.posts=next.posts.filter(p=>p.author!=='me').map(p=>({...p,comments:(p.comments||[]).filter(comment=>comment.author!=='me'),...(p.liked?{likes:Math.max(0,(Number(p.likes)||0)-1),liked:false}:{})}));
  next.trash=next.trash.filter(p=>p.author!=='me').map(p=>({...p,comments:(p.comments||[]).filter(comment=>comment.author!=='me')}));
  next.people=next.people.map(p=>({...p,following:false,followsMe:false}));
  next.messages=[];
  next.notifications=next.notifications.filter(n=>n.to!=='me'&&n.actor!=='me'&&!ownedPostIds.has(n.ref));
- next.reports=next.reports.filter(r=>r.reporter!=='me'&&!ownedPostIds.has(r.postId)&&!ownedPostIds.has(r.targetId));
+ next.reports=next.reports.filter(r=>r.reporter!=='me'&&!ownedPostIds.has(r.postId)&&!ownedPostIds.has(r.targetId)&&!(r.targetType==='comment'&&(ownedCommentTargets.has(r.targetId)||ownedCommentTargets.has(r.postId+':'+(r.commentId||'')))));
  next.friendRequests=next.friendRequests.filter(r=>r.from!=='me'&&r.to!=='me');
  next.friendships=next.friendships.filter(f=>f.a!=='me'&&f.b!=='me');
  next.me={name:'مستخدم تجريبي',username:'demo_user',bio:''};
