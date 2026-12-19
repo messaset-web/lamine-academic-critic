@@ -587,3 +587,18 @@ def test_unlike_requires_current_post_visibility_and_remains_idempotent():
     assert client.post(f"/v1/posts/{post_id}/like",headers=reader).status_code==204
     assert client.post(f"/v1/users/{post.json()['author']['id']}/block",headers=reader).status_code==204
     assert client.delete(f"/v1/posts/{post_id}/like",headers=reader).status_code==404
+
+
+def test_blocked_pending_friend_request_cannot_be_accepted_or_listed():
+    sender_token=register("blockedrequestsender@example.com","blockedrequestsender")
+    recipient_token=register("blockedrequestrecipient@example.com","blockedrequestrecipient")
+    sender={"Authorization":f"Bearer {sender_token}"}
+    recipient={"Authorization":f"Bearer {recipient_token}"}
+    sender_id=client.get("/v1/me",headers=sender).json()["id"]
+    recipient_id=client.get("/v1/me",headers=recipient).json()["id"]
+    request=client.post(f"/v1/friend-requests/{recipient_id}",headers=sender)
+    assert request.status_code==201, request.text
+    assert len(client.get("/v1/friend-requests/incoming",headers=recipient).json()["items"])==1
+    assert client.post(f"/v1/users/{sender_id}/block",headers=recipient).status_code==204
+    assert client.get("/v1/friend-requests/incoming",headers=recipient).json()["items"]==[]
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=recipient).status_code==404
