@@ -1,7 +1,7 @@
 # Community security and privacy test matrix
 
-Status: test plan for the local prototype and acceptance criteria for a future authenticated backend.
-Scope: this document does not claim that browser-side checks are security controls. The prototype stores data in localStorage and has no real identities or server authorization.
+Status: combined regression matrix for the local browser prototype and the isolated authenticated community API.
+Scope: browser-side checks are consistency safeguards, not security controls. The local demo stores data in localStorage; the separately maintained API has server-side authentication and authorization tests, but is not yet deployed or integrated end-to-end with the demo.
 
 ## A. Local prototype regression tests
 
