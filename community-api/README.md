@@ -21,11 +21,11 @@ This service is separate from the critic app and the browser-only demo. It is no
 
 ## Not implemented yet
 
-Email verification, password reset, rate limiting, moderator review workflows, media uploads, export/deletion, audit logging, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
+Email verification, password reset, global API rate limiting, moderator account provisioning, media uploads, export/deletion, backups/restore drills, and frontend integration. Public registration must remain closed until verification, rate limits, and operational recovery are ready.
 
 ## Configuration
 
-Set DATABASE_URL to a dedicated PostgreSQL database URL and COMMUNITY_JWT_SECRET to a random secret of at least 32 bytes. Set COMMUNITY_ENV=production to hide interactive API documentation. Registration is disabled unless COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true; that flag is strictly for isolated tests and must never be enabled on a public service until email verification and abuse controls exist. Set COMMUNITY_CORS_ORIGINS to exact approved origins only after integration review. Never put secrets in browser code or Git.
+Set DATABASE_URL to a dedicated PostgreSQL database URL and COMMUNITY_JWT_SECRET to a random secret of at least 32 bytes. Set COMMUNITY_ENV=production to hide interactive API documentation. Registration is disabled unless COMMUNITY_ALLOW_UNVERIFIED_SIGNUP=true; that flag is strictly for isolated tests and must never be enabled on a public service until email verification and abuse controls exist. Set COMMUNITY_CORS_ORIGINS to exact approved origins only after integration review. Configure COMMUNITY_MODERATOR_USER_IDS only through trusted server-side environment settings after verifying each account identity. Never put secrets in browser code or Git.
 
 Install dependencies, apply schema.sql to the dedicated database, then run: uvicorn main:app --host 0.0.0.0 --port $PORT
 
@@ -51,4 +51,4 @@ This is a backend foundation, not a finished social network. The existing commun
 - `POST /v1/reports` accepts reports for visible users, posts, or comments with a constrained reason and optional details.
 - Self-reports and reports of hidden or blocked content are rejected; duplicate pending reports for the same target by the same reporter return `409`.
 - Submission is capped at 10 reports per account per hour.
-- Reports are private records. **There is no moderator listing, review, or enforcement endpoint yet**, because a secure moderator-role and audit model must be designed first. The API explicitly does not claim that reports are currently reviewed.
+- Reports are private records. Moderator review endpoints are closed by default. A trusted operator must set `COMMUNITY_MODERATOR_USER_IDS` to a comma-separated list of numeric user IDs in the server environment; there is no self-service role assignment. `GET /v1/moderation/reports` lists reports and `PATCH /v1/moderation/reports/{id}` records a decision (reviewed, dismissed, actioned) with an append-only audit row. This records moderation decisions but does not itself remove content or suspend accounts.
