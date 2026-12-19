@@ -90,3 +90,13 @@ test('reports a save failure instead of claiming the write succeeded', () => {
   assert.equal(h.save(), false);
   assert.equal(h.alerts.length, 1);
 });
+
+
+test('normalized reset state initializes every feature collection', () => {
+  const h = makeHarness({ getItem: () => null, setItem: () => {} });
+  const resetState = h.normalizeState(seed);
+  for (const key of ['friendRequests', 'friendships', 'notifications', 'reports', 'trash']) {
+    assert.ok(Array.isArray(resetState[key]), key + ' must be initialized after reset');
+  }
+  assert.equal(resetState.schemaVersion, 2);
+});
