@@ -11,6 +11,111 @@ from arabic_tools import _call_gemini
 prosody_bp = Blueprint("prosody", __name__)
 register_api_rate_limits(prosody_bp)
 
+import unicodedata
+
+ARABIC_DIACRITICS = re.compile(r"[\\u064B-\\u065F\\u0670]")
+ARABIC_LETTERS = re.compile(r"[\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3]")
+TANWEEN = set("ًٌٍ")
+SHORT_VOWELS = set("َُِ")
+SUKUN = "ْ"
+SHADDA = "ّ"
+
+
+def _prosody_normalize(text):
+    """Normalize presentation noise without changing the user's displayed text."""
+    text = unicodedata.normalize("NFC", text or "")
+    text = text.replace("\u0640", "")
+    text = re.sub(r"[،؛؟!,.…:ـ\\-–—ـ]+", " ", text)
+    return re.sub(r"\\s+", " ", text).strip()
+
+
+def _prosody_structure(text):
+    """Parse explicit hemistich boundaries and report ambiguous line layouts."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    pairs = []
+    warnings = []
+    if any("|" in line for line in lines):
+        for index, line in enumerate(lines, 1):
+            if "|" not in line:
+                warnings.append(f"السطر {index}: لا يحتوي فاصل التشطير | رغم وجود فواصل في أسطر أخرى.")
+                continue
+            parts = [part.strip() for part in line.split("|")]
+            if len(parts) != 2 or not all(parts):
+                warnings.append(f"السطر {index}: يجب أن يحتوي فاصل تشطير واحداً بين شطرين غير فارغين.")
+                continue
+            pairs.append({"line": index, "sadr": parts[0], "ajuz": parts[1], "boundary": "explicit"})
+    else:
+        if len(lines) % 2:
+            warnings.append("عدد الأسطر فردي؛ لا يمكن إقران جميع الأشطر دون تخمين.")
+        for offset in range(0, len(lines) - 1, 2):
+            pairs.append({
+                "line": offset // 2 + 1,
+                "sadr": lines[offset],
+                "ajuz": lines[offset + 1],
+                "boundary": "paired_lines"
+            })
+        if pairs:
+            warnings.append("اعتُبر كل سطر شطراً مستقلاً، واقترنت الأسطر المتتالية لتكوين الأبيات؛ راجع هذا التقسيم.")
+    return pairs, warnings
+
+
+def _prosody_vocalization_audit(hemistich):
+    """Conservative coverage audit; never invent missing short vowels."""
+    letters = 0
+    marked = 0
+    shaddas = 0
+    sukun = 0
+    tanween = 0
+    for char in hemistich:
+        if ARABIC_LETTERS.fullmatch(char):
+            letters += 1
+    for match in re.finditer(r"([\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3])([\\u064B-\\u065F\\u0670]*)", hemistich):
+        marks = match.group(2)
+        if any(mark in marks for mark in SHORT_VOWELS) or SUKUN in marks or any(mark in marks for mark in TANWEEN):
+            marked += 1
+        if SHADDA in marks:
+            shaddas += 1
+        if SUKUN in marks:
+            sukun += 1
+        if any(mark in marks for mark in TANWEEN):
+            tanween += 1
+    ratio = round(marked / letters, 3) if letters else 0.0
+    return {
+        "arabic_letters": letters,
+        "explicitly_vocalized_letters": marked,
+        "vocalization_coverage": ratio,
+        "shadda_count": shaddas,
+        "sukun_count": sukun,
+        "tanween_count": tanween,
+        "fully_vocalized": bool(letters and marked == letters),
+        "reliable_automatic_syllabification": bool(letters and marked == letters)
+    }
+
+
+def _prosody_preflight(text):
+    pairs, warnings = _prosody_structure(text)
+    if not pairs:
+        return None, {"error": "تعذر تحديد الشطرين. افصل الصدر عن العجز بالرمز |، أو ضع كل شطر في سطر مستقل."}
+    audit = []
+    for pair in pairs:
+        sadr_audit = _prosody_vocalization_audit(pair["sadr"])
+        ajuz_audit = _prosody_vocalization_audit(pair["ajuz"])
+        audit.append({
+            "bayt": pair["line"],
+            "boundary": pair["boundary"],
+            "sadr": sadr_audit,
+            "ajuz": ajuz_audit,
+            "both_fully_vocalized": sadr_audit["fully_vocalized"] and ajuz_audit["fully_vocalized"]
+        })
+    return {
+        "bayt_count": len(pairs),
+        "pairs": pairs,
+        "audit": audit,
+        "warnings": warnings,
+        "all_fully_vocalized": bool(audit) and all(item["both_fully_vocalized"] for item in audit)
+    }, None
+
+
 PROSODY_SYSTEM = r"""
 أنت خبير متخصص في علم العروض العربي الخليلي، لا ناقد انطباعي ولا مولّد أسماء بحور.
 مهمتك تقطيع القصيدة العمودية وفق نظام الشطرين، وتعيين البحر بعد فحص الوزن لا قبله.
