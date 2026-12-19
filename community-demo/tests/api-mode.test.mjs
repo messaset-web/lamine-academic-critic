@@ -51,3 +51,14 @@ test("API mode submits comments through the authenticated backend", () => {
   assert.match(mode, /commentInput\.maxLength = 1000/);
   assert.match(mode, /created\.body/);
 });
+
+test("API client exposes writer discovery and existing relationship and notification endpoints", () => {
+  assert.match(await readFile(new URL("../api-client.js", import.meta.url), "utf8"), /discoverWriters\(/);
+  assert.match(mode, /state\.api\.follow\(user\.id\)/);
+  assert.match(mode, /state\.api\.sendFriendRequest\(user\.id\)/);
+  assert.match(mode, /state\.api\.acceptFriendRequest\(item\.id\)/);
+  assert.match(mode, /state\.api\.rejectFriendRequest\(item\.id\)/);
+  assert.match(mode, /state\.api\.notifications\(\{ limit: 30 \}\)/);
+  assert.match(mode, /state\.api\.markNotificationRead\(item\.id\)/);
+  assert.match(mode, /state\.api\.markAllNotificationsRead\(\)/);
+});
