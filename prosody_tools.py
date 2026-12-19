@@ -81,7 +81,7 @@ def _prosody_syllable_pattern(hemistich):
     vocalized material returns no pattern rather than an invented reading.
     """
     tokens = re.findall(
-        r"([\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3])([\\u064B-\\u065F\\u0670]*)",
+        r"([\u0621-\u063A\u0641-\u064A\u066E-\u06D3])([\u064B-\u065F\u0670]*)",
         unicodedata.normalize("NFC", hemistich or "")
     )
     if not tokens:
@@ -130,11 +130,13 @@ def _prosody_syllable_pattern(hemistich):
             syllables.append("⏑")
             index += 2
             if index < len(phonemes) and phonemes[index] == "C":
-                syllables[-1] = "–"
-                index += 1
-                if index == len(phonemes) - 1 and phonemes[index] == "C":
+                next_is_onset = index + 1 < len(phonemes) and phonemes[index + 1] in ("V", "L")
+                if not next_is_onset:
                     syllables[-1] = "–"
                     index += 1
+                    if index == len(phonemes) - 1 and phonemes[index] == "C":
+                        syllables[-1] = "–"
+                        index += 1
 
     return {"pattern": "".join(syllables), "syllables": syllables, "reason": None}
 
@@ -142,7 +144,7 @@ def _prosody_syllable_pattern(hemistich):
 def _prosody_vocalization_audit(hemistich):
     """Audit diacritic coverage and expose a pattern only when parsing is safe."""
     tokens = re.findall(
-        r"([\\u0621-\\u063A\\u0641-\\u064A\\u066E-\\u06D3])([\\u064B-\\u065F\\u0670]*)",
+        r"([\u0621-\u063A\u0641-\u064A\u066E-\u06D3])([\u064B-\u065F\u0670]*)",
         unicodedata.normalize("NFC", hemistich or "")
     )
     syllabification = _prosody_syllable_pattern(hemistich)
