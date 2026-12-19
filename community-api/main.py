@@ -282,6 +282,10 @@ def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_
 def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
     return db.scalar(select(Block.id).where(((Block.blocker_id==a)&(Block.blocked_id==b))|((Block.blocker_id==b)&(Block.blocked_id==a)))) is not None
+def lock_user_pair(db:Session,a:int,b:int)->None:
+    """Serialize relationship mutations for a user pair on databases supporting row locks."""
+    db.scalars(select(User.id).where(User.id.in_((a,b))).order_by(User.id).with_for_update()).all()
+
 def notification_actor_visible(recipient_id:int):
     """Shared visibility predicate for listing and acknowledging notifications."""
     return and_(
@@ -709,6 +713,7 @@ def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(cu
     if target_id==user.id: raise HTTPException(400,"You cannot block yourself")
     target=db.get(User,target_id)
     if not target or not target.is_active: raise HTTPException(404,"User not found")
+    lock_user_pair(db,user.id,target_id)
     if not db.scalar(select(Block.id).where(Block.blocker_id==user.id,Block.blocked_id==target_id)):
         db.add(Block(blocker_id=user.id,blocked_id=target_id))
         for relation in db.scalars(select(Follow).where(((Follow.follower_id==user.id)&(Follow.followed_id==target_id))|((Follow.follower_id==target_id)&(Follow.followed_id==user.id)))).all(): db.delete(relation)
@@ -730,6 +735,7 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
     if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
     target=db.get(User,target_id)
     if not target or not target.is_active: raise HTTPException(404,"User not found")
+    lock_user_pair(db,user.id,target_id)
     if is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
@@ -824,7 +830,9 @@ def are_friends(a:int,b:int,db:Session)->bool:
 def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot add yourself")
     target=db.get(User,target_id)
-    if not target or not target.is_active or is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
+    if not target or not target.is_active: raise HTTPException(404,"User not found")
+    lock_user_pair(db,user.id,target_id)
+    if is_blocked(user.id,target_id,db): raise HTTPException(404,"User not found")
     if are_friends(user.id,target_id,db): raise HTTPException(409,"Already friends")
     pending=db.scalar(select(FriendRequest).where(FriendRequest.status=="pending",(
         ((FriendRequest.sender_id==user.id)&(FriendRequest.recipient_id==target_id)) |
@@ -876,6 +884,8 @@ def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_ses
 @app.post("/v1/messages/{peer_id}",status_code=201)
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
-    if peer_id==user.id or not peer or not peer.is_active or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
+    if peer_id==user.id or not peer or not peer.is_active: raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
+    lock_user_pair(db,user.id,peer_id)
+    if is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.flush(); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)
     return {"id":msg.id,"sender_id":msg.sender_id,"recipient_id":msg.recipient_id,"body":msg.body,"created_at":msg.created_at}
