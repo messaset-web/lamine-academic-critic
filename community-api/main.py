@@ -23,6 +23,9 @@ else:
     engine=create_engine(DATABASE_URL,connect_args={"check_same_thread":False},poolclass=StaticPool) if DATABASE_URL.startswith("sqlite") else create_engine(DATABASE_URL,pool_pre_ping=True,pool_size=3,max_overflow=2)
     SessionLocal=sessionmaker(bind=engine,expire_on_commit=False)
 password_hash=PasswordHash.recommended()
+# Verify unknown-account login attempts against a dummy hash to reduce timing-based
+# account enumeration. This is not a substitute for persistent rate limiting.
+DUMMY_PASSWORD_HASH=password_hash.hash("community-dummy-password-never-used")
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
 app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/docs",redoc_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/redoc",openapi_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/openapi.json")
 origins=[x.strip() for x in os.getenv("COMMUNITY_CORS_ORIGINS","").split(",") if x.strip()]
@@ -243,7 +246,12 @@ def register(data:RegisterIn,db:Session=Depends(db_session)):
 @app.post("/v1/auth/login")
 def login(data:LoginIn,db:Session=Depends(db_session)):
     user=db.scalar(select(User).where(User.email==str(data.email).lower()))
-    if not user or not password_hash.verify(data.password,user.password_hash) or not user.is_active: raise HTTPException(401,"Incorrect email or password")
+    # Always perform one password-hash verification, even when the account is
+    # absent, so the response path does not immediately reveal account existence.
+    stored_hash=user.password_hash if user else DUMMY_PASSWORD_HASH
+    password_valid=password_hash.verify(data.password,stored_hash)
+    if not user or not password_valid or not user.is_active:
+        raise HTTPException(401,"Incorrect email or password")
     return {"user":public_user(user),"access_token":token_for(user.id,user.token_version),"token_type":"bearer","expires_in":7200}
 @app.post("/v1/auth/logout",status_code=204)
 def logout(db:Session=Depends(db_session),user:User=Depends(current_user)):
