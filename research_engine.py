@@ -393,16 +393,39 @@ def _local_scope_decision(query):
     return "UNCERTAIN"
 
 def _validate_citations(answer, source_count):
-    """Fail closed when the generated report has missing or out-of-range references."""
-    raw_numbers = re.findall(r"\[([0-9٠-٩]+)\]", answer or "")
-    if not raw_numbers:
+    """Fail closed on absent or out-of-range single, grouped, and ranged references."""
+    citation_groups = re.findall(
+        r"\[([0-9٠-٩]+(?:\s*[,،;؛]\s*[0-9٠-٩]+|\s*-\s*[0-9٠-٩]+)*)\]",
+        answer or "",
+    )
+    if not citation_groups:
         raise LiteraryResearchError(
             "لم يلتزم التقرير بإرفاق إحالات مرقمة إلى المصادر. لم نعرضه كتقرير موثق؛ أعد المحاولة.",
             502,
         )
+
     arabic_digits = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-    numbers = [int(value.translate(arabic_digits)) for value in raw_numbers]
-    invalid = sorted({number for number in numbers if number < 1 or number > source_count})
+    numbers = set()
+    for group in citation_groups:
+        parts = re.split(r"\s*[,،;؛]\s*", group)
+        for part in parts:
+            endpoints = [
+                int(value.translate(arabic_digits))
+                for value in re.split(r"\s*-\s*", part)
+            ]
+            if len(endpoints) == 1:
+                numbers.add(endpoints[0])
+                continue
+            start, end = endpoints
+            # Never expand an unbounded/descending range from model output.
+            if end < start:
+                numbers.add(0)
+            elif end - start > source_count:
+                numbers.update(endpoints)
+            else:
+                numbers.update(range(start, end + 1))
+
+    invalid = sorted(number for number in numbers if number < 1 or number > source_count)
     if invalid:
         invalid_text = "، ".join(str(number) for number in invalid)
         raise LiteraryResearchError(

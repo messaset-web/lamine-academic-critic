@@ -302,6 +302,20 @@ class LiteraryResearchTests(unittest.TestCase):
         with self.assertRaises(LiteraryResearchError):
             _validate_citations("إحالة غير موجودة [3].", 2)
 
+    def test_citation_validation_accepts_grouped_and_ranged_references(self):
+        from research_engine import _validate_citations
+
+        _validate_citations("تستند النتيجة إلى المصادر [1، 2] و[٢؛ 3].", 3)
+        _validate_citations("تؤيدها المصادر [1-3].", 3)
+
+    def test_citation_validation_rejects_out_of_range_grouped_and_ranged_references(self):
+        from research_engine import _validate_citations
+
+        for answer in ("إحالات [1، 4].", "إحالات [1-4].", "إحالات [3-1].", "إحالات [٠]."):
+            with self.subTest(answer=answer):
+                with self.assertRaises(LiteraryResearchError):
+                    _validate_citations(answer, 3)
+
     def test_validates_query_before_any_api_call(self):
         with patch("research_engine.requests.post") as post:
             with self.assertRaises(LiteraryResearchError) as caught:
