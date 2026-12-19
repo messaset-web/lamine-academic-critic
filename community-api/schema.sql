@@ -1,7 +1,7 @@
 -- Apply only to a dedicated community database, never the critic application's database.
-CREATE TABLE IF NOT EXISTS community_users (id BIGSERIAL PRIMARY KEY,email VARCHAR(320) NOT NULL UNIQUE,username VARCHAR(32) NOT NULL UNIQUE,display_name VARCHAR(80) NOT NULL,password_hash VARCHAR(255) NOT NULL,bio VARCHAR(500) NOT NULL DEFAULT '',profile_visibility VARCHAR(16) NOT NULL DEFAULT 'public' CHECK(profile_visibility IN ('public','followers','friends','private')),is_active BOOLEAN NOT NULL DEFAULT TRUE,token_version INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS community_users (id BIGSERIAL PRIMARY KEY,email VARCHAR(320) NOT NULL UNIQUE,username VARCHAR(32) NOT NULL UNIQUE,display_name VARCHAR(80) NOT NULL,password_hash VARCHAR(255) NOT NULL,bio VARCHAR(500) NOT NULL DEFAULT '',profile_visibility VARCHAR(16) NOT NULL DEFAULT 'public',is_active BOOLEAN NOT NULL DEFAULT TRUE,token_version INTEGER NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 ALTER TABLE community_users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
-CREATE TABLE IF NOT EXISTS community_posts (id BIGSERIAL PRIMARY KEY,author_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,title VARCHAR(180) NOT NULL DEFAULT '',body TEXT NOT NULL,category VARCHAR(24) NOT NULL DEFAULT 'other' CHECK(category IN ('poetry','criticism','prose','thought','other')),visibility VARCHAR(16) NOT NULL DEFAULT 'public' CHECK(visibility IN ('public','followers','friends','private')),created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS community_posts (id BIGSERIAL PRIMARY KEY,author_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,title VARCHAR(180) NOT NULL DEFAULT '',body TEXT NOT NULL,category VARCHAR(24) NOT NULL DEFAULT 'other',visibility VARCHAR(16) NOT NULL DEFAULT 'public',created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_community_posts_author ON community_posts(author_id);
 CREATE INDEX IF NOT EXISTS ix_community_posts_visibility ON community_posts(visibility);
 -- Support the stable newest-first feed order without a full-table sort.
@@ -90,15 +90,15 @@ CREATE INDEX IF NOT EXISTS ix_community_report_audit_report_created_id
 
 -- Defense in depth: enforce profile and post enum values in PostgreSQL too.
 DO $ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_community_users_profile_visibility') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_community_users_profile_visibility' AND conrelid='community_users'::regclass) THEN
     ALTER TABLE community_users ADD CONSTRAINT ck_community_users_profile_visibility
       CHECK(profile_visibility IN ('public','followers','friends','private'));
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_community_posts_category') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_community_posts_category' AND conrelid='community_posts'::regclass) THEN
     ALTER TABLE community_posts ADD CONSTRAINT ck_community_posts_category
       CHECK(category IN ('poetry','criticism','prose','thought','other'));
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_community_posts_visibility') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_community_posts_visibility' AND conrelid='community_posts'::regclass) THEN
     ALTER TABLE community_posts ADD CONSTRAINT ck_community_posts_visibility
       CHECK(visibility IN ('public','followers','friends','private'));
   END IF;
