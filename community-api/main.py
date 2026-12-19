@@ -412,7 +412,18 @@ def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),
     return {"items":items,"has_unread":unread is not None,"limit":limit,"offset":offset}
 @app.post("/v1/notifications/{notification_id}/read",status_code=204)
 def mark_notification_read(notification_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    row=db.scalar(select(Notification).where(Notification.id==notification_id,Notification.recipient_id==user.id))
+    # A notification hidden by a blocked or inactive actor is not actionable.
+    actor_is_visible=and_(
+        or_(Notification.actor_id.is_(None),select(User.id).where(
+            User.id==Notification.actor_id,User.is_active==True).exists()),
+        or_(Notification.actor_id.is_(None),~select(Block.id).where(
+            ((Block.blocker_id==Notification.actor_id)&(Block.blocked_id==user.id))|
+            ((Block.blocker_id==user.id)&(Block.blocked_id==Notification.actor_id))
+        ).exists())
+    )
+    row=db.scalar(select(Notification).where(
+        Notification.id==notification_id,Notification.recipient_id==user.id,actor_is_visible
+    ))
     if not row: raise HTTPException(404,"Notification not found")
     if not row.is_read:
         row.is_read=True; db.commit()
