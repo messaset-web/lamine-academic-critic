@@ -275,13 +275,15 @@ def identify_poet(text):
             "message": "لم يتضمن النص مقطعاً مميزاً كافياً للبحث الحرفي عن مصدره."
         }
 
-    search_errors = []
+    lookup_errors = []
     seen_poem_slugs = set()
+    verified_matches = {}
+
     for excerpt in excerpts:
         try:
             search_payload = _qaf_get("/search", {"q": excerpt})
         except (requests.RequestException, ValueError) as exc:
-            search_errors.append(type(exc).__name__)
+            lookup_errors.append(type(exc).__name__)
             continue
 
         for candidate in _poem_candidates(search_payload)[:5]:
@@ -293,8 +295,11 @@ def identify_poet(text):
                 continue
             try:
                 poem_payload = _qaf_get("/poems/" + quote(str(slug), safe=""))
-            except (requests.RequestException, ValueError):
+            except (requests.RequestException, ValueError) as exc:
+                lookup_errors.append(type(exc).__name__)
                 continue
+            # Mark only successfully fetched details as seen, so transient
+            # failures can be retried if the same slug appears again.
             seen_poem_slugs.add(slug_key)
             poem = _payload_data(poem_payload)
             if not isinstance(poem, dict) or not _verified_excerpt_match(excerpt, poem):
@@ -303,71 +308,99 @@ def identify_poet(text):
             poet = poem.get("poet") or {}
             if not isinstance(poet, dict) or not poet.get("name") or not poet.get("slug"):
                 continue
-            poet_data = {}
-            try:
-                poet_payload = _qaf_get("/poets/" + quote(str(poet["slug"]), safe=""))
-                poet_data = _payload_data(poet_payload)
-                if not isinstance(poet_data, dict):
-                    poet_data = {}
-            except (requests.RequestException, ValueError):
-                poet_data = {}
+            poet_name = str(poet["name"]).strip()
+            poet_key = normalize_arabic(poet_name)
+            if not poet_key:
+                continue
 
-            name = poet_data.get("name") or poet.get("name")
-            era = (poet_data.get("era") or poem.get("era") or {})
-            if isinstance(era, dict):
-                era_name = era.get("name")
-            else:
-                era_name = str(era) if era else None
+            # Keep only lightweight evidence while checking every excerpt.
+            # Poet profile is fetched once, after conflicts have been ruled out.
+            verified_matches.setdefault(poet_key, {
+                "poet": poet,
+                "poem": poem,
+                "candidate": candidate,
+                "excerpt": excerpt,
+            })
 
-            profile_fields = {}
-            for key in ("biography", "bio", "birth", "death", "birthDate", "deathDate",
-                        "birthPlace", "deathPlace", "works", "collections", "description"):
-                value = poet_data.get(key)
-                if value:
-                    profile_fields[key] = value
+    if len(verified_matches) > 1:
+        return {
+            "status": "ambiguous",
+            "message": "عُثر على مقاطع مطابقة منسوبة إلى أكثر من شاعر؛ لذلك لم يُثبت اسم واحد للنص."
+        }
 
-            poem_slug = poem.get("slug") or slug
-            return {
-                "status": "verified",
-                "poet": {
-                    "name": name,
-                    "era": era_name,
-                    "profile": profile_fields,
-                    "slug": poet.get("slug"),
-                    "source_url": QAFIYAH_API + "/poets/" + quote(str(poet["slug"]), safe="")
-                },
-                "poem": {
-                    "title": poem.get("title") or candidate.get("title"),
-                    "source": poem.get("source"),
-                    "meter": (poem.get("meter") or {}).get("name") if isinstance(poem.get("meter"), dict) else None,
-                    "poem_type": (poem.get("poemType") or {}).get("name") if isinstance(poem.get("poemType"), dict) else None,
-                    "source_url": QAFIYAH_API + "/poems/" + quote(str(poem_slug), safe="")
-                },
-                "match": "exact_excerpt",
-                "matched_excerpt": excerpt,
-                "catalog": "Qafiyah"
-            }
-
-    # Always try the independent AlDiwan catalogue before reporting that
-    # Qafiyah is unavailable. A failure in the primary catalogue must not
-    # prevent the configured fallback from identifying a verified source.
-    aldiwan_result = _identify_with_aldiwan(excerpts)
+    # Always check the independent catalogue before returning an incomplete
+    # primary-catalogue result. It may provide a complete, independently
+    # verified attribution without adding any new provider or API key.
+    aldiwan_result = (
+        None if verified_matches and not lookup_errors
+        else _identify_with_aldiwan(excerpts)
+    )
     if aldiwan_result is not None:
-        if aldiwan_result.get("status") == "verified":
-            return aldiwan_result
-        if aldiwan_result.get("status") == "unavailable":
+        if aldiwan_result.get("status") in ("verified", "ambiguous", "unavailable"):
             return aldiwan_result
 
-    if search_errors and len(search_errors) == len(excerpts):
+    if lookup_errors:
         return {
             "status": "unavailable",
-            "message": "تعذر الاتصال مؤقتاً بقواعد الشعر المتاحة. لم يؤثر ذلك في التحليل النقدي."
+            "message": "تعذر استكمال التحقق من جميع المقاطع في قواعد الشعر المتاحة. لم يُثبت اسم شاعر قبل اكتمال الفحص."
+        }
+
+    if verified_matches:
+        match = next(iter(verified_matches.values()))
+        poet = match["poet"]
+        poem = match["poem"]
+        candidate = match["candidate"]
+        excerpt = match["excerpt"]
+
+        poet_data = {}
+        try:
+            poet_payload = _qaf_get("/poets/" + quote(str(poet["slug"]), safe=""))
+            poet_data = _payload_data(poet_payload)
+            if not isinstance(poet_data, dict):
+                poet_data = {}
+        except (requests.RequestException, ValueError):
+            poet_data = {}
+
+        name = poet_data.get("name") or poet.get("name")
+        era = poet_data.get("era") or poem.get("era") or {}
+        era_name = era.get("name") if isinstance(era, dict) else (str(era) if era else None)
+
+        profile_fields = {}
+        for key in ("biography", "bio", "birth", "death", "birthDate", "deathDate",
+                    "birthPlace", "deathPlace", "works", "collections", "description"):
+            value = poet_data.get(key)
+            if value:
+                profile_fields[key] = value
+
+        poem_slug = poem.get("slug") or candidate.get("slug")
+        meter = poem.get("meter")
+        poem_type = poem.get("poemType")
+        return {
+            "status": "verified",
+            "poet": {
+                "name": name,
+                "era": era_name,
+                "profile": profile_fields,
+                "slug": poet.get("slug"),
+                "source_url": QAFIYAH_API + "/poets/" + quote(str(poet["slug"]), safe="")
+            },
+            "poem": {
+                "title": poem.get("title") or candidate.get("title"),
+                "source": poem.get("source"),
+                "meter": meter.get("name") if isinstance(meter, dict) else None,
+                "poem_type": poem_type.get("name") if isinstance(poem_type, dict) else None,
+                "source_url": QAFIYAH_API + "/poems/" + quote(str(poem_slug), safe="")
+            },
+            "match": "exact_excerpt",
+            "matched_excerpt": excerpt,
+            "catalog": "Qafiyah"
         }
 
     return {
         "status": "not_found",
         "message": "لم نعثر على تطابق حرفي موثوق في قواعد الشعر المتاحة. لا يمكن تحديد الشاعر من الأسلوب وحده."
     }
+
 
 
 @poet_identification_bp.post("/api/poet-identification")
