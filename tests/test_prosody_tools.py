@@ -60,6 +60,22 @@ class ProsodyToolsTests(unittest.TestCase):
         self.assertTrue(audit["fully_vocalized"])
         self.assertEqual(audit["vocalization_coverage"], 1.0)
 
+    def test_syllable_pattern_distinguishes_short_and_closed_syllables(self):
+        self.assertEqual(
+            prosody_tools._prosody_syllable_pattern("كَتَبَ")["pattern"],
+            "⏑⏑⏑"
+        )
+        self.assertEqual(
+            prosody_tools._prosody_syllable_pattern("قَدْ")["pattern"],
+            "–"
+        )
+
+    def test_syllable_pattern_recognizes_long_vowel(self):
+        self.assertEqual(
+            prosody_tools._prosody_syllable_pattern("قَالَ")["pattern"],
+            "–⏑"
+        )
+
     @patch("prosody_tools._call_gemini")
     def test_prosody_requires_two_passes_and_returns_reviewed_report(self, gemini):
         gemini.side_effect = [
