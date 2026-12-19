@@ -370,5 +370,34 @@ class PoetIdentificationTests(unittest.TestCase):
         self.assertEqual(qaf_get.call_count, 3)
 
 
+    @patch.dict(os.environ, {"ALDIWAN_API_KEY": ""})
+    @patch("poet_identification._excerpt_candidates", return_value=[
+        "مقطع أول مميز لاختبار نسبة القصيدة",
+        "مقطع ثان مميز لاختبار نسبة القصيدة",
+    ])
+    @patch("poet_identification._qaf_get")
+    def test_qafiyah_distinguishes_different_poet_records_with_same_name(
+        self, qaf_get, _excerpts
+    ):
+        qaf_get.side_effect = [
+            {"data": {"poems": [{"slug": "poem-a", "title": "قصيدة أولى"}]}},
+            {"data": {
+                "slug": "poem-a",
+                "poet": {"name": "محمد أحمد", "slug": "poet-record-101"},
+                "verses": [["مقطع أول مميز لاختبار نسبة القصيدة"]],
+            }},
+            {"data": {"poems": [{"slug": "poem-b", "title": "قصيدة ثانية"}]}},
+            {"data": {
+                "slug": "poem-b",
+                "poet": {"name": "محمد أحمد", "slug": "poet-record-202"},
+                "verses": [["مقطع ثان مميز لاختبار نسبة القصيدة"]],
+            }},
+        ]
+        result = module.identify_poet("نص طويل لاختبار تشابه أسماء الشعراء")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertNotIn("poet", result)
+        self.assertEqual(qaf_get.call_count, 4)
+
+
 if __name__ == "__main__":
     unittest.main()
