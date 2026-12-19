@@ -116,3 +116,11 @@ test("optional social panels cannot invalidate a successful login and feed load"
   assert.match(mode, /await loadFeed\(\);\s*const optionalResults = await Promise\.allSettled/);
   assert.match(mode, /تعذر تحميل بعض الأقسام الثانوية/);
 });
+
+test("feed authors open the same privacy-aware writer profile panel", () => {
+  assert.match(mode, /async function showWriterProfile\(username\)/);
+  assert.match(mode, /author\.addEventListener\("click", \(\) => showWriterProfile\(post\.author\?\.username\)\)/);
+  assert.match(mode, /state\.api\.profile\(username\)/);
+  assert.match(mode, /api-writer-detail/);
+  assert.match(mode, /جارٍ تحميل الملف الشخصي/);
+});
