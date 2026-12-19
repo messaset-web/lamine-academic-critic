@@ -65,3 +65,17 @@ def test_friend_request_and_private_messages():
     assert sent.status_code==201, sent.text
     assert client.get(f'/v1/messages/{aid}',headers=bh).json()['items'][0]['body']=='private message test'
     assert client.get(f'/v1/messages/{aid}',headers=oh).status_code==403
+
+def test_profile_edit_and_visibility_rules():
+    owner_token=register("profileowner@example.com","profileowner")
+    viewer_token=register("profileviewer@example.com","profileviewer")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    viewer={"Authorization":f"Bearer {viewer_token}"}
+    updated=client.patch("/v1/me",headers=owner,json={"display_name":"Profile Owner","bio":"Writer bio","profile_visibility":"followers"})
+    assert updated.status_code==200, updated.text
+    assert client.get("/v1/users/profileowner",headers=viewer).status_code==404
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    assert client.post(f"/v1/users/{owner_id}/follow",headers=viewer).status_code==204
+    profile=client.get("/v1/users/profileowner",headers=viewer)
+    assert profile.status_code==200
+    assert profile.json()["bio"]=="Writer bio"
