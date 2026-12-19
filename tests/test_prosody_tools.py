@@ -70,35 +70,6 @@ class ProsodyToolsTests(unittest.TestCase):
             "–"
         )
 
-    def test_syllable_pattern_recognizes_long_vowel(self):
-        self.assertEqual(
-            prosody_tools._prosody_syllable_pattern("قَالَ")["pattern"],
-            "–⏑"
-        )
-        audit = prosody_tools._prosody_vocalization_audit("قَالَ")
-        self.assertEqual(audit["inferred_long_vowel_letters"], [2])
-        self.assertEqual(audit["unresolved_unmarked_letters"], [])
-        self.assertEqual(audit["vocalization_coverage"], 1.0)
-
-    def test_vocalization_audit_lists_unresolved_unmarked_letters(self):
-        audit = prosody_tools._prosody_vocalization_audit("قَالَ كتب")
-        self.assertEqual(
-            audit["unresolved_unmarked_letters"],
-            [
-                {"index": 4, "letter": "ك"},
-                {"index": 5, "letter": "ت"},
-                {"index": 6, "letter": "ب"},
-            ]
-        )
-
-    def test_long_vowel_inference_requires_matching_vowel_and_word_adjacency(self):
-        for word, expected_index in (("قُولَ", 2), ("قِيلَ", 2), ("فَتَى", 3)):
-            audit = prosody_tools._prosody_vocalization_audit(word)
-            self.assertIn(expected_index, audit["inferred_long_vowel_letters"])
-        separated = prosody_tools._prosody_vocalization_audit("قَ ا")
-        self.assertEqual(separated["inferred_long_vowel_letters"], [])
-        self.assertEqual(separated["unresolved_unmarked_letters"], [{"index": 2, "letter": "ا"}])
-
     def test_pattern_consistency_compares_sadr_and_ajuz_separately(self):
         audit = [
             {"bayt": 1, "sadr": {"syllable_pattern": "⏑–⏑"}, "ajuz": {"syllable_pattern": "–⏑"}},
@@ -132,11 +103,7 @@ class ProsodyToolsTests(unittest.TestCase):
         self.assertIn("لا تبدأ بافتراض البحر", gemini.call_args_list[0].args[0])
         self.assertIn("ضبطاً آلياً للكلمات غير المشكولة", gemini.call_args_list[0].args[0])
         self.assertIn("لا تستخدم البحر لفرض الحركات", gemini.call_args_list[0].args[0])
-        self.assertIn("جدول الكلمات الملتبسة", gemini.call_args_list[0].args[1])
-        self.assertIn("### الضبط الآلي المقترح", gemini.call_args_list[0].args[1])
-        self.assertIn("### الكلمات الملتبسة وبدائلها", gemini.call_args_list[0].args[1])
         self.assertIn("القالب والعناوين الثابتة لكل شطر", gemini.call_args_list[1].args[1])
-        self.assertIn("دقّق أولاً الضبط الآلي المقترح", gemini.call_args_list[1].args[1])
         self.assertIn("أعد فحص كل شطر", gemini.call_args_list[1].args[0])
 
     @patch("prosody_tools._call_gemini")

@@ -189,7 +189,6 @@ async function lookupPoet(text, analysisId) {
     if (profile.death || profile.deathDate) facts.push(`<p><strong>الوفاة:</strong> ${escapeHtml(String(profile.death || profile.deathDate))}</p>`);
     if (biography && typeof biography === "string") facts.push(`<p>${escapeHtml(biography)}</p>`);
     if (poem.title) facts.push(`<p><strong>النص المطابق:</strong> ${escapeHtml(String(poem.title))}</p>`);
-    if (poem.meter) facts.push(`<p><strong>البحر:</strong> ${escapeHtml(String(poem.meter))}</p>`);
     const sources = [];
     const poetSourceUrl = safeSourceUrl(poet.source_url);
     const poemSourceUrl = safeSourceUrl(poem.source_url);
@@ -299,25 +298,6 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
           }).join("؛ ");
         resultBox.append(patterns);
 
-        const unresolved = audit.audit.map((item) => {
-          const sides = ["sadr", "ajuz"].map((side) => {
-            const part = item[side] || {};
-            const letters = Array.isArray(part.unresolved_unmarked_letters)
-              ? part.unresolved_unmarked_letters : [];
-            if (!letters.length) return "";
-            const label = side === "sadr" ? "الصدر" : "العجز";
-            return label + " بلا ضبط صريح: " + letters.map((entry) =>
-              String(entry.letter) + " (حرف " + String(entry.index) + ")"
-            ).join("، ");
-          }).filter(Boolean);
-          return sides.length ? "البيت " + String(item.bayt) + ": " + sides.join("؛ ") : "";
-        }).filter(Boolean);
-        if (unresolved.length) {
-          const gaps = document.createElement("p");
-          gaps.className = "source-note";
-          gaps.textContent = "مواضع تحتاج إلى ضبط لغوي قبل اعتماد التقطيع: " + unresolved.join(" | ");
-          resultBox.append(gaps);
-        }
       }
     }
   } catch (error) {
