@@ -26,7 +26,7 @@ password_hash=PasswordHash.recommended()
 oauth2=OAuth2PasswordBearer(tokenUrl="/v1/auth/login")
 app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/docs",redoc_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/redoc",openapi_url=None if os.getenv("COMMUNITY_ENV")=="production" else "/openapi.json")
 origins=[x.strip() for x in os.getenv("COMMUNITY_CORS_ORIGINS","").split(",") if x.strip()]
-if origins: app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","DELETE"],allow_headers=["Authorization","Content-Type"])
+if origins: app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,allow_methods=["GET","POST","PATCH","DELETE"],allow_headers=["Authorization","Content-Type"])
 class Base(DeclarativeBase): pass
 class User(Base):
     __tablename__="community_users"
@@ -81,6 +81,15 @@ class DirectMessage(Base):
     recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     body:Mapped[str]=mapped_column(String(4000))
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
+class Notification(Base):
+    __tablename__="community_notifications"
+    id:Mapped[int]=mapped_column(primary_key=True)
+    recipient_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+    actor_id:Mapped[int|None]=mapped_column(ForeignKey("community_users.id",ondelete="SET NULL"),nullable=True)
+    kind:Mapped[str]=mapped_column(String(24),index=True)
+    object_id:Mapped[int|None]=mapped_column(nullable=True)
+    is_read:Mapped[bool]=mapped_column(Boolean,default=False,index=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
 class RegisterIn(BaseModel):
     email:EmailStr
     username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
@@ -116,6 +125,9 @@ def current_user(token:str=Depends(oauth2),db:Session=Depends(db_session))->User
     user=db.get(User,uid)
     if not user or not user.is_active: raise HTTPException(401,"Account unavailable")
     return user
+def notify(db:Session,recipient_id:int,actor_id:int|None,kind:str,object_id:int|None=None)->None:
+    if recipient_id!=actor_id:
+        db.add(Notification(recipient_id=recipient_id,actor_id=actor_id,kind=kind,object_id=object_id))
 def public_user(u:User)->dict: return {"id":u.id,"username":u.username,"display_name":u.display_name,"bio":u.bio,"profile_visibility":u.profile_visibility}
 def visible(p:Post,u:User,db:Session)->bool:
     if p.visibility=="public" or p.author_id==u.id: return True
@@ -172,6 +184,29 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
             author=db.get(User,p.author_id)
             if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(author),"created_at":p.created_at})
     return {"items":items,"limit":limit,"offset":offset}
+@app.get("/v1/notifications")
+def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    limit=max(1,min(limit,100)); offset=max(0,offset)
+    rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id).order_by(Notification.created_at.desc(),Notification.id.desc()).offset(offset).limit(limit)).all()
+    items=[]
+    for n in rows:
+        actor=db.get(User,n.actor_id) if n.actor_id is not None else None
+        items.append({"id":n.id,"kind":n.kind,"object_id":n.object_id,"is_read":n.is_read,"actor":public_user(actor) if actor else None,"created_at":n.created_at})
+    unread=db.scalar(select(Notification.id).where(Notification.recipient_id==user.id,Notification.is_read==False).limit(1))
+    return {"items":items,"has_unread":unread is not None,"limit":limit,"offset":offset}
+@app.post("/v1/notifications/{notification_id}/read",status_code=204)
+def mark_notification_read(notification_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    row=db.scalar(select(Notification).where(Notification.id==notification_id,Notification.recipient_id==user.id))
+    if not row: raise HTTPException(404,"Notification not found")
+    if not row.is_read:
+        row.is_read=True; db.commit()
+    return None
+@app.post("/v1/notifications/read-all",status_code=204)
+def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends(current_user)):
+    rows=db.scalars(select(Notification).where(Notification.recipient_id==user.id,Notification.is_read==False)).all()
+    for row in rows: row.is_read=True
+    if rows: db.commit()
+    return None
 @app.post("/v1/users/{target_id}/follow",status_code=204)
 def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot follow yourself")
@@ -179,7 +214,7 @@ def follow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curren
     if not target: raise HTTPException(404,"User not found")
     if target.profile_visibility=="private": raise HTTPException(403,"This profile does not accept followers")
     if not db.scalar(select(Follow.id).where(Follow.follower_id==user.id,Follow.followed_id==target_id)):
-        db.add(Follow(follower_id=user.id,followed_id=target_id)); db.commit()
+        db.add(Follow(follower_id=user.id,followed_id=target_id)); notify(db,target_id,user.id,"follow"); db.commit()
     return None
 @app.delete("/v1/users/{target_id}/follow",status_code=204)
 def unfollow(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -190,14 +225,14 @@ def unfollow(target_id:int,db:Session=Depends(db_session),user:User=Depends(curr
 def add_comment(post_id:int,data:CommentIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     p=db.get(Post,post_id)
     if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
-    c=Comment(post_id=post_id,author_id=user.id,body=data.body.strip()); db.add(c); db.commit(); db.refresh(c)
+    c=Comment(post_id=post_id,author_id=user.id,body=data.body.strip()); db.add(c); notify(db,p.author_id,user.id,"comment",post_id); db.commit(); db.refresh(c)
     return {"id":c.id,"post_id":post_id,"author":public_user(user),"body":c.body,"created_at":c.created_at}
 @app.post("/v1/posts/{post_id}/like",status_code=204)
 def like(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     p=db.get(Post,post_id)
     if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
     if not db.scalar(select(Reaction.id).where(Reaction.post_id==post_id,Reaction.user_id==user.id)):
-        db.add(Reaction(post_id=post_id,user_id=user.id)); db.commit()
+        db.add(Reaction(post_id=post_id,user_id=user.id)); notify(db,p.author_id,user.id,"like",post_id); db.commit()
     return None
 @app.delete("/v1/posts/{post_id}/like",status_code=204)
 def unlike(post_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -223,7 +258,7 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
     )))
     if pending: raise HTTPException(409,"A pending request already exists")
     req=FriendRequest(sender_id=user.id,recipient_id=target_id,status="pending")
-    db.add(req); db.commit(); db.refresh(req)
+    db.add(req); notify(db,target_id,user.id,"friend_request",req.id); db.commit(); db.refresh(req)
     return {"id":req.id,"status":req.status,"sender":public_user(user),"recipient":public_user(target),"created_at":req.created_at}
 @app.get("/v1/friend-requests/incoming")
 def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -233,7 +268,7 @@ def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_u
 def accept_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     req=db.get(FriendRequest,request_id)
     if not req or req.recipient_id!=user.id or req.status!="pending": raise HTTPException(404,"Pending request not found")
-    req.status="accepted"; db.commit()
+    req.status="accepted"; notify(db,req.sender_id,user.id,"friend_accept",req.id); db.commit()
     return {"id":req.id,"status":req.status}
 @app.post("/v1/friend-requests/{request_id}/reject")
 def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -255,5 +290,5 @@ def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:Us
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if peer_id==user.id or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship")
     if not db.get(User,peer_id): raise HTTPException(404,"User not found")
-    msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.commit(); db.refresh(msg)
+    msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)
     return {"id":msg.id,"sender_id":msg.sender_id,"recipient_id":msg.recipient_id,"body":msg.body,"created_at":msg.created_at}
