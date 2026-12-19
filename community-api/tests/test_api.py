@@ -119,6 +119,32 @@ def test_friend_request_and_private_messages():
     assert client.get(f'/v1/messages/{aid}',headers=oh).status_code==403
 
 
+def test_friend_requests_are_unique_per_pair_but_can_be_resent_after_rejection():
+    first_token=register("pairfirst@example.com","pairfirst")
+    second_token=register("pairsecond@example.com","pairsecond")
+    first={"Authorization":f"Bearer {first_token}"}
+    second={"Authorization":f"Bearer {second_token}"}
+    first_id=client.get("/v1/me",headers=first).json()["id"]
+    second_id=client.get("/v1/me",headers=second).json()["id"]
+
+    original=client.post(f"/v1/friend-requests/{second_id}",headers=first)
+    assert original.status_code==201, original.text
+
+    # Reverse-direction pending request must conflict, not create a second row.
+    reverse=client.post(f"/v1/friend-requests/{first_id}",headers=second)
+    assert reverse.status_code==409
+    assert reverse.json()["detail"]=="A pending request already exists"
+
+    # Rejection frees the pair for a fresh request without deleting history.
+    rejected=client.post(
+        f"/v1/friend-requests/{original.json()['id']}/reject",headers=second
+    )
+    assert rejected.status_code==200
+    resent=client.post(f"/v1/friend-requests/{second_id}",headers=first)
+    assert resent.status_code==201, resent.text
+    assert resent.json()["id"]!=original.json()["id"]
+
+
 def test_private_message_rejects_whitespace_only_body():
     sender_token=register("emptymsgsender@example.com","emptymsgsender")
     recipient_token=register("emptymsgrecipient@example.com","emptymsgrecipient")
