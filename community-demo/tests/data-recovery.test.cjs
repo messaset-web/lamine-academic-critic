@@ -23,7 +23,7 @@ function makeHarness(storage, initialState = null) {
   const api = new Function(
     'seed', 'structuredClone', 'friendshipKey', 'KEY', 'localStorage', 'initialState', 'alert',
     'let state = initialState || {}; let lastSavedSnapshot = JSON.stringify(state);' +
-    helpers + '; return { normalizeState, load, save, eraseDemoAccountData, cleanupPostReferences, cleanupCommentReports, getState: () => state };'
+    helpers + '; return { normalizeState, load, save, eraseDemoAccountData, buildDemoExportPayload, cleanupPostReferences, cleanupCommentReports, getState: () => state };'
   )(
     seed,
     structuredClone,
@@ -353,4 +353,40 @@ test("account erasure rolls back all in-memory changes when persistence fails", 
   const before = JSON.stringify(h.getState());
   assert.equal(h.eraseDemoAccountData(), false);
   assert.equal(JSON.stringify(h.getState()), before);
+});
+
+
+test('demo export includes the user's own data and excludes other authors private content', () => {
+  const h = makeHarness({ getItem: () => null, setItem: () => {} }, {
+    me: { name: 'Writer', username: 'writer_01', bio: 'My bio', profileVisibility: 'private' },
+    people: [{ id: 'p1', name: 'Reader', following: true, followsMe: false }],
+    posts: [
+      { id: 'mine', author: 'me', title: 'My poem', body: 'My text', visibility: 'private',
+        revisions: [{ title: 'Earlier', body: 'Earlier text' }], comments: [{ id: 'c2', author: 'p1', text: 'Their comment' }] },
+      { id: 'theirs', author: 'p1', title: 'Their poem', body: 'Their private text', visibility: 'private',
+        liked: true, comments: [{ id: 'c1', author: 'me', text: 'My response', createdAt: '2026-12-19T10:00:00Z' }] }
+    ],
+    trash: [{ id: 'archived', author: 'me', title: 'Archived', body: 'Archived poem',
+      revisions: [{ title: 'Old archived', body: 'Old archived text' }] },
+      { id: 'foreign-trash', author: 'p1', title: 'Other archive', body: 'Not mine' }],
+    messages: [{ with: 'p1', items: [{ from: 'me', text: 'My message' }, { from: 'p1', text: 'Their reply' }] }],
+    notifications: [{ id: 'n1', to: 'me', text: 'For me' }, { id: 'n2', to: 'p1', text: 'Not mine' }],
+    reports: [{ id: 'r1', reporter: 'me', postId: 'theirs', reason: 'My report' },
+      { id: 'r2', reporter: 'p1', postId: 'mine', reason: 'Other report' }],
+    friendRequests: [{ id: 'f1', from: 'me', to: 'p1', status: 'pending' }],
+    friendships: [{ a: 'me', b: 'p1', key: 'me|p1' }]
+  });
+  const payload = h.buildDemoExportPayload('2026-12-19T12:00:00.000Z');
+  assert.equal(payload.schemaVersion, 1);
+  assert.equal(payload.exportedAt, '2026-12-19T12:00:00.000Z');
+  assert.deepEqual(payload.works.map(p => p.id), ['mine']);
+  assert.deepEqual(payload.trash.map(p => p.id), ['archived']);
+  assert.equal(payload.revisions.length, 2, 'revisions from active and archived owned works are exported');
+  assert.deepEqual(payload.comments.map(c => c.text), ['My response']);
+  assert.deepEqual(payload.likes.map(p => p.postId), ['theirs']);
+  assert.deepEqual(payload.notifications.map(n => n.id), ['n1']);
+  assert.deepEqual(payload.reports.map(r => r.id), ['r1']);
+  assert.equal(payload.conversations[0].items.length, 2, 'conversation participants can export their local conversation history');
+  assert.equal(JSON.stringify(payload).includes('Not mine'), false);
+  assert.equal(JSON.stringify(payload).includes('Other report'), false);
 });
