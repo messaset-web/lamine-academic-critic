@@ -35,7 +35,7 @@ def enable_verified_signup(monkeypatch):
 def test_verified_registration_does_not_issue_session_until_email_verified(monkeypatch):
     sender = enable_verified_signup(monkeypatch)
     response = client.post("/v1/auth/register", json={
-        "email": "verified-route@example.test",
+        "email": "verified-route@example.com",
         "username": "verifiedroute",
         "display_name": "Verified Route",
         "password": "strong-test-password-123",
@@ -44,7 +44,7 @@ def test_verified_registration_does_not_issue_session_until_email_verified(monke
     assert "access_token" not in response.json()
     assert len(sender.sent) == 1
     email, purpose, raw = sender.sent[0]
-    assert email == "verified-route@example.test"
+    assert email == "verified-route@example.com"
     assert purpose == "verify_email"
 
     login = client.post("/v1/auth/login", json={
@@ -65,7 +65,7 @@ def test_verified_registration_does_not_issue_session_until_email_verified(monke
 def test_password_reset_response_is_generic_and_reset_revokes_sessions(monkeypatch):
     sender = enable_verified_signup(monkeypatch)
     created = client.post("/v1/auth/register", json={
-        "email": "reset-route@example.test",
+        "email": "reset-route@example.com",
         "username": "resetroute",
         "display_name": "Reset Route",
         "password": "strong-test-password-123",
@@ -74,17 +74,17 @@ def test_password_reset_response_is_generic_and_reset_revokes_sessions(monkeypat
     verify_raw = sender.sent[-1][2]
     assert client.post("/v1/auth/verify-email", json={"token": verify_raw}).status_code == 200
     logged = client.post("/v1/auth/login", json={
-        "email": "reset-route@example.test",
+        "email": "reset-route@example.com",
         "password": "strong-test-password-123",
     })
     assert logged.status_code == 200, logged.text
     old_headers = {"Authorization": "Bearer " + logged.json()["access_token"]}
 
     unknown = client.post("/v1/auth/password-reset/request", json={
-        "email": "nobody-reset@example.test"
+        "email": "nobody-reset@example.com"
     })
     known = client.post("/v1/auth/password-reset/request", json={
-        "email": "reset-route@example.test"
+        "email": "reset-route@example.com"
     })
     assert unknown.status_code == known.status_code == 202
     assert unknown.json() == known.json()
@@ -100,7 +100,7 @@ def test_password_reset_response_is_generic_and_reset_revokes_sessions(monkeypat
         "token": reset_raw, "new_password": "third-strong-password-789"
     }).status_code == 400
     new_login = client.post("/v1/auth/login", json={
-        "email": "reset-route@example.test",
+        "email": "reset-route@example.com",
         "password": "another-strong-password-456",
     })
     assert new_login.status_code == 200, new_login.text
@@ -111,13 +111,13 @@ def test_verified_signup_fails_closed_without_mail_configuration(monkeypatch):
     monkeypatch.setenv("COMMUNITY_ALLOW_VERIFIED_SIGNUP", "true")
     monkeypatch.setattr(main, "configured_mail_sender", lambda: None)
     response = client.post("/v1/auth/register", json={
-        "email": "no-mail@example.test",
+        "email": "no-mail@example.com",
         "username": "nomailverified",
         "display_name": "No Mail",
         "password": "strong-test-password-123",
     })
     assert response.status_code == 503
     assert client.post("/v1/auth/login", json={
-        "email": "no-mail@example.test",
+        "email": "no-mail@example.com",
         "password": "strong-test-password-123",
     }).status_code == 401
