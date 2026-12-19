@@ -28,6 +28,17 @@ def test_readiness_probe_checks_database_and_health_probe_remains_lightweight():
     assert ready.status_code==200
     assert ready.json()=={"status":"ready","service":"literary-community-api"}
 
+def test_readiness_probe_returns_503_when_database_query_fails(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    def unavailable(self,*args,**kwargs):
+        raise OperationalError("SELECT 1",{},RuntimeError("database unavailable"))
+
+    monkeypatch.setattr(main.Session,"execute",unavailable)
+    response=client.get("/readyz")
+    assert response.status_code==503
+    assert response.json()=={"detail":"Backend dependencies are not ready"}
+
 def test_registration_rejects_duplicate_email_or_username_with_conflict():
     register("uniqueconflict@example.com","uniqueconflict")
     duplicate_email=client.post("/v1/auth/register",json={
