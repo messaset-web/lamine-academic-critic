@@ -843,7 +843,7 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
                 items.append({"id":post.id,"title":post.title,"body":post.body,"category":post.category,"visibility":post.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":post.created_at})
                 if len(items)>=limit: break
         if len(posts)<batch_size: break
-    return {"items":items,"limit":limit,"offset":offset}
+    return {"items":items,"limit":limit,"offset":offset,"read_only":peer.deleted_at is not None}
 def profile_user_for_viewer(owner:User,viewer:User,db:Session)->dict:
     """Apply one shared profile-visibility decision to every social response payload."""
     if can_view_profile(owner,viewer,db):
@@ -1359,6 +1359,32 @@ def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
     if not account_is_active(sender) or is_blocked(user.id,req.sender_id,db): raise HTTPException(404,"Pending request not found")
     req.status="rejected"; db.commit()
     return {"id":req.id,"status":req.status}
+@app.get("/v1/messages/threads")
+def list_message_threads(db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """List active friend conversations and surviving read-only history with deleted peers."""
+    conversation=((DirectMessage.sender_id==user.id)|(DirectMessage.recipient_id==user.id))
+    peer_expr=case((DirectMessage.sender_id==user.id,DirectMessage.recipient_id),else_=DirectMessage.sender_id)
+    history_ids=set(db.scalars(select(peer_expr).where(conversation).group_by(peer_expr)
+        .order_by(func.max(DirectMessage.created_at).desc(),peer_expr).limit(100)).all())
+    friend_rows=db.execute(select(FriendRequest.sender_id,FriendRequest.recipient_id).where(
+        FriendRequest.status=="accepted",
+        ((FriendRequest.sender_id==user.id)|(FriendRequest.recipient_id==user.id))
+    )).all()
+    friend_ids={row.recipient_id if row.sender_id==user.id else row.sender_id for row in friend_rows}
+    candidate_ids=history_ids|friend_ids
+    items=[]
+    for peer_id in sorted(candidate_ids,reverse=True):
+        peer=db.get(User,peer_id)
+        if peer is None or is_blocked(user.id,peer_id,db):
+            continue
+        if peer.deleted_at is not None:
+            if peer_id not in history_ids:
+                continue
+            items.append({"peer":public_user(peer),"read_only":True})
+        elif account_is_active(peer) and peer_id in friend_ids:
+            items.append({"peer":public_user(peer),"read_only":False})
+    return {"items":items[:100]}
+
 @app.get("/v1/messages/{peer_id}")
 def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)

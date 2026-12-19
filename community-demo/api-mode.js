@@ -528,42 +528,42 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     }
   }
   async function loadFriends() {
-    const graph = await state.api.socialGraph({ limit: 100 });
-    if (!graph || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges)) throw new Error("The API returned an invalid social graph");
-    const currentUserId = Number(state.profile.id);
-    const friendIds = new Set(graph.edges
-      .filter(edge => edge?.type === "friend")
-      .map(edge => {
-        const sourceId = Number(edge.source);
-        const targetId = Number(edge.target);
-        if (sourceId === currentUserId) return targetId;
-        if (targetId === currentUserId) return sourceId;
-        return NaN;
-      })
-      .filter(id => Number.isSafeInteger(id) && id > 0 && id !== currentUserId));
+    const result = await state.api.messageThreads();
+    if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid conversation threads");
     const select = $("api-message-peer");
     const selected = select.value;
     select.replaceChildren();
-    const placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "اختر صديقًا"; select.append(placeholder);
-    for (const person of graph.nodes) {
-      if (!friendIds.has(Number(person.id))) continue;
+    const placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "اختر محادثة"; select.append(placeholder);
+    for (const item of result.items) {
+      const person = item.peer;
+      if (!person || !Number.isSafeInteger(Number(person.id))) continue;
       const option = document.createElement("option"); option.value = String(person.id);
-      option.textContent = person.display_name || person.username || ("كاتب #" + person.id);
+      option.textContent = (person.display_name || person.username || ("كاتب #" + person.id)) + (item.read_only ? " · للقراءة فقط" : "");
       select.append(option);
     }
     if ([...select.options].some(option => option.value === selected)) select.value = selected;
-    else $("api-message-thread").textContent = "اختر صديقًا لعرض المراسلات. لا يمكن مراسلة غير الأصدقاء.";
+    else $("api-message-thread").textContent = "اختر محادثة لعرض المراسلات.";
   }
   async function loadMessages() {
     const peerId = $("api-message-peer").value;
     const host = $("api-message-thread"); host.replaceChildren();
-    if (!peerId) { host.textContent = "اختر صديقًا لعرض المراسلات."; return; }
+    if (!peerId) { $("api-message-body").disabled = false; $("api-message-form").querySelector("button").disabled = false; host.textContent = "اختر محادثة لعرض المراسلات."; return; }
     const result = await state.api.messages(peerId, { limit: 50 });
     if (!result || !Array.isArray(result.items)) throw new Error("The API returned invalid messages");
-    if (!result.items.length) { host.textContent = "لا توجد رسائل بعد. يمكنك بدء المحادثة."; return; }
+    const composer = $("api-message-body");
+    const sendButton = $("api-message-form").querySelector("button");
+    composer.disabled = result.read_only === true;
+    sendButton.disabled = result.read_only === true;
+    composer.placeholder = result.read_only === true ? "هذه محادثة محفوظة للقراءة فقط" : "اكتب رسالة…";
+    if (result.read_only === true) {
+      const note = document.createElement("p");
+      note.textContent = "حُذف الحساب الآخر. يمكنك قراءة المراسلات السابقة فقط؛ لا يمكن إرسال رسائل جديدة.";
+      host.append(note);
+    }
+    if (!result.items.length) { host.textContent = "لا توجد رسائل بعد."; return; }
     for (const item of result.items) {
       const line = document.createElement("p");
-      line.textContent = (Number(item.sender_id) === Number(state.profile.id) ? "أنت: " : "الصديق: ") + item.body;
+      line.textContent = (Number(item.sender_id) === Number(state.profile.id) ? "أنت: " : "الطرف الآخر: ") + item.body;
       host.append(line);
     }
   }
@@ -903,7 +903,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     event.preventDefault();
     const peerId = $("api-message-peer").value;
     const body = $("api-message-body").value.trim();
-    if (!peerId || !body || state.busy) return;
+    if (!peerId || !body || $("api-message-body").disabled || state.busy) return;
     setBusy(true);
     try {
       await state.api.sendMessage(peerId, body);

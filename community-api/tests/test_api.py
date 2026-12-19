@@ -2236,3 +2236,39 @@ def test_deleted_peer_without_existing_conversation_cannot_be_opened():
         deleted.is_active=False
         db.commit()
     assert client.get(f"/v1/messages/{peer_id}",headers=owner).status_code==403
+
+
+def test_message_threads_include_deleted_history_as_read_only():
+    from datetime import datetime, timezone
+    from main import SessionLocal, User, FriendRequest
+
+    owner_token=register("threadowner@example.com","threadowner")
+    peer_token=register("threaddeleted@example.com","threaddeleted")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    peer={"Authorization":f"Bearer {peer_token}"}
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    peer_id=client.get("/v1/me",headers=peer).json()["id"]
+    request=client.post(f"/v1/friend-requests/{peer_id}",headers=owner)
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=peer).status_code==200
+    assert client.post(f"/v1/messages/{peer_id}",headers=owner,json={"body":"history remains"}).status_code==201
+    with SessionLocal() as db:
+        deleted=db.get(User,peer_id)
+        deleted.deleted_at=datetime.now(timezone.utc)
+        deleted.is_active=False
+        deleted.token_version+=1
+        deleted.username=f"deleted-{peer_id}"
+        deleted.display_name="حساب محذوف"
+        deleted.email=f"deleted-{peer_id}@invalid.example"
+        deleted.password_hash="!deleted!"
+        db.query(FriendRequest).filter(
+            ((FriendRequest.sender_id==owner_id)&(FriendRequest.recipient_id==peer_id)) |
+            ((FriendRequest.sender_id==peer_id)&(FriendRequest.recipient_id==owner_id))
+        ).delete(synchronize_session=False)
+        db.commit()
+    threads=client.get("/v1/messages/threads",headers=owner)
+    assert threads.status_code==200
+    entry=next(x for x in threads.json()["items"] if x["peer"]["id"]==peer_id)
+    assert entry["read_only"] is True
+    assert entry["peer"]["display_name"]=="حساب محذوف"
+    history=client.get(f"/v1/messages/{peer_id}",headers=owner)
+    assert history.status_code==200 and history.json()["read_only"] is True
