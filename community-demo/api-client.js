@@ -97,6 +97,7 @@ export class LiteraryCommunityApi {
   }
 
   me() { return this.request("/v1/me"); }
+  exportMyData() { return this.request("/v1/me/export"); }
   updateMe(patch) { return this.request("/v1/me", { method: "PATCH", body: patch }); }
   profile(username) { return this.request(`/v1/users/${encodeURIComponent(username)}`); }
   feed({ limit = 30, offset = 0 } = {}) { return this.request("/v1/feed", { query: { limit, offset } }); }
