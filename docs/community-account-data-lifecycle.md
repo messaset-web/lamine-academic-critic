@@ -11,6 +11,7 @@ Status: authenticated account export implemented in the isolated backend; perman
 - Messages are shared conversation records. An export includes the messages in which the requester is a sender or recipient; it can therefore include text authored by the other participant. This is disclosed in the response.
 - Moderator-only audit notes and internal security logs are excluded from the ordinary user export.
 - The endpoint returns JSON and does not create a file, email it, or persist an export copy on the server.
+- **Scale limitation:** the current handler materializes all matching rows in memory and returns one synchronous response. This is acceptable only for the current isolated/test scale; before public launch, either implement a bounded background export with short-lived private download access or establish and load-test strict per-account size limits. Do not silently truncate an export.
 
 ## Deletion design constraints
 
