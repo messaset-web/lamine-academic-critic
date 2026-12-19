@@ -337,7 +337,6 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       loadFriends(), loadBlocks()
     ]);
     const failed = results.filter(result => result.status === "rejected").length;
-    if (failed) message("تغيّرت العلاقة، لكن تعذّر تحديث بعض الأقسام. استخدم أزرار التحديث لإعادة المحاولة.", true);
     return failed === 0;
   }
   async function loadWriters() {
@@ -370,8 +369,11 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
             $("api-message-peer").value = "";
             $("api-message-thread").textContent = "تعذر استمرار المحادثة بعد الحظر.";
           }
-          await refreshRelationshipViews();
-          message("تم حظر الحساب وتحديث الأقسام المرتبطة.");
+          const refreshed = await refreshRelationshipViews();
+          message(refreshed
+            ? "تم حظر الحساب وتحديث الأقسام المرتبطة."
+            : "تم الحظر، لكن تعذّر تحديث بعض الأقسام. استخدم أزرار التحديث لإعادة المحاولة.",
+            !refreshed);
         } catch (error) { message(error.message || "تعذر حظر الحساب.", true); }
         finally { setBusy(false); }
       });
@@ -421,8 +423,11 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         try {
           await state.api.unblock(user.id);
           row.remove();
-          await refreshRelationshipViews();
-          message("أُلغي الحظر. لا تعود العلاقات السابقة تلقائيًا.");
+          const refreshed = await refreshRelationshipViews();
+          message(refreshed
+            ? "أُلغي الحظر. لا تعود العلاقات السابقة تلقائيًا."
+            : "أُلغي الحظر، لكن تعذّر تحديث بعض الأقسام. استخدم أزرار التحديث لإعادة المحاولة.",
+            !refreshed);
         }
         catch (error) { message(error.message || "تعذر إلغاء الحظر.", true); }
         finally { setBusy(false); }
