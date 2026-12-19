@@ -451,7 +451,8 @@ def discover_writers(limit:int=20,db:Session=Depends(db_session),user:User=Depen
     if candidate_ids:
         activity_rows=db.execute(
             select(Post.author_id,func.count(Post.id))
-            .where(Post.author_id.in_(candidate_ids),Post.visibility=="public")
+            .where(Post.author_id.in_(candidate_ids),Post.visibility=="public",
+                Post.moderation_hidden==False)
             .group_by(Post.author_id)
         ).all()
         public_activity={int(uid):int(count) for uid,count in activity_rows}
@@ -487,7 +488,7 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
     like_counts=dict(db.execute(select(Reaction.post_id,func.count(Reaction.id)).where(
         Reaction.post_id.in_(post_ids)).group_by(Reaction.post_id)).all()) if post_ids else {}
     comment_counts=dict(db.execute(select(Comment.post_id,func.count(Comment.id)).where(
-        Comment.post_id.in_(post_ids)).group_by(Comment.post_id)).all()) if post_ids else {}
+        Comment.post_id.in_(post_ids),Comment.moderation_hidden==False).group_by(Comment.post_id)).all()) if post_ids else {}
     now=datetime.now(timezone.utc)
     ranked=[]
     for post in candidates:
