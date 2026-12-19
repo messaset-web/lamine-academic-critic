@@ -2176,3 +2176,63 @@ def test_account_token_helpers_refuse_deleted_tombstones():
         db.rollback()
         with pytest.raises(ValueError,match="unavailable account"):
             issue_account_token(db,user,AccountToken,"reset_password")
+
+
+def test_deleted_friend_conversation_is_read_only_and_redacts_deleted_sender():
+    from datetime import datetime, timezone
+    from main import SessionLocal, User, FriendRequest, DirectMessage
+
+    owner_token=register("tombstoneowner@example.com","tombstoneowner")
+    peer_token=register("tombstonepeer@example.com","tombstonepeer")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    peer={"Authorization":f"Bearer {peer_token}"}
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    peer_id=client.get("/v1/me",headers=peer).json()["id"]
+
+    request=client.post(f"/v1/friend-requests/{peer_id}",headers=owner)
+    assert request.status_code==201
+    assert client.post(f"/v1/friend-requests/{request.json()['id']}/accept",headers=peer).status_code==200
+    assert client.post(f"/v1/messages/{peer_id}",headers=owner,json={"body":"message from surviving member"}).status_code==201
+    assert client.post(f"/v1/messages/{owner_id}",headers=peer,json={"body":"message from deleted member"}).status_code==201
+
+    with SessionLocal() as db:
+        deleted=db.get(User,peer_id)
+        deleted.deleted_at=datetime.now(timezone.utc)
+        deleted.is_active=False
+        deleted.email_verified=False
+        deleted.token_version+=1
+        deleted.email=f"deleted-{peer_id}@invalid.example"
+        deleted.username=f"deleted-{peer_id}"
+        deleted.display_name="حساب محذوف"
+        deleted.bio=""
+        deleted.password_hash="!deleted!"
+        db.query(FriendRequest).filter(
+            ((FriendRequest.sender_id==owner_id)&(FriendRequest.recipient_id==peer_id)) |
+            ((FriendRequest.sender_id==peer_id)&(FriendRequest.recipient_id==owner_id))
+        ).delete(synchronize_session=False)
+        db.commit()
+
+    history=client.get(f"/v1/messages/{peer_id}",headers=owner)
+    assert history.status_code==200, history.text
+    assert [x["body"] for x in history.json()["items"]]==[
+        "message from surviving member","[تم حذف محتوى الرسالة]"
+    ]
+    assert client.post(f"/v1/messages/{peer_id}",headers=owner,json={"body":"must not send"}).status_code==403
+    assert client.get(f"/v1/messages/{owner_id}",headers=peer).status_code==401
+    assert client.get("/v1/users/deleted-"+str(peer_id),headers=owner).status_code==404
+
+
+def test_deleted_peer_without_existing_conversation_cannot_be_opened():
+    from datetime import datetime, timezone
+    from main import SessionLocal, User
+
+    owner_token=register("tombstonenoconvo@example.com","tombstonenoconvo")
+    peer_token=register("tombstoneempty@example.com","tombstoneempty")
+    owner={"Authorization":f"Bearer {owner_token}"}
+    peer_id=client.get("/v1/me",headers=peer_token and {"Authorization":f"Bearer {peer_token}"}).json()["id"]
+    with SessionLocal() as db:
+        deleted=db.get(User,peer_id)
+        deleted.deleted_at=datetime.now(timezone.utc)
+        deleted.is_active=False
+        db.commit()
+    assert client.get(f"/v1/messages/{peer_id}",headers=owner).status_code==403

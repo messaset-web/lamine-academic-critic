@@ -1362,23 +1362,30 @@ def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
 @app.get("/v1/messages/{peer_id}")
 def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
-    if peer_id==user.id or not account_is_active(peer):
-        raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
-    # Serialize history reads with block/unblock and friendship mutations. This
-    # makes a completed block take effect before a concurrent read can return
-    # private conversation content.
+    if peer_id==user.id or peer is None:
+        raise HTTPException(403,"Conversation is unavailable")
+    # Serialize history reads with account deletion, block/unblock and friendship mutations.
     lock_user_pair(db,user.id,peer_id)
-    if not account_is_active(user) or not account_is_active(peer):
-        raise HTTPException(403,"Messaging requires active accounts, an accepted friendship, and no active block")
-    if is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db):
+    if not account_is_active(user):
+        raise HTTPException(401,"Account unavailable")
+    peer=db.get(User,peer_id, populate_existing=True)
+    if peer is None or is_blocked(user.id,peer_id,db):
+        raise HTTPException(403,"Conversation is unavailable")
+    conversation=((DirectMessage.sender_id==user.id)&(DirectMessage.recipient_id==peer_id)) | ((DirectMessage.sender_id==peer_id)&(DirectMessage.recipient_id==user.id))
+    if peer.deleted_at is not None:
+        # A tombstone grants read-only access solely to an already existing conversation.
+        # No friendship edge or send permission is restored.
+        if db.scalar(select(DirectMessage.id).where(conversation).limit(1)) is None:
+            raise HTTPException(403,"Conversation history is unavailable")
+    elif not account_is_active(peer) or not are_friends(user.id,peer_id,db):
         raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
-    rows=db.scalars(select(DirectMessage).where(
-        ((DirectMessage.sender_id==user.id)&(DirectMessage.recipient_id==peer_id)) |
-        ((DirectMessage.sender_id==peer_id)&(DirectMessage.recipient_id==user.id))
-    ).order_by(DirectMessage.created_at.desc(),DirectMessage.id.desc()).offset(offset).limit(limit)).all()
+    rows=db.scalars(select(DirectMessage).where(conversation)
+        .order_by(DirectMessage.created_at.desc(),DirectMessage.id.desc()).offset(offset).limit(limit)).all()
     rows=list(reversed(rows))
-    return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,"body":m.body,"created_at":m.created_at} for m in rows],"limit":limit,"offset":offset}
+    return {"items":[{"id":m.id,"sender_id":m.sender_id,"recipient_id":m.recipient_id,
+        "body":"[تم حذف محتوى الرسالة]" if (m.sender_id==peer_id and peer.deleted_at is not None) else m.body,
+        "created_at":m.created_at} for m in rows],"limit":limit,"offset":offset}
 @app.post("/v1/messages/{peer_id}",status_code=201)
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
