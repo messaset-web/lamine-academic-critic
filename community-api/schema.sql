@@ -14,6 +14,14 @@ CREATE TABLE IF NOT EXISTS community_reactions (id BIGSERIAL PRIMARY KEY,post_id
 CREATE TABLE IF NOT EXISTS community_friend_requests (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),created_at TIMESTAMPTZ NOT NULL DEFAULT now(),CHECK(sender_id<>recipient_id));
 CREATE INDEX IF NOT EXISTS ix_community_friend_requests_recipient_status ON community_friend_requests(recipient_id,status);
 CREATE INDEX IF NOT EXISTS ix_community_friend_requests_sender_status ON community_friend_requests(sender_id,status);
+-- Enforce one pending request per unordered user pair, including concurrent
+-- opposite-direction inserts. Historical accepted/rejected rows are preserved.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_community_friend_requests_pending_pair
+ON community_friend_requests (
+    (CASE WHEN sender_id < recipient_id THEN sender_id ELSE recipient_id END),
+    (CASE WHEN sender_id < recipient_id THEN recipient_id ELSE sender_id END)
+)
+WHERE status = 'pending';
 CREATE TABLE IF NOT EXISTS community_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,body VARCHAR(4000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),CHECK(sender_id<>recipient_id));
 CREATE INDEX IF NOT EXISTS ix_community_messages_sender_recipient_created ON community_messages(sender_id,recipient_id,created_at);
 CREATE INDEX IF NOT EXISTS ix_community_messages_recipient_sender_created ON community_messages(recipient_id,sender_id,created_at);
