@@ -949,3 +949,13 @@ def test_private_profile_fields_are_redacted_in_feed_comments_and_notifications(
     assert blocked_private["bio"]==""
     assert "Secret Activity Name" not in str(blocked_private)
     assert "Secret activity biography" not in str(blocked_private)
+
+    # Blocking the commenter must also hide that comment and its notification.
+    after_block_comments=client.get(
+        f"/v1/posts/{reader_post.json()['id']}/comments",headers=reader
+    )
+    assert after_block_comments.status_code==200
+    assert all(item["id"]!=comment.json()["id"] for item in after_block_comments.json()["items"])
+    assert client.post(
+        f"/v1/notifications/{activity['id']}/read",headers=reader
+    ).status_code==404
