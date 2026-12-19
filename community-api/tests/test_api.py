@@ -1635,8 +1635,8 @@ def test_session_tokens_require_complete_and_strictly_typed_claims():
 
 
 def test_private_profiles_are_excluded_from_discovery_and_social_graph():
-    private_token=register("discoverprivate@example.com","discoverprivate")
-    viewer_token=register("discoverviewer@example.com","discoverviewer")
+    private_token=register("privacyisolationwriter@example.com","privacyisolationwriter")
+    viewer_token=register("privacyisolationviewer@example.com","privacyisolationviewer")
     private={"Authorization":f"Bearer {private_token}"}
     viewer={"Authorization":f"Bearer {viewer_token}"}
     private_id=client.get("/v1/me",headers=private).json()["id"]
