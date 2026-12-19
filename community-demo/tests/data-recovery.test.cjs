@@ -300,7 +300,7 @@ test('recovery drops reports for comments that no longer exist but keeps valid c
 });
 
 
-test('account erasure removes only the demo user's data and preserves unrelated community records', () => {
+test("account erasure removes only the demo user data and preserves unrelated community records", () => {
   const values = new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   const initial = {
@@ -342,7 +342,7 @@ test('account erasure removes only the demo user's data and preserves unrelated 
   assert.equal(result.me.username, 'demo_user');
 });
 
-test('account erasure rolls back all in-memory changes when persistence fails', () => {
+test("account erasure rolls back all in-memory changes when persistence fails", () => {
   const initial = {
     me: { name: 'Writer', username: 'writer_01' }, people: [],
     posts: [{ id: 'mine', author: 'me', title: 'Mine', body: 'Keep this', visibility: 'private' }],
