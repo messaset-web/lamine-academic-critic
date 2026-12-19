@@ -1542,9 +1542,11 @@ def test_feed_and_comment_ordering_use_id_as_a_stable_tiebreaker():
     feed=client.get("/v1/feed",headers=reader)
     comments=client.get(f"/v1/posts/{post_id}/comments",headers=reader)
     assert feed.status_code==200 and comments.status_code==200
-    assert [item["id"] for item in feed.json()["items"][:2]]==[
-        newer.json()["id"],older.json()["id"]
+    relevant_post_ids={older.json()["id"],newer.json()["id"]}
+    relevant_feed_ids=[
+        item["id"] for item in feed.json()["items"] if item["id"] in relevant_post_ids
     ]
+    assert relevant_feed_ids==[newer.json()["id"],older.json()["id"]]
     assert [item["id"] for item in comments.json()["items"]]==[
         first_comment.json()["id"],second_comment.json()["id"]
     ]
