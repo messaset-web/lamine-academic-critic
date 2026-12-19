@@ -262,6 +262,27 @@ def test_notifications_are_private_and_can_be_marked_read():
     assert all(item["is_read"] for item in refreshed.json()["items"])
 
 
+
+def test_notification_pagination_is_bounded_and_normalized():
+    actor_token=register("notifypageactor@example.com","notifypageactor")
+    owner_token=register("notifypageowner@example.com","notifypageowner")
+    actor={"Authorization":f"Bearer {actor_token}"}
+    owner={"Authorization":f"Bearer {owner_token}"}
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    assert client.post(f"/v1/users/{owner_id}/follow",headers=actor).status_code==204
+
+    negative=client.get("/v1/notifications?limit=500&offset=-25",headers=owner)
+    assert negative.status_code==200
+    assert negative.json()["limit"]==100
+    assert negative.json()["offset"]==0
+    assert len(negative.json()["items"])==1
+
+    oversized=client.get("/v1/notifications?limit=1&offset=999999999",headers=owner)
+    assert oversized.status_code==200
+    assert oversized.json()["limit"]==1
+    assert oversized.json()["offset"]==10000
+    assert oversized.json()["items"]==[]
+
 def test_writer_discovery_uses_mutual_connections_and_respects_privacy():
     viewer_token=register("discoverviewer@example.com","discoverviewer")
     mutual_token=register("discovermutual@example.com","discovermutual")
