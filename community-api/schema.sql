@@ -9,3 +9,10 @@ CREATE INDEX IF NOT EXISTS ix_community_follows_followed ON community_follows(fo
 CREATE TABLE IF NOT EXISTS community_comments (id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,author_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,body VARCHAR(1000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS ix_community_comments_post ON community_comments(post_id);
 CREATE TABLE IF NOT EXISTS community_reactions (id BIGSERIAL PRIMARY KEY,post_id BIGINT NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,user_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,UNIQUE(post_id,user_id));
+
+CREATE TABLE IF NOT EXISTS community_friend_requests (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),created_at TIMESTAMPTZ NOT NULL DEFAULT now(),CHECK(sender_id<>recipient_id));
+CREATE INDEX IF NOT EXISTS ix_community_friend_requests_recipient_status ON community_friend_requests(recipient_id,status);
+CREATE INDEX IF NOT EXISTS ix_community_friend_requests_sender_status ON community_friend_requests(sender_id,status);
+CREATE TABLE IF NOT EXISTS community_messages (id BIGSERIAL PRIMARY KEY,sender_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,recipient_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,body VARCHAR(4000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),CHECK(sender_id<>recipient_id));
+CREATE INDEX IF NOT EXISTS ix_community_messages_sender_recipient_created ON community_messages(sender_id,recipient_id,created_at);
+CREATE INDEX IF NOT EXISTS ix_community_messages_recipient_sender_created ON community_messages(recipient_id,sender_id,created_at);
