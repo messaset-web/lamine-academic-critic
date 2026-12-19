@@ -674,3 +674,29 @@ def test_read_all_does_not_mark_blocked_actor_notifications_as_read():
     item=next((n for n in restored if n["id"]==notification_id),None)
     assert item is not None
     assert item["is_read"] is False
+
+def test_deleting_comment_removes_only_its_own_activity_notification():
+    author_token=register("commentcleanupauthor@example.com","commentcleanupauthor")
+    first_token=register("commentcleanupfirst@example.com","commentcleanupfirst")
+    second_token=register("commentcleanupsecond@example.com","commentcleanupsecond")
+    author={"Authorization":f"Bearer {author_token}"}
+    first={"Authorization":f"Bearer {first_token}"}
+    second={"Authorization":f"Bearer {second_token}"}
+    post=client.post("/v1/posts",headers=author,json={"body":"Keep unrelated comment activity","visibility":"public"})
+    assert post.status_code==201, post.text
+    post_id=post.json()["id"]
+    first_comment=client.post(f"/v1/posts/{post_id}/comments",headers=first,json={"body":"First comment"})
+    second_comment=client.post(f"/v1/posts/{post_id}/comments",headers=second,json={"body":"Second comment"})
+    assert first_comment.status_code==201 and second_comment.status_code==201
+    before=client.get("/v1/notifications",headers=author).json()["items"]
+    comment_notifications=[n for n in before if n["kind"]=="comment"]
+    assert len(comment_notifications)==2
+    assert all(n["object_id"]==post_id for n in comment_notifications)
+    assert {n["related_id"] for n in comment_notifications}=={first_comment.json()["id"],second_comment.json()["id"]}
+
+    deleted=client.delete(f"/v1/comments/{first_comment.json()['id']}",headers=first)
+    assert deleted.status_code==204
+    after=client.get("/v1/notifications",headers=author).json()["items"]
+    remaining=[n for n in after if n["kind"]=="comment"]
+    assert len(remaining)==1
+    assert remaining[0]["related_id"]==second_comment.json()["id"]
