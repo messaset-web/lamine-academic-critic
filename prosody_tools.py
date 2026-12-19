@@ -167,7 +167,8 @@ def _prosody_vocalization_audit(hemistich):
 def _prosody_preflight(text):
     pairs, warnings = _prosody_structure(text)
     if not pairs:
-        return None, {"error": "تعذر تحديد الشطرين. افصل الصدر عن العجز بالرمز |، أو ضع كل شطر في سطر مستقل."}
+        detail = " ".join(warnings)
+        return None, {"error": detail or "تعذر تحديد الشطرين. افصل الصدر عن العجز بالرمز |، أو ضع كل شطر في سطر مستقل."}
     audit = []
     for pair in pairs:
         sadr_audit = _prosody_vocalization_audit(pair["sadr"])
