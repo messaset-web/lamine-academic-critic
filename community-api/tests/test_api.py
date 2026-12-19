@@ -48,6 +48,18 @@ def test_production_environment_detection_is_case_and_whitespace_safe(monkeypatc
         monkeypatch.setenv("COMMUNITY_ENV",value)
         assert main.is_production_environment() is False
 
+def test_registration_stays_closed_for_normalized_production_environment(monkeypatch):
+    monkeypatch.setenv("COMMUNITY_ENV"," PRODUCTION ")
+    monkeypatch.setenv("COMMUNITY_ALLOW_UNVERIFIED_SIGNUP","true")
+    response=client.post("/v1/auth/register",json={
+        "email":"productionblocked@example.com",
+        "username":"productionblocked",
+        "display_name":"Production Blocked",
+        "password":"strong-test-password-123"
+    })
+    assert response.status_code==503
+    assert response.json()=={"detail":"Registration is disabled until email verification is configured"}
+
 def test_registration_rejects_duplicate_email_or_username_with_conflict():
     register("uniqueconflict@example.com","uniqueconflict")
     duplicate_email=client.post("/v1/auth/register",json={
