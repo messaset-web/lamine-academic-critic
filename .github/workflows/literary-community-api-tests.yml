@@ -1,0 +1,22 @@
+name: Literary community API tests
+on:
+  push:
+    branches: [feature/literary-community-real-backend]
+    paths: ['community-api/**', '.github/workflows/literary-community-api-tests.yml']
+  pull_request:
+    branches: [feature/literary-community-real-backend]
+    paths: ['community-api/**', '.github/workflows/literary-community-api-tests.yml']
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: community-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pytest httpx
+      - run: python -m compileall -q main.py
+      - run: pytest -q
