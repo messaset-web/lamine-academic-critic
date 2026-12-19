@@ -88,6 +88,21 @@ test("API mode supports user reporting, blocking, and reversible block managemen
   assert.match(mode, /لا تعود العلاقات السابقة تلقائيًا/);
 });
 
+test("API mode exposes author-only post editing and deletion controls", () => {
+  assert.match(mode, /Number\(post\.author\?\.id\) === Number\(state\.profile\.id\)/);
+  assert.match(mode, /state\.api\.updatePost\(post\.id, \{ title: nextTitle\.trim\(\), body: nextBody\.trim\(\) \}\)/);
+  assert.match(mode, /state\.api\.deletePost\(post\.id\)/);
+  assert.match(mode, /window\.confirm\("هل تريد حذف هذا المنشور نهائيًا؟"\)/);
+});
+
+test("API mode exposes author-only comment editing and deletion controls", () => {
+  assert.match(mode, /Number\(item\.author\?\.id\) === Number\(state\.profile\.id\)/);
+  assert.match(mode, /state\.api\.updateComment\(item\.id, next\.trim\(\)\)/);
+  assert.match(mode, /state\.api\.deleteComment\(item\.id\)/);
+  assert.match(mode, /window\.confirm\("هل تريد حذف تعليقك؟"\)/);
+  assert.match(mode, /comments\.append\(renderComment\(item, post\)\)/);
+});
+
 test("optional social panels cannot invalidate a successful login and feed load", () => {
   assert.match(mode, /await loadFeed\(\);\s*const optionalResults = await Promise\.allSettled/);
   assert.match(mode, /تعذر تحميل بعض الأقسام الثانوية/);
