@@ -452,7 +452,7 @@ def test_login_rejects_deactivated_accounts():
     assert client.get("/v1/me",headers={"Authorization":f"Bearer {token}"}).status_code==401
 
 
-def test_post_and_comment_mutations_are_owner_only():
+def test_post_and_comment_mutations_are_owner_only_with_author_owned_comment():
     owner_token=register("contentowner@example.com","contentowner")
     other_token=register("contentother@example.com","contentother")
     owner={"Authorization":f"Bearer {owner_token}"}
@@ -550,3 +550,17 @@ def test_moderation_queue_filters_and_paginates_and_audit_is_restricted(monkeypa
     reviewed_queue=client.get("/v1/moderation/reports?status=reviewed",headers=reporter)
     assert [item["id"] for item in reviewed_queue.json()["items"]]==[reports[0]]
     assert client.get("/v1/moderation/reports?status=unknown",headers=reporter).status_code==422
+
+
+def test_post_and_comment_creation_rejects_whitespace_only_content():
+    author_token=register("whitespaceauthor@example.com","whitespaceauthor")
+    author={"Authorization":f"Bearer {author_token}"}
+    empty_post=client.post("/v1/posts",headers=author,json={"body":"   ","visibility":"public"})
+    assert empty_post.status_code==422, empty_post.text
+    post=client.post("/v1/posts",headers=author,json={"body":"Valid post","visibility":"public"})
+    assert post.status_code==201, post.text
+    empty_comment=client.post(f"/v1/posts/{post.json()['id']}/comments",headers=author,json={"body":"   "})
+    assert empty_comment.status_code==422, empty_comment.text
+    valid_comment=client.post(f"/v1/posts/{post.json()['id']}/comments",headers=author,json={"body":"  Valid comment  "})
+    assert valid_comment.status_code==201, valid_comment.text
+    assert valid_comment.json()["body"]=="Valid comment"
