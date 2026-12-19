@@ -273,8 +273,12 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const profile = await state.api.me();
       showProfile(profile);
       $("api-password").value = "";
-      await Promise.all([loadFeed(), loadWriters(), loadFriendRequests(), loadNotifications()]);
-      message("تم الدخول وتحميل الساحة والكتّاب والطلبات والإشعارات من الخادم.");
+      await loadFeed();
+      const optionalResults = await Promise.allSettled([loadWriters(), loadFriendRequests(), loadNotifications()]);
+      const failedOptional = optionalResults.filter(result => result.status === "rejected").length;
+      message(failedOptional
+        ? "تم الدخول وتحميل الساحة. تعذر تحميل بعض الأقسام الثانوية؛ يمكنك تحديثها منفردة."
+        : "تم الدخول وتحميل الساحة والكتّاب والطلبات والإشعارات من الخادم.");
     } catch (error) {
       state.api?.clearSession();
       state.profile = null;
