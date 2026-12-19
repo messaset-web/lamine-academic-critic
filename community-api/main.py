@@ -210,6 +210,37 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
             author=db.get(User,p.author_id)
             if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(author),"created_at":p.created_at})
     return {"items":items,"limit":limit,"offset":offset}
+def can_view_profile(owner:User,viewer:User,db:Session)->bool:
+    if owner.id==viewer.id or owner.profile_visibility=="public": return True
+    if owner.profile_visibility=="private": return False
+    if owner.profile_visibility=="followers":
+        return db.scalar(select(Follow.id).where(Follow.follower_id==viewer.id,Follow.followed_id==owner.id)) is not None
+    return are_friends(viewer.id,owner.id,db)
+
+@app.get("/v1/graph/me")
+def my_social_graph(limit:int=100,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Return a bounded, privacy-filtered slice of the authenticated user's social graph."""
+    limit=max(1,min(limit,100))
+    nodes={user.id:public_user(user)}
+    edges=[]
+    outgoing=db.scalars(select(Follow).where(Follow.follower_id==user.id).order_by(Follow.id.desc()).limit(limit)).all()
+    incoming=db.scalars(select(Follow).where(Follow.followed_id==user.id).order_by(Follow.id.desc()).limit(limit)).all()
+    accepted=db.scalars(select(FriendRequest).where(FriendRequest.status=="accepted",(
+        (FriendRequest.sender_id==user.id)|(FriendRequest.recipient_id==user.id)
+    )).order_by(FriendRequest.id.desc()).limit(limit)).all()
+    def add_edge(source_id:int,target_id:int,kind:str)->None:
+        other_id=target_id if source_id==user.id else source_id
+        other=db.get(User,other_id)
+        if other and other.is_active and can_view_profile(other,user,db):
+            nodes[other.id]=public_user(other)
+            edges.append({"source":source_id,"target":target_id,"type":kind})
+    for relation in outgoing: add_edge(user.id,relation.followed_id,"following")
+    for relation in incoming: add_edge(relation.follower_id,user.id,"follower")
+    for relation in accepted:
+        friend_id=relation.recipient_id if relation.sender_id==user.id else relation.sender_id
+        add_edge(user.id,friend_id,"friend")
+    return {"nodes":list(nodes.values()),"edges":edges,"bounded":True,"limit":limit}
+
 @app.get("/v1/notifications")
 def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     limit=max(1,min(limit,100)); offset=max(0,offset)
