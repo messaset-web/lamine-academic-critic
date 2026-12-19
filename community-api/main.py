@@ -47,6 +47,7 @@ class Post(Base):
     body:Mapped[str]=mapped_column(Text)
     category:Mapped[str]=mapped_column(String(24),default="other")
     visibility:Mapped[str]=mapped_column(String(16),default="public",index=True)
+    moderation_hidden:Mapped[bool]=mapped_column(Boolean,default=False,index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Follow(Base):
     __tablename__="community_follows"
@@ -67,6 +68,7 @@ class Comment(Base):
     post_id:Mapped[int]=mapped_column(ForeignKey("community_posts.id",ondelete="CASCADE"),index=True)
     author_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
     body:Mapped[str]=mapped_column(String(1000))
+    moderation_hidden:Mapped[bool]=mapped_column(Boolean,default=False,index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class Reaction(Base):
     __tablename__="community_reactions"
@@ -187,6 +189,7 @@ def is_blocked(a:int,b:int,db:Session)->bool:
     if a==b: return False
     return db.scalar(select(Block.id).where(((Block.blocker_id==a)&(Block.blocked_id==b))|((Block.blocker_id==b)&(Block.blocked_id==a)))) is not None
 def visible(p:Post,u:User,db:Session)->bool:
+    if p.moderation_hidden and p.author_id!=u.id: return False
     if p.author_id!=u.id and is_blocked(p.author_id,u.id,db): return False
     if p.visibility=="public" or p.author_id==u.id: return True
     if p.visibility=="followers": return db.scalar(select(Follow.id).where(Follow.follower_id==u.id,Follow.followed_id==p.author_id)) is not None
@@ -407,7 +410,7 @@ def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends
     return None
 @app.post("/v1/reports",status_code=201)
 def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    """Accept a bounded user report; review actions are deliberately not exposed yet."""
+    """Accept a bounded user report for authorized moderator review."""
     now=datetime.now(timezone.utc)
     recent=db.scalar(select(func.count(Report.id)).where(
         Report.reporter_id==user.id,Report.created_at>=now-timedelta(hours=1)
@@ -437,27 +440,54 @@ def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends
     return {"id":report.id,"status":report.status,"notice":"Report received; moderator review tools are not yet available."}
 
 @app.get("/v1/moderation/reports")
-def moderation_reports(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
+def moderation_reports(status:str|None=None,limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     require_moderator(user)
+    if status is not None and status not in {"pending","reviewed","dismissed","actioned"}:
+        raise HTTPException(422,"Invalid report status")
     limit=max(1,min(limit,100)); offset=max(0,offset)
-    rows=db.scalars(select(Report).order_by(Report.created_at.desc(),Report.id.desc()).offset(offset).limit(limit)).all()
+    query=select(Report)
+    if status: query=query.where(Report.status==status)
+    rows=db.scalars(query.order_by(Report.created_at.desc(),Report.id.desc()).offset(offset).limit(limit)).all()
     return {"items":[{"id":r.id,"reporter":public_user(db.get(User,r.reporter_id)),
         "target_type":r.target_type,"target_id":r.target_id,"reason":r.reason,
         "details":r.details,"status":r.status,"created_at":r.created_at} for r in rows],
-        "limit":limit,"offset":offset}
+        "limit":limit,"offset":offset,"status":status}
+
+@app.get("/v1/moderation/reports/{report_id}/audit")
+def report_audit(report_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    require_moderator(user)
+    if not db.get(Report,report_id): raise HTTPException(404,"Report not found")
+    rows=db.scalars(select(ReportAudit).where(ReportAudit.report_id==report_id).order_by(ReportAudit.created_at.asc(),ReportAudit.id.asc())).all()
+    return {"items":[{"id":a.id,"moderator":public_user(db.get(User,a.moderator_id)),
+        "previous_status":a.previous_status,"new_status":a.new_status,"note":a.note,
+        "created_at":a.created_at} for a in rows]}
 
 @app.patch("/v1/moderation/reports/{report_id}")
 def review_report(report_id:int,data:ReportReviewIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     require_moderator(user)
-    report=db.get(Report,report_id)
+    report=db.scalar(select(Report).where(Report.id==report_id).with_for_update())
     if not report: raise HTTPException(404,"Report not found")
     if report.status!="pending": raise HTTPException(409,"Report has already been reviewed")
+    if data.status=="actioned":
+        if report.target_type=="user":
+            target=db.get(User,report.target_id)
+            if not target: raise HTTPException(409,"Reported account no longer exists")
+            if target.id==user.id: raise HTTPException(409,"A moderator cannot action their own account through a report")
+            target.is_active=False
+        elif report.target_type=="post":
+            target=db.get(Post,report.target_id)
+            if not target: raise HTTPException(409,"Reported post no longer exists")
+            target.moderation_hidden=True
+        else:
+            target=db.get(Comment,report.target_id)
+            if not target: raise HTTPException(409,"Reported comment no longer exists")
+            target.moderation_hidden=True
     previous=report.status
     report.status=data.status
     db.add(ReportAudit(report_id=report.id,moderator_id=user.id,previous_status=previous,
         new_status=data.status,note=data.note.strip()))
     db.commit(); db.refresh(report)
-    return {"id":report.id,"status":report.status}
+    return {"id":report.id,"status":report.status,"enforcement_applied":data.status=="actioned"}
 
 @app.post("/v1/users/{target_id}/block",status_code=204)
 def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
