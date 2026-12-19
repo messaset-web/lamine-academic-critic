@@ -130,3 +130,9 @@ test("writer profile navigation is shared and the detail panel can be closed saf
   assert.match(mode, /detail\.hidden = true; detail\.replaceChildren\(\)/);
   assert.match(mode, /api-writer-detail"\)\.replaceChildren\(\)/);
 });
+
+test("comment authors open privacy-aware profiles without treating comment text as markup", () => {
+  assert.match(mode, /authorLink\.addEventListener\("click", \(\) => showWriterProfile\(item\.author\?\.username\)\)/);
+  assert.match(mode, /const bodyText = document\.createTextNode\(": " \+ \(item\.body \|\| ""\)\)/);
+  assert.match(mode, /bodyText\.textContent = ": " \+ updated\.body/);
+});
