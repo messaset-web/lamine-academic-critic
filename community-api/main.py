@@ -36,10 +36,16 @@ def parse_cors_origins(raw:str)->list[str]:
     origins=[item.strip() for item in raw.split(",") if item.strip()]
     for origin in origins:
         parsed=urlsplit(origin)
-        if (origin=="*" or parsed.scheme not in ("http","https") or not parsed.netloc
+        try:
+            port=parsed.port
+        except ValueError as exc:
+            raise RuntimeError("COMMUNITY_CORS_ORIGINS must contain valid browser origins with valid ports") from exc
+        if (origin=="*" or parsed.scheme not in ("http","https") or not parsed.hostname
             or parsed.path != "" or parsed.query or parsed.fragment
-            or parsed.username is not None or parsed.password is not None):
-            raise RuntimeError("COMMUNITY_CORS_ORIGINS must contain explicit http(s) origins without paths, credentials, query strings, or wildcards")
+            or parsed.username is not None or parsed.password is not None
+            or any(ord(char)<33 or ord(char)==127 for char in origin)
+            or (port is not None and not 1 <= port <= 65535)):
+            raise RuntimeError("COMMUNITY_CORS_ORIGINS must contain explicit http(s) origins without paths, credentials, query strings, fragments, whitespace, or wildcards")
     return origins
 
 origins=parse_cors_origins(os.getenv("COMMUNITY_CORS_ORIGINS",""))
