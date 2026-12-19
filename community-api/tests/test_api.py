@@ -21,15 +21,28 @@ def test_logout_revokes_all_existing_tokens_and_new_login_works():
     token=register("logoutwriter@example.com","logoutwriter")
     headers={"Authorization":f"Bearer {token}"}
     assert client.get("/v1/me",headers=headers).status_code==200
+
+    # A second independently issued session must also be revoked by logout.
+    second_login=client.post("/v1/auth/login",json={
+        "email":"logoutwriter@example.com",
+        "password":"strong-test-password-123"
+    })
+    assert second_login.status_code==200, second_login.text
+    second_headers={"Authorization":f"Bearer {second_login.json()['access_token']}"}
+    assert client.get("/v1/me",headers=second_headers).status_code==200
+
     logged_out=client.post("/v1/auth/logout",headers=headers)
     assert logged_out.status_code==204
     assert client.get("/v1/me",headers=headers).status_code==401
+    assert client.get("/v1/me",headers=second_headers).status_code==401
+
     login=client.post("/v1/auth/login",json={"email":"logoutwriter@example.com","password":"strong-test-password-123"})
     assert login.status_code==200, login.text
     fresh_token=login.json()["access_token"]
     fresh={"Authorization":f"Bearer {fresh_token}"}
     assert client.get("/v1/me",headers=fresh).status_code==200
     assert client.get("/v1/me",headers=headers).status_code==401
+    assert client.get("/v1/me",headers=second_headers).status_code==401
 
 
 def test_accounts_posts_visibility_and_follow_flow():
