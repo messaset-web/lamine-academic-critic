@@ -298,6 +298,26 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
             return "البيت " + String(item.bayt) + ": " + sadr + " / " + ajuz;
           }).join("؛ ");
         resultBox.append(patterns);
+
+        const unresolved = audit.audit.map((item) => {
+          const sides = ["sadr", "ajuz"].map((side) => {
+            const part = item[side] || {};
+            const letters = Array.isArray(part.unresolved_unmarked_letters)
+              ? part.unresolved_unmarked_letters : [];
+            if (!letters.length) return "";
+            const label = side === "sadr" ? "الصدر" : "العجز";
+            return label + " بلا ضبط صريح: " + letters.map((entry) =>
+              String(entry.letter) + " (حرف " + String(entry.index) + ")"
+            ).join("، ");
+          }).filter(Boolean);
+          return sides.length ? "البيت " + String(item.bayt) + ": " + sides.join("؛ ") : "";
+        }).filter(Boolean);
+        if (unresolved.length) {
+          const gaps = document.createElement("p");
+          gaps.className = "source-note";
+          gaps.textContent = "مواضع تحتاج إلى ضبط لغوي قبل اعتماد التقطيع: " + unresolved.join(" | ");
+          resultBox.append(gaps);
+        }
       }
     }
   } catch (error) {
