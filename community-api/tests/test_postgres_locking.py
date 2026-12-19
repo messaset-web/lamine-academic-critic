@@ -82,6 +82,72 @@ def test_pending_friend_request_pair_index_is_unique_and_partial():
 
 
 
+def test_concurrent_duplicate_pending_reports_are_serialized_by_unique_index():
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    reporter_id = None
+    try:
+        reporter = main.User(
+            email=f"report-race-{suffix}@example.test",
+            username=f"reportrace{suffix}",
+            display_name="Report Race",
+            password_hash="test-only",
+        )
+        setup.add(reporter)
+        setup.commit()
+        reporter_id = reporter.id
+
+        barrier = threading.Barrier(2)
+        outcomes = []
+
+        def submit():
+            db = main.SessionLocal()
+            try:
+                db.add(main.Report(
+                    reporter_id=reporter_id,
+                    target_type="post",
+                    target_id=987654321,
+                    reason="spam",
+                    details="concurrent duplicate test",
+                    status="pending",
+                ))
+                barrier.wait(timeout=5)
+                db.commit()
+                outcomes.append("committed")
+            except IntegrityError:
+                db.rollback()
+                outcomes.append("conflict")
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(f"unexpected:{type(exc).__name__}:{exc}")
+            finally:
+                db.close()
+
+        threads = [threading.Thread(target=submit, daemon=True) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        assert all(not thread.is_alive() for thread in threads), "report race transactions did not finish"
+        assert sorted(outcomes) == ["committed", "conflict"]
+
+        count = setup.scalar(main.select(main.func.count(main.Report.id)).where(
+            main.Report.reporter_id == reporter_id,
+            main.Report.target_type == "post",
+            main.Report.target_id == 987654321,
+            main.Report.status == "pending",
+        ))
+        assert count == 1
+    finally:
+        try:
+            if reporter_id is not None:
+                setup.query(main.Report).filter(main.Report.reporter_id == reporter_id).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id == reporter_id).delete(synchronize_session=False)
+                setup.commit()
+        finally:
+            setup.close()
+
+
 def test_block_waits_for_inflight_follow_and_revokes_it(monkeypatch):
     suffix = uuid.uuid4().hex[:12]
     setup = main.SessionLocal()
