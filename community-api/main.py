@@ -258,7 +258,7 @@ def send_friend_request(target_id:int,db:Session=Depends(db_session),user:User=D
     )))
     if pending: raise HTTPException(409,"A pending request already exists")
     req=FriendRequest(sender_id=user.id,recipient_id=target_id,status="pending")
-    db.add(req); notify(db,target_id,user.id,"friend_request",req.id); db.commit(); db.refresh(req)
+    db.add(req); db.flush(); notify(db,target_id,user.id,"friend_request",req.id); db.commit(); db.refresh(req)
     return {"id":req.id,"status":req.status,"sender":public_user(user),"recipient":public_user(target),"created_at":req.created_at}
 @app.get("/v1/friend-requests/incoming")
 def incoming_requests(db:Session=Depends(db_session),user:User=Depends(current_user)):
@@ -290,5 +290,5 @@ def get_messages(peer_id:int,limit:int=50,db:Session=Depends(db_session),user:Us
 def send_message(peer_id:int,data:MessageIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if peer_id==user.id or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an accepted friendship")
     if not db.get(User,peer_id): raise HTTPException(404,"User not found")
-    msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)
+    msg=DirectMessage(sender_id=user.id,recipient_id=peer_id,body=data.body.strip()); db.add(msg); db.flush(); notify(db,peer_id,user.id,"message",msg.id); db.commit(); db.refresh(msg)
     return {"id":msg.id,"sender_id":msg.sender_id,"recipient_id":msg.recipient_id,"body":msg.body,"created_at":msg.created_at}
