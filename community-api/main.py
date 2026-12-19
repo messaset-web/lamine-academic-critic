@@ -345,7 +345,7 @@ def feed(limit:int=30,offset:int=0,db:Session=Depends(db_session),user:User=Depe
     for p in posts:
         if visible(p,user,db):
             author=db.get(User,p.author_id)
-            if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(author),"created_at":p.created_at})
+            if author: items.append({"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":p.created_at})
     return {"items":items,"limit":limit,"offset":offset}
 def profile_user_for_viewer(owner:User,viewer:User,db:Session)->dict:
     """Preserve profile privacy in relationship-request payloads."""
@@ -465,7 +465,7 @@ def recommended_feed(limit:int=30,db:Session=Depends(db_session),user:User=Depen
     items=[]
     for score,post,author,signals in ranked[:limit]:
         items.append({"id":post.id,"title":post.title,"body":post.body,"category":post.category,
-            "visibility":post.visibility,"author":public_user(author),"created_at":post.created_at,
+            "visibility":post.visibility,"author":profile_user_for_viewer(author,user,db),"created_at":post.created_at,
             "ranking":{"score":round(score,4),"signals":signals}})
     return {"items":items,"limit":limit,"candidate_window":200,"algorithm":"relationship-engagement-recency-v1"}
 
@@ -477,7 +477,7 @@ def list_notifications(limit:int=30,offset:int=0,db:Session=Depends(db_session),
     items=[]
     for n in rows:
         actor=db.get(User,n.actor_id) if n.actor_id is not None else None
-        items.append({"id":n.id,"kind":n.kind,"object_id":n.object_id,"related_id":n.related_id,"is_read":n.is_read,"actor":public_user(actor) if actor else None,"created_at":n.created_at})
+        items.append({"id":n.id,"kind":n.kind,"object_id":n.object_id,"related_id":n.related_id,"is_read":n.is_read,"actor":profile_user_for_viewer(actor,user,db) if actor else None,"created_at":n.created_at})
     unread=db.scalar(select(Notification.id).where(Notification.recipient_id==user.id,Notification.is_read==False,actor_is_visible).limit(1))
     return {"items":items,"has_unread":unread is not None,"limit":limit,"offset":offset}
 @app.post("/v1/notifications/{notification_id}/read",status_code=204)
@@ -632,7 +632,7 @@ def list_comments(post_id:int,limit:int=30,offset:int=0,db:Session=Depends(db_se
             continue
         author=db.get(User,comment.author_id)
         if author and author.is_active:
-            items.append({"id":comment.id,"post_id":post_id,"author":public_user(author),"body":comment.body,"created_at":comment.created_at})
+            items.append({"id":comment.id,"post_id":post_id,"author":profile_user_for_viewer(author,user,db),"body":comment.body,"created_at":comment.created_at})
     return {"items":items,"limit":limit,"offset":offset}
 
 @app.post("/v1/posts/{post_id}/comments",status_code=201)
