@@ -136,3 +136,11 @@ test("comment authors open privacy-aware profiles without treating comment text 
   assert.match(mode, /const bodyText = document\.createTextNode\(": " \+ \(item\.body \|\| ""\)\)/);
   assert.match(mode, /bodyText\.textContent = ": " \+ updated\.body/);
 });
+
+test("API mode allows reporting visible posts and comments for moderator review", async () => {
+  assert.match(mode, /buildReportForm\(targetType, targetId\)/);
+  assert.match(mode, /state\.api\.report\(\{ target_type: targetType, target_id: targetId, reason: reason\.value, details: explanation \}\)/);
+  assert.match(mode, /buildReportForm\("post", post\.id\)/);
+  assert.match(mode, /buildReportForm\("comment", item\.id\)/);
+  assert.match(mode, /لا يعني ذلك اتخاذ إجراء تلقائيًا/);
+});
