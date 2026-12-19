@@ -528,7 +528,8 @@ def register(data:RegisterIn,request:Request,db:Session=Depends(db_session)):
             raise HTTPException(503,"Account email delivery is not enabled")
     email=str(data.email).lower(); username=data.username.lower()
     email_key,ip_key=account_request_keys(email,request.client.host if request.client else "unknown")
-    enforce_account_request_limit(db,email_key,ip_key,"register")
+    if verified_signup:
+        enforce_account_request_limit(db,email_key,ip_key,"register")
     if db.scalar(select(User.id).where((User.email==email)|(User.username==username))):
         db.rollback()
         raise HTTPException(409,"Email or username is already registered")
