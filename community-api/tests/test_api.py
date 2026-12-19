@@ -1512,6 +1512,19 @@ def test_feed_and_comment_pagination_indexes_are_declared():
     assert "ix_community_comments_post_created_id" in comment_indexes
 
 
+def test_conversation_notification_and_moderation_ordering_indexes_are_declared():
+    message_indexes = {index.name for index in main.DirectMessage.__table__.indexes}
+    notification_indexes = {index.name for index in main.Notification.__table__.indexes}
+    report_indexes = {index.name for index in main.Report.__table__.indexes}
+    audit_indexes = {index.name for index in main.ReportAudit.__table__.indexes}
+    assert "ix_community_messages_sender_recipient_created_id" in message_indexes
+    assert "ix_community_messages_recipient_sender_created_id" in message_indexes
+    assert "ix_community_notifications_recipient_created_id" in notification_indexes
+    assert "ix_community_notifications_recipient_unread" in notification_indexes
+    assert "ix_community_reports_status_created_id" in report_indexes
+    assert "ix_community_report_audit_report_created_id" in audit_indexes
+
+
 
 def test_feed_and_comment_ordering_use_id_as_a_stable_tiebreaker():
     from datetime import datetime, timezone
