@@ -91,6 +91,14 @@ class ProsodyToolsTests(unittest.TestCase):
             ]
         )
 
+    def test_long_vowel_inference_requires_matching_vowel_and_word_adjacency(self):
+        for word, expected_index in (("قُولَ", 2), ("قِيلَ", 2), ("فَتَى", 3)):
+            audit = prosody_tools._prosody_vocalization_audit(word)
+            self.assertIn(expected_index, audit["inferred_long_vowel_letters"])
+        separated = prosody_tools._prosody_vocalization_audit("قَ ا")
+        self.assertEqual(separated["inferred_long_vowel_letters"], [])
+        self.assertEqual(separated["unresolved_unmarked_letters"], [{"index": 2, "letter": "ا"}])
+
     def test_pattern_consistency_compares_sadr_and_ajuz_separately(self):
         audit = [
             {"bayt": 1, "sadr": {"syllable_pattern": "⏑–⏑"}, "ajuz": {"syllable_pattern": "–⏑"}},
