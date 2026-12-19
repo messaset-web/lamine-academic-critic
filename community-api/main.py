@@ -1027,7 +1027,14 @@ def reject_friend_request(request_id:int,db:Session=Depends(db_session),user:Use
 @app.get("/v1/messages/{peer_id}")
 def get_messages(peer_id:int,limit:int=50,offset:int=0,db:Session=Depends(db_session),user:User=Depends(current_user)):
     peer=db.get(User,peer_id)
-    if peer_id==user.id or not peer or not peer.is_active or is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db): raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
+    if peer_id==user.id or not peer or not peer.is_active:
+        raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
+    # Serialize history reads with block/unblock and friendship mutations. This
+    # makes a completed block take effect before a concurrent read can return
+    # private conversation content.
+    lock_user_pair(db,user.id,peer_id)
+    if is_blocked(user.id,peer_id,db) or not are_friends(user.id,peer_id,db):
+        raise HTTPException(403,"Messaging requires an active accepted friendship and no active block")
     limit=max(1,min(limit,100)); offset=max(0,min(offset,10000))
     rows=db.scalars(select(DirectMessage).where(
         ((DirectMessage.sender_id==user.id)&(DirectMessage.recipient_id==peer_id)) |
