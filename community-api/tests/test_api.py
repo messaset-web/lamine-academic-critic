@@ -1763,6 +1763,11 @@ def test_deleted_report_target_can_be_dismissed_with_attributed_audit(monkeypatc
     deleted=client.delete(f"/v1/posts/{post_id}",headers=author)
     assert deleted.status_code==204, deleted.text
 
+    queue=client.get("/v1/moderation/reports?status=pending",headers=reporter)
+    assert queue.status_code==200, queue.text
+    queued_report=next(item for item in queue.json()["items"] if item["id"]==report_id)
+    assert queued_report["target_exists"] is False
+
     # The missing target must never be marked actioned; the moderator can still
     # close the stale report with an explicit dismissal and durable audit entry.
     actioned=client.patch(f"/v1/moderation/reports/{report_id}",headers=reporter,

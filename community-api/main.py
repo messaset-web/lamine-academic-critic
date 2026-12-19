@@ -821,9 +821,21 @@ def moderation_reports(status:str|None=None,limit:int=30,offset:int=0,db:Session
     query=select(Report)
     if status: query=query.where(Report.status==status)
     rows=db.scalars(query.order_by(Report.created_at.desc(),Report.id.desc()).offset(offset).limit(limit)).all()
+    # Resolve target existence in three bounded batch queries, not one query per
+    # report. Stale reports remain reviewable, but moderators can identify them
+    # before attempting an enforcement action.
+    target_ids={"user":set(),"post":set(),"comment":set()}
+    for report in rows:
+        target_ids[report.target_type].add(report.target_id)
+    existing_ids={
+        "user":set(db.scalars(select(User.id).where(User.id.in_(target_ids["user"]))).all()) if target_ids["user"] else set(),
+        "post":set(db.scalars(select(Post.id).where(Post.id.in_(target_ids["post"]))).all()) if target_ids["post"] else set(),
+        "comment":set(db.scalars(select(Comment.id).where(Comment.id.in_(target_ids["comment"]))).all()) if target_ids["comment"] else set(),
+    }
     return {"items":[{"id":r.id,"reporter":public_user(db.get(User,r.reporter_id)),
-        "target_type":r.target_type,"target_id":r.target_id,"reason":r.reason,
-        "details":r.details,"status":r.status,"created_at":r.created_at} for r in rows],
+        "target_type":r.target_type,"target_id":r.target_id,
+        "target_exists":r.target_id in existing_ids[r.target_type],
+        "reason":r.reason,"details":r.details,"status":r.status,"created_at":r.created_at} for r in rows],
         "limit":limit,"offset":offset,"status":status}
 
 @app.get("/v1/moderation/reports/{report_id}/audit")
