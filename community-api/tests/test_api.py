@@ -6,6 +6,7 @@ os.environ["COMMUNITY_JWT_SECRET"]="test-only-secret-that-is-at-least-32-charact
 os.environ["COMMUNITY_ALLOW_UNVERIFIED_SIGNUP"]="true"
 
 from fastapi.testclient import TestClient
+import main
 from main import Base, engine, app
 
 Base.metadata.create_all(bind=engine)
@@ -1045,3 +1046,22 @@ def test_registration_and_profile_update_reject_whitespace_only_display_names():
     })
     assert updated.status_code==422
     assert client.get("/v1/me",headers=headers).json()["display_name"]=="Displaynameowner"
+
+
+
+def test_unknown_email_login_still_performs_dummy_password_verification(monkeypatch):
+    original_verify = main.password_hash.verify
+    verified_hashes = []
+
+    def tracking_verify(password, encoded_hash):
+        verified_hashes.append(encoded_hash)
+        return original_verify(password, encoded_hash)
+
+    monkeypatch.setattr(main.password_hash, "verify", tracking_verify)
+    response = client.post("/v1/auth/login", json={
+        "email": "not-registered@example.com",
+        "password": "some-password-123"
+    })
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Incorrect email or password"
+    assert verified_hashes == [main.DUMMY_PASSWORD_HASH]
