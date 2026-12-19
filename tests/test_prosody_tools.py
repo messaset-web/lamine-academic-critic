@@ -29,7 +29,7 @@ class ProsodyToolsTests(unittest.TestCase):
 
     def test_malformed_explicit_hemistich_is_rejected_not_dropped(self):
         structure, warnings = prosody_tools._prosody_structure(
-            "صدر صحيح | عجز صحيح\\nسطر بلا فاصل"
+            "صدر صحيح | عجز صحيح\nسطر بلا فاصل"
         )
         self.assertEqual(structure, [])
         self.assertTrue(warnings)
