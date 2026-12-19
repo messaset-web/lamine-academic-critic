@@ -156,7 +156,7 @@ test("API client exposes moderator report review and audit endpoints", async () 
   const client = await readFile(new URL("../api-client.js", import.meta.url), "utf8");
   assert.match(client, /moderationReports\(\{ status, limit = 50, offset = 0 \} = \{\}\)/);
   assert.match(client, /reviewReport\(id, review\)/);
-  assert.match(client, /reportAudit\(id\)/);
+  assert.match(client, /reportAudit\(id, \{ limit = 50, offset = 0 \} = \{\}\)/);
   assert.match(mode, /api-moderation-panel/);
   assert.match(mode, /loadModerationReports\(\)/);
   assert.match(mode, /reviewModerationReport\(item\.id, "reviewed", note\.value\)/);

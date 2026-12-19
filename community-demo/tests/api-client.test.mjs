@@ -97,7 +97,7 @@ test("moderation client methods send filtered queue, review payload and audit re
   assert.equal(JSON.parse(calls[1].options.body).note, "Not a violation");
   assert.match(calls[1].url, /\/v1\/moderation\/reports\/19$/);
   assert.equal(calls[2].options.method, "GET");
-  assert.match(calls[2].url, /\/v1\/moderation\/reports\/19\/audit$/);
+  assert.match(calls[2].url, /\/v1\/moderation\/reports\/19\/audit\?limit=50&offset=0$/);
   assert.equal(calls.every(call => call.options.headers.Authorization === "Bearer " + "z".repeat(48)), true);
 });
 
