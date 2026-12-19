@@ -270,6 +270,22 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
         auditLine.textContent += " تنبيهات: " + audit.warnings.join(" ");
       }
       resultBox.append(auditLine);
+      if (audit.pattern_consistency) {
+        const consistency = document.createElement("p");
+        consistency.className = "source-note";
+        const sides = ["sadr", "ajuz"].map((side) => {
+          const item = audit.pattern_consistency[side] || {};
+          const label = side === "sadr" ? "الصدور" : "الأعجاز";
+          return label + ": " + (item.comparable_count || 0) + " نمطاً قابلاً للمقارنة، "
+            + (item.distinct_patterns || 0) + " صورة مختلفة، انتظام الصورة الغالبة "
+            + (item.regularity_ratio == null ? "غير محسوب" : Math.round(item.regularity_ratio * 100) + "%")
+            + (Array.isArray(item.irregular_bayts) && item.irregular_bayts.length
+              ? "؛ أبيات تحتاج مراجعة: " + item.irregular_bayts.join("، ") : "");
+        });
+        consistency.textContent = "مقارنة انتظام الأشطر: " + sides.join(" | ") + ". "
+          + String(audit.pattern_consistency.interpretation || "");
+        resultBox.append(consistency);
+      }
       if (Array.isArray(audit.audit) && audit.audit.length) {
         const patterns = document.createElement("p");
         patterns.className = "source-note";

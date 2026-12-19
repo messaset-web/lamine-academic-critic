@@ -151,6 +151,35 @@ def _prosody_vocalization_audit(hemistich):
     }
 
 
+def _prosody_pattern_consistency(audit):
+    """Compare repeated fully derived hemistich patterns across the poem."""
+    result = {}
+    for side in ("sadr", "ajuz"):
+        available = [
+            (item["bayt"], item[side]["syllable_pattern"])
+            for item in audit if item.get(side, {}).get("syllable_pattern")
+        ]
+        counts = {}
+        for _, pattern in available:
+            counts[pattern] = counts.get(pattern, 0) + 1
+        dominant = max(counts, key=counts.get) if counts else None
+        matching = counts.get(dominant, 0) if dominant else 0
+        result[side] = {
+            "comparable_count": len(available),
+            "distinct_patterns": len(counts),
+            "dominant_pattern": dominant,
+            "dominant_count": matching,
+            "matching_bayts": [bayt for bayt, pattern in available if pattern == dominant] if dominant else [],
+            "irregular_bayts": [bayt for bayt, pattern in available if pattern != dominant] if dominant else [],
+            "regularity_ratio": round(matching / len(available), 3) if available else None
+        }
+    result["interpretation"] = (
+        "انتظام النمط المكتوب قرينة أولية فقط، وليس تعييناً للبحر؛ "
+        "قد تغيّر الزحافات والعلل والوقف والوصل صورة المقاطع."
+    )
+    return result
+
+
 def _prosody_preflight(text):
     pairs, warnings = _prosody_structure(text)
     if not pairs:
@@ -172,7 +201,8 @@ def _prosody_preflight(text):
         "pairs": pairs,
         "audit": audit,
         "warnings": warnings,
-        "all_fully_vocalized": bool(audit) and all(item["both_fully_vocalized"] for item in audit)
+        "all_fully_vocalized": bool(audit) and all(item["both_fully_vocalized"] for item in audit),
+        "pattern_consistency": _prosody_pattern_consistency(audit)
     }, None
 
 
