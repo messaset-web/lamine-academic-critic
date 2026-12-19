@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS community_notifications (
   actor_id BIGINT REFERENCES community_users(id) ON DELETE SET NULL,
   kind VARCHAR(24) NOT NULL CHECK(kind IN ('follow','comment','like','friend_request','friend_accept','message')),
   object_id BIGINT,
+  related_id BIGINT,
   is_read BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -70,3 +71,8 @@ ALTER TABLE community_posts ADD COLUMN IF NOT EXISTS moderation_hidden BOOLEAN N
 ALTER TABLE community_comments ADD COLUMN IF NOT EXISTS moderation_hidden BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS ix_community_posts_moderation_hidden ON community_posts(moderation_hidden);
 CREATE INDEX IF NOT EXISTS ix_community_comments_moderation_hidden ON community_comments(moderation_hidden);
+
+
+-- Add a distinct comment reference while preserving object_id as the parent post ID.
+ALTER TABLE community_notifications ADD COLUMN IF NOT EXISTS related_id BIGINT;
+CREATE INDEX IF NOT EXISTS ix_community_notifications_related ON community_notifications(kind,related_id);
