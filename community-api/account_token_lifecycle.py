@@ -69,21 +69,31 @@ def consume_account_token(
     except (TypeError, ValueError):
         return None
     instant = now or datetime.now(timezone.utc)
+    # Discover the owning account without a row lock, then always lock in the
+    # same order as issuance: account first, token second. This avoids a
+    # user<->token lock-order inversion when issuance races consumption.
+    candidate = db.scalar(select(token_model).where(
+        token_model.token_digest == digest,
+        token_model.purpose == purpose,
+    ))
+    if candidate is None:
+        return None
+    user = db.scalar(
+        select(user_model).where(user_model.id == candidate.user_id)
+        .with_for_update().execution_options(populate_existing=True)
+    )
+    if user is None or not user.is_active:
+        return None
     token = db.scalar(
         select(token_model).where(
+            token_model.id == candidate.id,
             token_model.token_digest == digest,
             token_model.purpose == purpose,
-        ).with_for_update()
+        ).with_for_update().execution_options(populate_existing=True)
     )
     if token is None or token.consumed_at is not None:
         return None
     if _aware(token.expires_at) <= _aware(instant):
-        return None
-    user = db.scalar(
-        select(user_model).where(user_model.id == token.user_id)
-        .with_for_update().execution_options(populate_existing=True)
-    )
-    if user is None or not user.is_active:
         return None
     if purpose == "verify_email":
         if user.email_verified:

@@ -1743,3 +1743,70 @@ def test_post_report_rejects_reporter_suspended_while_waiting_for_quota_lock(mon
         finally:
             setup.close()
             monkeypatch.setattr(main, "lock_user", original_lock_user)
+
+
+def test_concurrent_account_token_consumption_succeeds_exactly_once():
+    """Two PostgreSQL transactions race for one token; only one may consume it."""
+    from account_token_lifecycle import issue_account_token, consume_account_token
+
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    user_id = None
+    raw = None
+    try:
+        user = main.User(
+            email=f"token-race-{suffix}@example.test",
+            username=f"tokenrace{suffix}",
+            display_name="Token Race",
+            password_hash="test-only",
+        )
+        setup.add(user)
+        setup.commit()
+        user_id = user.id
+        raw = issue_account_token(
+            setup, user, main.AccountToken, "verify_email"
+        )
+        setup.commit()
+
+        barrier = threading.Barrier(2)
+        outcomes = []
+
+        def consume():
+            db = main.SessionLocal()
+            try:
+                barrier.wait(timeout=10)
+                result = consume_account_token(
+                    db, raw, main.AccountToken, main.User, "verify_email"
+                )
+                if result is None:
+                    db.rollback()
+                    outcomes.append("rejected")
+                else:
+                    db.commit()
+                    outcomes.append("consumed")
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(f"unexpected:{type(exc).__name__}:{exc}")
+            finally:
+                db.close()
+
+        threads = [threading.Thread(target=consume, daemon=True) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        assert all(not thread.is_alive() for thread in threads), "token consumers did not finish"
+        assert sorted(outcomes) == ["consumed", "rejected"]
+        assert setup.get(main.User, user_id).email_verified is True
+    finally:
+        try:
+            if user_id is not None:
+                setup.query(main.AccountToken).filter(
+                    main.AccountToken.user_id == user_id
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(main.User.id == user_id).delete(
+                    synchronize_session=False
+                )
+                setup.commit()
+        finally:
+            setup.close()
