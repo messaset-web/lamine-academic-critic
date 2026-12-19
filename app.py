@@ -3,6 +3,7 @@ import time
 import requests
 from flask import Flask, render_template, request, jsonify, send_from_directory
 from arabic_tools import arabic_tools_bp
+from prosody_tools import prosody_bp
 from poet_identification import poet_identification_bp
 from http_safety import reject_redirect
 from longform_critic import analyze_long_work, LongFormAnalysisError
@@ -12,6 +13,7 @@ from self_monitor import start_self_monitor, get_monitor_status
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
+app.register_blueprint(prosody_bp)
 app.register_blueprint(poet_identification_bp)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES + 1024 * 1024
 start_self_monitor()

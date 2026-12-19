@@ -252,6 +252,12 @@ async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
       reviewLine.textContent = "اجتاز التقرير مرحلة مراجعة نحوية ثانية. هذا لا يعني ضمان خلوّه من الخطأ.";
       resultBox.append(reviewLine);
     }
+    if (url === "/api/prosody" && data.reviewed) {
+      const reviewLine = document.createElement("p");
+      reviewLine.className = "source-note";
+      reviewLine.textContent = "خضع التقطيع لمراجعة عروضية ثانية مستقلة. راجع مواضع التشكيل أو التشطير التي وصفها التقرير بأنها غير محسومة.";
+      resultBox.append(reviewLine);
+    }
   } catch (error) {
     resultBox.textContent = error.message || "حدث خطأ غير متوقع.";
   } finally {
@@ -282,6 +288,20 @@ if (grammarButton) {
 }
 
 
+
+
+const prosodyButton = document.getElementById("prosodyButton");
+if (prosodyButton) {
+  prosodyButton.addEventListener("click", () => {
+    const text = document.getElementById("prosodyText").value.trim();
+    const resultBox = document.getElementById("prosodyResult");
+    if (text.length < 20) {
+      resultBox.textContent = "أدخل قصيدة أو مقطعاً لا يقل عن عشرين حرفاً.";
+      return;
+    }
+    postLanguageTool("/api/prosody", {text}, prosodyButton, resultBox, "قطّع القصيدة وحدّد البحر");
+  });
+}
 
 
 // المرصد الأدبي والفكري: بحث ويب مستقل عن مسار النقد وأدوات اللغة.

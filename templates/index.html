@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='app-icon.svg') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='app-icon.svg') }}">
   <title>LAMINE ACADEMIC CRITIC | لمين مساسط</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=12">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=13">
 </head>
 <body>
   <header class="topbar">
@@ -101,11 +101,20 @@
           <button id="grammarButton" type="button">ابدأ الإعراب والمراجعة</button>
           <div id="grammarResult" class="tool-result" aria-live="polite"></div>
         </section>
+        <section class="tool-card prosody-card">
+          <span class="tool-kicker">مختبر العَروض الخليلي</span>
+          <h3>تقطيع القصيدة العمودية وتشطيرها</h3>
+          <p class="tool-note">اكتب كل بيت في سطر، وافصل الصدر عن العجز بالرمز | إن أمكن. سيُفحص كل شطر وتفعيلاته قبل ترجيح البحر.</p>
+          <label for="prosodyText">القصيدة العمودية</label>
+          <textarea id="prosodyText" class="tool-grammar" maxlength="12000" placeholder="ألا ليتَ الشبابَ يعودُ يوماً | فأخبرَهُ بما فعلَ المشيبُ"></textarea>
+          <button id="prosodyButton" type="button">قطّع القصيدة وحدّد البحر</button>
+          <div id="prosodyResult" class="tool-result" aria-live="polite"></div>
+        </section>
       </div>
     </section>
 
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=12"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=13"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
