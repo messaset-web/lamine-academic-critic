@@ -79,6 +79,16 @@ def test_profile_edit_and_visibility_rules():
     profile=client.get("/v1/users/profileowner",headers=viewer)
     assert profile.status_code==200
     assert profile.json()["bio"]=="Writer bio"
+    owner_id=client.get("/v1/me",headers=owner).json()["id"]
+    viewer_id=client.get("/v1/me",headers=viewer).json()["id"]
+    changed=client.patch("/v1/me",headers=owner,json={"display_name":"Profile Owner","bio":"Writer bio","profile_visibility":"friends"})
+    assert changed.status_code==200
+    assert client.get("/v1/users/profileowner",headers=viewer).status_code==404
+    req=client.post(f"/v1/friend-requests/{viewer_id}",headers=owner)
+    assert req.status_code==201
+    assert client.post(f"/v1/friend-requests/{req.json()['id']}/accept",headers=viewer).status_code==200
+    assert client.get("/v1/users/profileowner",headers=viewer).status_code==200
+    assert client.post(f"/v1/users/{owner_id}/follow",headers=viewer).status_code==204
 
 def test_friends_only_posts_are_hidden_until_friend_request_is_accepted():
     writer_token=register("friendswriter@example.com","friendswriter")
