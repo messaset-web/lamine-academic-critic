@@ -158,3 +158,12 @@ test("API client exposes moderator report review and audit endpoints", async () 
   assert.match(mode, /error\.status === 403/);
   assert.match(mode, /state\.api\.reportAudit\(item\.id\)/);
 });
+
+test("API mode keeps messaging contacts current after accepting a friend request", async () => {
+  assert.match(mode, /acceptFriendRequest\(item\.id\); card\.remove\(\); await loadFriends\(\)/);
+});
+
+test("notification actors link to their privacy-aware writer profiles", async () => {
+  assert.match(mode, /if \(item\.actor\?\.username\)/);
+  assert.match(mode, /showWriterProfile\(item\.actor\.username\)/);
+});
