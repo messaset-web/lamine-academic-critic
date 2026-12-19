@@ -626,7 +626,7 @@ def list_comments(post_id:int,limit:int=30,offset:int=0,db:Session=Depends(db_se
         if comment.moderation_hidden and comment.author_id!=user.id and post.author_id!=user.id:
             continue
         author=db.get(User,comment.author_id)
-        if author and author.is_active:
+        if author and author.is_active and not is_blocked(author.id,user.id,db):
             items.append({"id":comment.id,"post_id":post_id,"author":profile_user_for_viewer(author,user,db),"body":comment.body,"created_at":comment.created_at})
     return {"items":items,"limit":limit,"offset":offset}
 
