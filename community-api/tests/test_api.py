@@ -322,6 +322,7 @@ def test_writer_discovery_uses_mutual_connections_and_respects_privacy():
     private_token=register("discoverprivate@example.com","discoverprivate")
     already_token=register("discoveralready@example.com","discoveralready")
     blocked_mutual_token=register("discoverblocked@example.com","discoverblocked")
+    inactive_followed_token=register("discoverinactivefollowed@example.com","discoverinactivefollowed")
     viewer={"Authorization":f"Bearer {viewer_token}"}
     mutual={"Authorization":f"Bearer {mutual_token}"}
     shared={"Authorization":f"Bearer {shared_token}"}
@@ -329,17 +330,26 @@ def test_writer_discovery_uses_mutual_connections_and_respects_privacy():
     private={"Authorization":f"Bearer {private_token}"}
     already={"Authorization":f"Bearer {already_token}"}
     blocked_mutual={"Authorization":f"Bearer {blocked_mutual_token}"}
+    inactive_followed={"Authorization":f"Bearer {inactive_followed_token}"}
 
     viewer_id=client.get("/v1/me",headers=viewer).json()["id"]
     mutual_id=client.get("/v1/me",headers=mutual).json()["id"]
     shared_id=client.get("/v1/me",headers=shared).json()["id"]
     already_id=client.get("/v1/me",headers=already).json()["id"]
     blocked_mutual_id=client.get("/v1/me",headers=blocked_mutual).json()["id"]
+    inactive_followed_id=client.get("/v1/me",headers=inactive_followed).json()["id"]
 
     # Viewer and suggested writer follow the same literary account.
     assert client.post(f"/v1/users/{shared_id}/follow",headers=viewer).status_code==204
     assert client.post(f"/v1/users/{shared_id}/follow",headers=mutual).status_code==204
     assert client.post(f"/v1/users/{shared_id}/follow",headers=blocked_mutual).status_code==204
+    # An inactive followed account must not inflate mutual-connection metadata.
+    assert client.post(f"/v1/users/{inactive_followed_id}/follow",headers=viewer).status_code==204
+    assert client.post(f"/v1/users/{inactive_followed_id}/follow",headers=mutual).status_code==204
+    from main import SessionLocal, User
+    with SessionLocal() as db:
+        db.get(User,inactive_followed_id).is_active=False
+        db.commit()
     assert client.post(f"/v1/users/{blocked_mutual_id}/block",headers=viewer).status_code==204
     assert client.post(f"/v1/users/{already_id}/follow",headers=viewer).status_code==204
     assert client.post("/v1/posts",headers=active,json={"body":"A public literary work","category":"poetry","visibility":"public"}).status_code==201
