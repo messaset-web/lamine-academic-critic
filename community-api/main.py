@@ -100,6 +100,24 @@ class Notification(Base):
     object_id:Mapped[int|None]=mapped_column(nullable=True)
     is_read:Mapped[bool]=mapped_column(Boolean,default=False,index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
+class Report(Base):
+    __tablename__="community_reports"
+    __table_args__=(CheckConstraint("target_type IN ('user','post','comment')",name="ck_community_reports_target_type"),CheckConstraint("reason IN ('harassment','hate','spam','privacy','impersonation','other')",name="ck_community_reports_reason"),CheckConstraint("status IN ('pending','reviewed','dismissed','actioned')",name="ck_community_reports_status"))
+    id:Mapped[int]=mapped_column(primary_key=True)
+    reporter_id:Mapped[int]=mapped_column(ForeignKey("community_users.id",ondelete="CASCADE"),index=True)
+    target_type:Mapped[str]=mapped_column(String(12))
+    target_id:Mapped[int]=mapped_column(index=True)
+    reason:Mapped[str]=mapped_column(String(24))
+    details:Mapped[str]=mapped_column(String(1000),default="")
+    status:Mapped[str]=mapped_column(String(12),default="pending",index=True)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
+
+class ReportIn(BaseModel):
+    target_type:str=Field(pattern=r"^(user|post|comment)$")
+    target_id:int=Field(gt=0)
+    reason:str=Field(pattern=r"^(harassment|hate|spam|privacy|impersonation|other)$")
+    details:str=Field(default="",max_length=1000)
+
 class RegisterIn(BaseModel):
     email:EmailStr
     username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
@@ -366,6 +384,37 @@ def mark_all_notifications_read(db:Session=Depends(db_session),user:User=Depends
     for row in rows: row.is_read=True
     if rows: db.commit()
     return None
+@app.post("/v1/reports",status_code=201)
+def submit_report(data:ReportIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
+    """Accept a bounded user report; review actions are deliberately not exposed yet."""
+    now=datetime.now(timezone.utc)
+    recent=db.scalar(select(func.count(Report.id)).where(
+        Report.reporter_id==user.id,Report.created_at>=now-timedelta(hours=1)
+    )) or 0
+    if recent>=10: raise HTTPException(429,"Report limit reached; try again later")
+    if data.target_type=="user":
+        target=db.get(User,data.target_id)
+        if not target or not target.is_active or target.id==user.id or is_blocked(user.id,target.id,db):
+            raise HTTPException(404,"Report target not found")
+    elif data.target_type=="post":
+        target=db.get(Post,data.target_id)
+        if not target or target.author_id==user.id or not visible(target,user,db):
+            raise HTTPException(404,"Report target not found")
+    else:
+        target=db.get(Comment,data.target_id)
+        post=db.get(Post,target.post_id) if target else None
+        if not target or target.author_id==user.id or not post or not visible(post,user,db):
+            raise HTTPException(404,"Report target not found")
+    duplicate=db.scalar(select(Report.id).where(
+        Report.reporter_id==user.id,Report.target_type==data.target_type,
+        Report.target_id==data.target_id,Report.status=="pending"
+    ))
+    if duplicate: raise HTTPException(409,"You already submitted a pending report for this item")
+    report=Report(reporter_id=user.id,target_type=data.target_type,target_id=data.target_id,
+        reason=data.reason,details=data.details.strip())
+    db.add(report); db.commit(); db.refresh(report)
+    return {"id":report.id,"status":report.status,"notice":"Report received; moderator review tools are not yet available."}
+
 @app.post("/v1/users/{target_id}/block",status_code=204)
 def block_user(target_id:int,db:Session=Depends(db_session),user:User=Depends(current_user)):
     if target_id==user.id: raise HTTPException(400,"You cannot block yourself")
