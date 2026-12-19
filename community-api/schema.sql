@@ -35,3 +35,18 @@ CREATE INDEX IF NOT EXISTS ix_community_notifications_recipient_unread
 
 CREATE TABLE IF NOT EXISTS community_blocks (id BIGSERIAL PRIMARY KEY,blocker_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,blocked_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),UNIQUE(blocker_id,blocked_id),CHECK(blocker_id<>blocked_id));
 CREATE INDEX IF NOT EXISTS ix_community_blocks_blocked ON community_blocks(blocked_id);
+
+
+-- User-submitted reports are private intake records; no public moderator endpoints.
+CREATE TABLE IF NOT EXISTS community_reports (
+  id BIGSERIAL PRIMARY KEY,
+  reporter_id BIGINT NOT NULL REFERENCES community_users(id) ON DELETE CASCADE,
+  target_type VARCHAR(12) NOT NULL CHECK(target_type IN ('user','post','comment')),
+  target_id BIGINT NOT NULL,
+  reason VARCHAR(24) NOT NULL CHECK(reason IN ('harassment','hate','spam','privacy','impersonation','other')),
+  details VARCHAR(1000) NOT NULL DEFAULT '',
+  status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','reviewed','dismissed','actioned')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_community_reports_target ON community_reports(target_type,target_id);
+CREATE INDEX IF NOT EXISTS ix_community_reports_status_created ON community_reports(status,created_at DESC);
