@@ -1423,3 +1423,100 @@ def test_comment_report_rejects_when_parent_post_is_deleted_while_waiting_for_lo
         finally:
             setup.close()
             monkeypatch.setattr(main, "lock_user", original_lock_user)
+
+def test_user_report_rejects_target_suspended_while_waiting_for_pair_lock(monkeypatch):
+    """A user report must re-check target activity after its ordered pair lock."""
+    suffix = uuid.uuid4().hex[:12]
+    setup = main.SessionLocal()
+    reporter_id = target_id = None
+    pair_lock_started = threading.Event()
+    outcomes = []
+    original_lock_user_pair = main.lock_user_pair
+    thread = None
+    try:
+        reporter = main.User(
+            email=f"user-report-r-{suffix}@example.test",
+            username=f"userreportr{suffix}",
+            display_name="User Reporter",
+            password_hash="test-only",
+        )
+        target = main.User(
+            email=f"user-report-t-{suffix}@example.test",
+            username=f"userreportt{suffix}",
+            display_name="Report Target",
+            password_hash="test-only",
+        )
+        setup.add_all([reporter, target])
+        setup.commit()
+        reporter_id, target_id = reporter.id, target.id
+
+        # Hold the target row so the report request must wait inside its pair lock.
+        setup.execute(
+            main.select(main.User).where(main.User.id == target_id).with_for_update()
+        ).scalar_one()
+
+        def signal_pair_lock(db, first_id, second_id):
+            pair_lock_started.set()
+            return original_lock_user_pair(db, first_id, second_id)
+
+        monkeypatch.setattr(main, "lock_user_pair", signal_pair_lock)
+
+        def submit():
+            db = main.SessionLocal()
+            try:
+                actor = db.get(main.User, reporter_id)
+                main.submit_report(
+                    main.ReportIn(
+                        target_type="user",
+                        target_id=target_id,
+                        reason="harassment",
+                        details="Target suspension race",
+                    ),
+                    db,
+                    actor,
+                )
+                outcomes.append("created")
+            except main.HTTPException as exc:
+                db.rollback()
+                outcomes.append(("rejected", exc.status_code))
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(("unexpected", f"{type(exc).__name__}:{exc}"))
+            finally:
+                db.close()
+
+        thread = threading.Thread(target=submit, daemon=True)
+        thread.start()
+        assert pair_lock_started.wait(timeout=5), "user report did not attempt its pair lock"
+
+        # Commit suspension while the report waits for the target row.
+        target.is_active = False
+        setup.commit()
+
+        thread.join(timeout=10)
+        assert not thread.is_alive(), "user report transaction did not finish"
+        assert outcomes == [("rejected", 404)], outcomes
+        assert setup.scalar(main.select(main.func.count(main.Report.id)).where(
+            main.Report.reporter_id == reporter_id,
+            main.Report.target_type == "user",
+            main.Report.target_id == target_id,
+        )) == 0
+    finally:
+        if thread is not None:
+            thread.join(timeout=5)
+        try:
+            if reporter_id is not None:
+                setup.query(main.Report).filter(
+                    main.Report.reporter_id == reporter_id
+                ).delete(synchronize_session=False)
+                setup.query(main.User).filter(
+                    main.User.id == reporter_id
+                ).delete(synchronize_session=False)
+            if target_id is not None:
+                setup.query(main.User).filter(
+                    main.User.id == target_id
+                ).delete(synchronize_session=False)
+            setup.commit()
+        finally:
+            setup.close()
+            monkeypatch.setattr(main, "lock_user_pair", original_lock_user_pair)
