@@ -148,6 +148,14 @@ class Notification(Base):
     related_id:Mapped[int|None]=mapped_column(nullable=True)
     is_read:Mapped[bool]=mapped_column(Boolean,default=False,index=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),index=True)
+# Match the PostgreSQL schema's descending notification timeline index.
+Index(
+    "ix_community_notifications_recipient_created",
+    Notification.recipient_id,
+    Notification.created_at.desc(),
+    Notification.id.desc(),
+)
+
 class Report(Base):
     __tablename__="community_reports"
     __table_args__=(
