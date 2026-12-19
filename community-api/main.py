@@ -43,9 +43,62 @@ def is_production_environment()->bool:
 
 app=FastAPI(title="Literary Community API",version="0.1.0",docs_url=None if is_production_environment() else "/docs",redoc_url=None if is_production_environment() else "/redoc",openapi_url=None if is_production_environment() else "/openapi.json")
 
+API_RATE_WINDOW_MINUTES=15
+API_RATE_LIMIT_ALL=600
+API_RATE_LIMIT_WRITES=180
+
+
+def api_rate_limit_keys(remote_host:str,write_request:bool)->list[str]:
+    ip_key=hmac.new(JWT_SECRET.encode(),("api-rate-ip:"+remote_host).encode(),hashlib.sha256).hexdigest()
+    keys=[hmac.new(JWT_SECRET.encode(),("api-rate:all:"+ip_key).encode(),hashlib.sha256).hexdigest()]
+    if write_request:
+        keys.append(hmac.new(JWT_SECRET.encode(),("api-rate:write:"+ip_key).encode(),hashlib.sha256).hexdigest())
+    return keys
+
+
+def enforce_api_rate_limit(db:Session,remote_host:str,write_request:bool)->bool:
+    """Atomically enforce per-IP rolling windows; return False when the request is over quota."""
+    now=datetime.now(timezone.utc)
+    keys=api_rate_limit_keys(remote_host,write_request)
+    if db.get_bind().dialect.name=="postgresql":
+        locks={
+            int.from_bytes(hmac.new(JWT_SECRET.encode(),("api-rate-lock:"+key).encode(),hashlib.sha256).digest()[:8],"big",signed=True)
+            for key in keys
+        }
+        for lock_key in sorted(locks):
+            db.execute(sql_text("SELECT pg_advisory_xact_lock(:lock_key)"),{"lock_key":lock_key})
+    cutoff=now-timedelta(minutes=API_RATE_WINDOW_MINUTES)
+    for index,key in enumerate(keys):
+        count=db.scalar(select(func.count()).select_from(ApiRateLimit).where(
+            ApiRateLimit.bucket_key==key,ApiRateLimit.created_at>=cutoff
+        )) or 0
+        limit=API_RATE_LIMIT_ALL if index==0 else API_RATE_LIMIT_WRITES
+        if count>=limit:
+            db.rollback()
+            return False
+    db.add_all(ApiRateLimit(bucket_key=key,created_at=now) for key in keys)
+    db.execute(delete(ApiRateLimit).where(ApiRateLimit.created_at<now-timedelta(days=1)))
+    db.commit()
+    return True
+
+
 @app.middleware("http")
 async def protect_api_responses_from_caching(request, call_next):
-    """Prevent browsers and intermediary caches from retaining private API data."""
+    """Apply persistent API abuse limits and prevent caching of private responses."""
+    if request.url.path.startswith("/v1/") and SessionLocal is not None and len(JWT_SECRET)>=32:
+        remote_host=request.client.host if request.client else "unknown"
+        write_request=request.method.upper() in {"POST","PATCH","PUT","DELETE"}
+        try:
+            with SessionLocal() as rate_db:
+                allowed=enforce_api_rate_limit(rate_db,remote_host,write_request)
+        except SQLAlchemyError:
+            return JSONResponse(status_code=503,content={"detail":"API protection service is unavailable"})
+        if not allowed:
+            return JSONResponse(
+                status_code=429,
+                content={"detail":"Too many API requests. Try again later."},
+                headers={"Retry-After":str(API_RATE_WINDOW_MINUTES*60)},
+            )
     response = await call_next(request)
     if request.url.path.startswith("/v1/"):
         response.headers["Cache-Control"] = "private, no-store, max-age=0"
@@ -85,6 +138,17 @@ class LoginAttempt(Base):
     id:Mapped[int]=mapped_column(primary_key=True)
     email_key:Mapped[str]=mapped_column(String(64),nullable=False)
     ip_key:Mapped[str]=mapped_column(String(64),nullable=False)
+    created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),nullable=False)
+
+class ApiRateLimit(Base):
+    """Persistent per-IP API request windows; stores only a keyed HMAC, never raw IPs."""
+    __tablename__="community_api_rate_limits"
+    __table_args__=(
+        Index("ix_community_api_rate_limits_bucket_created","bucket_key","created_at"),
+        Index("ix_community_api_rate_limits_created","created_at"),
+    )
+    id:Mapped[int]=mapped_column(primary_key=True)
+    bucket_key:Mapped[str]=mapped_column(String(64),nullable=False)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),nullable=False)
 
 class User(Base):

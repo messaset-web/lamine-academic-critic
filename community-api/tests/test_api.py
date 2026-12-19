@@ -21,6 +21,52 @@ def register(email, username):
     assert response.status_code==201, response.text
     return response.json()["access_token"]
 
+
+def test_general_api_rate_limit_applies_to_all_api_routes_and_resets(monkeypatch):
+    from main import SessionLocal, ApiRateLimit
+
+    monkeypatch.setattr(main,"API_RATE_LIMIT_ALL",2)
+    monkeypatch.setattr(main,"API_RATE_LIMIT_WRITES",10)
+    monkeypatch.setattr(main,"API_RATE_WINDOW_MINUTES",15)
+    with SessionLocal() as db:
+        db.execute(main.delete(ApiRateLimit))
+        db.commit()
+
+    first=client.get("/v1/me")
+    second=client.get("/v1/me")
+    third=client.get("/v1/me")
+    assert first.status_code==401
+    assert second.status_code==401
+    assert third.status_code==429
+    assert third.headers["Retry-After"]=="900"
+    assert third.json()=={"detail":"Too many API requests. Try again later."}
+    assert client.get("/healthz").status_code==200
+
+    with SessionLocal() as db:
+        db.execute(main.delete(ApiRateLimit))
+        db.commit()
+
+
+def test_general_api_write_limit_is_separate_from_read_limit(monkeypatch):
+    from main import SessionLocal, ApiRateLimit
+
+    monkeypatch.setattr(main,"API_RATE_LIMIT_ALL",10)
+    monkeypatch.setattr(main,"API_RATE_LIMIT_WRITES",1)
+    with SessionLocal() as db:
+        db.execute(main.delete(ApiRateLimit))
+        db.commit()
+
+    first=client.post("/v1/auth/logout")
+    second=client.post("/v1/auth/logout")
+    assert first.status_code==401
+    assert second.status_code==429
+    assert second.headers["Retry-After"]=="900"
+
+    with SessionLocal() as db:
+        db.execute(main.delete(ApiRateLimit))
+        db.commit()
+
+
 def test_notification_related_lookup_index_matches_postgres_schema():
     indexes={index.name:tuple(column.name for column in index.columns)
              for index in main.Notification.__table__.indexes}

@@ -10,7 +10,7 @@ This service is separate from the critic app. The demo has an opt-in API mode (`
 - Verification-link resend with generic responses, replacement of prior unused tokens, request throttling, and invalidation if delivery fails.
 - Password-reset requests and confirmation with one-time, expiring tokens, generic responses, request throttling, and session revocation.
 - Password changes for authenticated users with current-password verification and session revocation.
-- Persistent database-backed throttles for login, registration, password-reset requests, and email-verification requests; this is not a general-purpose rate limiter for every API route.
+- Persistent database-backed throttles for login, registration, password-reset requests, and email-verification requests, plus general per-IP API limits on all `/v1/` routes (600 requests and 180 write requests per 15-minute window by default). Rate-limit buckets use HMAC identifiers rather than raw IP addresses; PostgreSQL advisory locks serialize concurrent checks. Health/readiness probes remain outside the user API quota.
 - Editable writer profiles with public, followers-only, friends-only, and private visibility.
 - Literary post creation and paginated feed.
 - Paginated comment reads that enforce parent-post visibility and hide moderation-hidden comments from unrelated readers.
