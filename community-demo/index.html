@@ -129,7 +129,7 @@ function buildDemoExportPayload(exportedAt=new Date().toISOString()){
   works:state.posts.filter(p=>p.author==='me').map(p=>structuredClone(p)),
   trash:state.trash.filter(p=>p.author==='me').map(p=>structuredClone(p)),
   revisions:ownedWorks.flatMap(p=>(p.revisions||[]).map(r=>({postId:p.id,title:p.title||'',revision:structuredClone(r)}))),
-  comments:state.posts.flatMap(p=>(p.comments||[]).filter(c=>c.author==='me').map(c=>({postId:p.id,postTitle:p.title||'',text:c.text,createdAt:c.createdAt||null}))),
+  comments:[...state.posts,...state.trash].flatMap(p=>(p.comments||[]).filter(c=>c.author==='me').map(c=>({postId:p.id,postTitle:p.title||'',text:c.text,createdAt:c.createdAt||null,postArchived:state.trash.some(t=>t.id===p.id)}))),
   following:state.people.filter(p=>p.following).map(p=>({name:p.name,id:p.id})),
   followers:state.people.filter(p=>p.followsMe).map(p=>({name:p.name,id:p.id})),
   friendRequests:state.friendRequests.filter(r=>r.from==='me'||r.to==='me').map(r=>structuredClone(r)),
