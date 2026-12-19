@@ -53,6 +53,28 @@ def test_general_api_rate_limit_applies_to_all_api_routes_and_resets(monkeypatch
         db.commit()
 
 
+
+def test_general_api_rate_limit_persists_only_hmac_ip_identifiers():
+    from main import SessionLocal, ApiRateLimit
+
+    remote_host="203.0.113.77"
+    keys=main.api_rate_limit_keys(remote_host,True)
+    assert len(keys)==2
+    assert all(len(key)==64 and all(ch in "0123456789abcdef" for ch in key) for key in keys)
+    assert remote_host not in repr(keys)
+
+    with SessionLocal() as db:
+        db.execute(main.delete(ApiRateLimit))
+        assert main.enforce_api_rate_limit(db,remote_host,True) is True
+
+    with SessionLocal() as db:
+        stored=db.scalars(main.select(ApiRateLimit).where(ApiRateLimit.bucket_key.in_(keys))).all()
+        assert len(stored)==2
+        assert remote_host not in repr([row.bucket_key for row in stored])
+        db.execute(main.delete(ApiRateLimit).where(ApiRateLimit.bucket_key.in_(keys)))
+        db.commit()
+
+
 def test_general_api_write_limit_is_separate_from_read_limit(monkeypatch):
     from main import SessionLocal, ApiRateLimit
 

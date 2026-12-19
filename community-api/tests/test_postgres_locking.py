@@ -1942,3 +1942,49 @@ def test_concurrent_account_deletion_is_atomic_and_preserves_report_audit_histor
             setup.commit()
         finally:
             setup.close()
+
+
+def test_concurrent_general_api_rate_limit_requests_share_one_postgres_window():
+    """PostgreSQL advisory locks prevent simultaneous requests from exceeding a shared IP quota."""
+    remote_host=f"rate-limit-race-{uuid.uuid4().hex}"
+    keys=main.api_rate_limit_keys(remote_host,False)
+    original_limit=main.API_RATE_LIMIT_ALL
+    main.API_RATE_LIMIT_ALL=1
+    barrier=threading.Barrier(2)
+    outcomes=[]
+    threads=[]
+    setup=main.SessionLocal()
+    try:
+        setup.query(main.ApiRateLimit).filter(main.ApiRateLimit.bucket_key.in_(keys)).delete(synchronize_session=False)
+        setup.commit()
+
+        def submit():
+            db=main.SessionLocal()
+            try:
+                barrier.wait(timeout=10)
+                allowed=main.enforce_api_rate_limit(db,remote_host,False)
+                outcomes.append("allowed" if allowed else "limited")
+            except Exception as exc:
+                db.rollback()
+                outcomes.append(f"unexpected:{type(exc).__name__}:{exc}")
+            finally:
+                db.close()
+
+        threads=[threading.Thread(target=submit,daemon=True) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=20)
+        assert all(not thread.is_alive() for thread in threads), "rate-limit transactions did not finish"
+        assert sorted(outcomes)==["allowed","limited"], outcomes
+        assert setup.scalar(main.select(main.func.count(main.ApiRateLimit.id)).where(
+            main.ApiRateLimit.bucket_key.in_(keys)
+        ))==1
+    finally:
+        for thread in threads:
+            thread.join(timeout=5)
+        setup.query(main.ApiRateLimit).filter(main.ApiRateLimit.bucket_key.in_(keys)).delete(synchronize_session=False)
+        setup.commit()
+        setup.close()
+        main.API_RATE_LIMIT_ALL=original_limit
+
