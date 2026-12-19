@@ -234,7 +234,9 @@ def get_profile(username:str,db:Session=Depends(db_session),viewer:User=Depends(
     return public_user(owner)
 @app.post("/v1/posts",status_code=201)
 def create_post(data:PostIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
-    p=Post(author_id=user.id,title=data.title.strip(),body=data.body.strip(),category=data.category,visibility=data.visibility)
+    body=data.body.strip()
+    if not body: raise HTTPException(422,"Post body cannot be empty")
+    p=Post(author_id=user.id,title=data.title.strip(),body=body,category=data.category,visibility=data.visibility)
     db.add(p); db.commit(); db.refresh(p)
     return {"id":p.id,"title":p.title,"body":p.body,"category":p.category,"visibility":p.visibility,"author":public_user(user),"created_at":p.created_at}
 @app.patch("/v1/posts/{post_id}")
@@ -545,7 +547,9 @@ def list_comments(post_id:int,limit:int=30,offset:int=0,db:Session=Depends(db_se
 def add_comment(post_id:int,data:CommentIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
     p=db.get(Post,post_id)
     if not p or not visible(p,user,db): raise HTTPException(404,"Post not found")
-    c=Comment(post_id=post_id,author_id=user.id,body=data.body.strip()); db.add(c); notify(db,p.author_id,user.id,"comment",post_id); db.commit(); db.refresh(c)
+    body=data.body.strip()
+    if not body: raise HTTPException(422,"Comment cannot be empty")
+    c=Comment(post_id=post_id,author_id=user.id,body=body); db.add(c); notify(db,p.author_id,user.id,"comment",post_id); db.commit(); db.refresh(c)
     return {"id":c.id,"post_id":post_id,"author":public_user(user),"body":c.body,"created_at":c.created_at}
 @app.patch("/v1/comments/{comment_id}")
 def update_comment(comment_id:int,data:CommentIn,db:Session=Depends(db_session),user:User=Depends(current_user)):
