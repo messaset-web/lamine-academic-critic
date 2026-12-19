@@ -1,0 +1,85 @@
+# Community security and privacy test matrix
+
+Status: test plan for the local prototype and acceptance criteria for a future authenticated backend.
+Scope: this document does not claim that browser-side checks are security controls. The prototype stores data in localStorage and has no real identities or server authorization.
+
+## A. Local prototype regression tests
+
+Run from the repository root:
+
+\`\`\`sh
+node --test community-demo/tests/privacy.test.cjs
+\`\`\`
+
+The tests extract the privacy helper functions from the demo page and cover:
+
+| Case | Expected result |
+|---|---|
+| Private post with comments set to everyone | A different identity cannot view or comment |
+| Followers-only post and followers-only comments | A follower can comment; a non-follower cannot |
+| Public post with comments disabled | View allowed; comment denied |
+| Owner commenting on own post | Denied by the comment helper |
+| Friends-only post viewed by a non-friend | View and comment denied |
+
+These are regression tests of prototype logic only. They do not simulate browser tampering, real HTTP requests, authenticated sessions, or database policies.
+
+## B. Required backend authorization tests
+
+Every test must be executed against a non-production database using three identities: anonymous, owner A, and unrelated user B. Add owner C where a third-party relationship is needed. Assert both returned rows and affected-row counts; a denied mutation must change zero records.
+
+| Area | Scenario | Expected result |
+|---|---|---|
+| Profiles | Anonymous reads public profile | Allowed, public fields only |
+| Profiles | User B reads followers-only profile of A without following | Denied |
+| Profiles | User B reads private profile of A | Denied |
+| Posts | Anonymous reads published public post | Allowed |
+| Posts | Anonymous reads draft/private post | Denied |
+| Posts | User B reads A's followers-only post without following | Denied |
+| Posts | User B reads A's friends-only post without friendship | Denied |
+| Posts | User B changes A's post body, visibility, owner ID, or deletion state | Denied; zero rows changed |
+| Posts | User A edits own post | Allowed |
+| Comments | User B comments on a post they cannot read | Denied even if comment policy says everyone |
+| Comments | User B comments when post is visible but comments are disabled | Denied |
+| Comments | User B edits or deletes A's comment | Denied; zero rows changed |
+| Comments | User A edits or deletes own comment | Allowed |
+| Follows | Anonymous creates a follow edge | Denied |
+| Follows | User B changes an edge owned by A | Denied |
+| Friendships | User B accepts or cancels a request not addressed to/from B | Denied |
+| Reactions | User B removes A's reaction or forges A as actor | Denied |
+| Messages | Anonymous reads any conversation | Denied |
+| Messages | User B reads a conversation between A and C | Denied |
+| Messages | User B inserts a message with a forged sender ID | Denied |
+| Messages | A and B read their own conversation | Allowed only to participants |
+| Storage | User B reads A's private object | Denied |
+| Storage | User B overwrites or deletes A's object | Denied |
+| Export | User A exports data | Only A's records and permitted shared records |
+| Export | User B requests export for A by changing an ID | Denied |
+| Deletion | User A requests account deletion | Only A's account data is deleted under documented retention rules |
+| Moderation | Ordinary user assigns self moderator/admin role | Denied |
+| Abuse controls | Anonymous or user exceeds configured rate limit | Rejected without bypassing shared limits |
+
+## C. Database and migration gates
+
+- Enable row-level security on every user-owned table before inserting user data.
+- Use deny-by-default policies and test SELECT, INSERT, UPDATE, and DELETE independently.
+- Derive owner/sender identity from the authenticated session, never from a client-supplied owner ID.
+- Use constraints for valid visibility and comment-policy values, foreign keys, uniqueness, and bounded text lengths.
+- Verify indexes for feed ordering, owner lookups, and conversation participant lookup.
+- Apply migrations to a disposable test project; test both clean install and upgrade from the previous schema.
+- Test rollback or forward-fix procedures before any production connection.
+- Confirm no service-role key, database password, or private API secret appears in browser assets, Git history, logs, or build output.
+
+## D. Privacy, resilience, and release gates
+
+- Drafts and private messages must not appear in feeds, search, previews, public caches, analytics payloads, or logs.
+- Confirm export completeness and deletion semantics, including backups and legally required retention.
+- Verify backup restoration with a real restore drill; a successful backup job alone is insufficient.
+- Test shared rate limiting across more than one application instance.
+- Simulate auth/database/storage outages and verify the literary critic routes continue working.
+- Keep the community feature flag disabled by default until all authorization tests pass.
+- Do not enable real messaging or uploads in the first text-only release.
+- Do not connect a paid provider, provision a database, or change production without explicit owner approval.
+
+## Current known boundary
+
+The live demo is a single-browser localStorage simulation. Its JavaScript checks improve consistency and prevent accidental UI exposure, but a user can alter localStorage or call browser functions directly. It is not suitable for storing confidential work, real private messages, or multiple real users until server-side authentication and database-enforced authorization exist.
