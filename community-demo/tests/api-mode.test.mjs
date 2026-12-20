@@ -12,7 +12,7 @@ test("API mode is opt-in and the existing local demo remains the default", () =>
 });
 
 test("API mode uses the isolated client and never persists the bearer token", () => {
-  assert.match(mode, /new LiteraryCommunityApi\(\{ baseUrl \}\)/);
+  assert.match(mode, /new LiteraryCommunityApi\(\{ baseUrl,\s*timeoutMs: 60000 \}\)/);
   assert.match(mode, /state\.api\.login\(/);
   assert.match(mode, /state\.api\.me\(\)/);
   assert.match(mode, /state\.api\.updateMe\(/);
