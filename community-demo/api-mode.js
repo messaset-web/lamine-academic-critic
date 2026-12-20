@@ -704,6 +704,13 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       message(error.message || "عنوان الخادم غير صالح.", true);
     }
   });
+
+  // The private Render preview is paired with the dedicated community API.
+  // Keep the endpoint public but never persist account credentials or tokens.
+  const configuredApiBase = new URLSearchParams(location.search).get("api")
+    || "https://lamine-literary-community-api.onrender.com";
+  $("api-base").value = configuredApiBase;
+  $("api-connect-form").requestSubmit();
   $("api-register-form").addEventListener("submit", async event => {
     event.preventDefault();
     if (!state.api || state.busy) return;
