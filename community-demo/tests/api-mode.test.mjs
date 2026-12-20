@@ -33,11 +33,25 @@ test("API mode loads recommended posts and renders user content as text, not HTM
   assert.match(mode, /replaceChildren\(\)/);
 });
 
-test("API mode publishes posts with the backend's exact PostIn fields", () => {
+test("API mode publishes simple public posts with an automatically derived title", () => {
   assert.match(mode, /state\.api\.createPost\(\{/);
-  assert.match(mode, /category:\s*\$\("api-post-category"\)\.value/);
-  assert.match(mode, /visibility:\s*\$\("api-post-visibility"\)\.value/);
+  assert.match(mode, /const firstLine = body\.split\(\/\\r\?\\n\/\)\.map\(line => line\.trim\(\)\)\.find\(Boolean\)/);
+  assert.match(mode, /title: firstLine\.slice\(0, 180\)/);
+  assert.match(mode, /body,\s*visibility: "public"/);
+  assert.doesNotMatch(mode, /api-post-category|api-post-visibility/);
   assert.match(mode, /await loadFeed\(\)/);
+});
+
+test("post privacy, editing and deletion remain available from the author's overflow menu", () => {
+  assert.match(mode, /privacyPost\.textContent = post\.visibility === "private" \? "جعله عاماً" : "جعله خاصاً"/);
+  assert.match(mode, /state\.api\.updatePost\(post\.id, \{ visibility: nextVisibility \}\)/);
+  assert.match(mode, /menuItems\.append\(privacyPost, editPost, deletePost\)/);
+});
+
+test("successful likes play an optional water-drop sound without blocking the like action", () => {
+  assert.match(mode, /function playWaterDrop\(\)/);
+  assert.match(mode, /await state\.api\.like\(post\.id\);[\s\S]*playWaterDrop\(\)/);
+  assert.match(mode, /catch \{ \/\* Audio is an optional enhancement/);
 });
 
 test("private-message input matches the backend 4000-character limit", () => {
