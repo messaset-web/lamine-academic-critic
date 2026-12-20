@@ -118,6 +118,38 @@ def test_resend_requires_sender_and_https_app_url():
         mail_delivery.configured_mail_sender(env)
 
 
+
+def test_brevo_api_uses_https_and_verified_sender(monkeypatch):
+    captured = {}
+    class FakeResponse:
+        status = 201
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["api_key"] = request.get_header("Api-key")
+        captured["payload"] = json.loads(request.data)
+        captured["timeout"] = timeout
+        return FakeResponse()
+    monkeypatch.setattr(mail_delivery.urllib.request, "urlopen", fake_urlopen)
+    env = {
+        "COMMUNITY_MAIL_ENABLED": "true",
+        "COMMUNITY_BREVO_API_KEY": "xkeysib_test_secret",
+        "COMMUNITY_BREVO_FROM_EMAIL": "messaset@gmail.com",
+        "COMMUNITY_BREVO_SENDER_NAME": "Lamine Literary Community",
+        "COMMUNITY_PUBLIC_APP_URL": "https://community.example.test",
+    }
+    sender = mail_delivery.configured_mail_sender(env)
+    assert isinstance(sender, mail_delivery.BrevoMailSender)
+    sender.send_account_link("writer@example.test", "verify_email", "token/secret")
+    assert captured["url"] == "https://api.brevo.com/v3/smtp/email"
+    assert captured["api_key"] == "xkeysib_test_secret"
+    assert captured["payload"]["sender"]["email"] == "messaset@gmail.com"
+    assert captured["payload"]["to"] == [{"email": "writer@example.test"}]
+    assert "#purpose=verify_email&token=token%2Fsecret" in captured["payload"]["textContent"]
+    assert "?token=" not in captured["payload"]["textContent"]
+
+
 def test_unknown_mail_purpose_is_rejected_without_network():
     sender = mail_delivery.SMTPMailSender(mail_delivery.SMTPSettings.from_env(valid_env()))
     with pytest.raises(ValueError):
