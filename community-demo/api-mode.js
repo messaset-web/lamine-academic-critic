@@ -142,6 +142,19 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     </main>`;
   const $ = id => document.getElementById(id);
   const mainNav = $("api-main-nav");
+  const topbar = document.createElement("header");
+  topbar.className = "api-topbar";
+  const brand = root.querySelector(".api-brand");
+  const globalSearch = document.createElement("input");
+  globalSearch.id = "api-global-search";
+  globalSearch.type = "search";
+  globalSearch.className = "api-global-search";
+  globalSearch.placeholder = "ابحث في المنشورات...";
+  globalSearch.setAttribute("aria-label", "ابحث في المنشورات");
+  topbar.append(brand, globalSearch, mainNav);
+  const apiCard = root.querySelector(".api-card");
+  apiCard.prepend(topbar);
+  apiCard.querySelector(":scope > .api-rule")?.remove();
   const communityPanel = $("api-community-panel");
   const communityTabs = document.createElement("nav");
   communityTabs.className = "api-community-tabs";
@@ -212,6 +225,12 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
   }
 
   buildCommunityNavigation();
+  globalSearch.addEventListener("input", () => {
+    if (!communityPanel.hidden) {
+      const activeFeed = communityStack.querySelector('[data-api-view="feed"]');
+      if (activeFeed && !activeFeed.hidden) renderFeed();
+    }
+  });
   mainNav.addEventListener("click", event => {
     const button = event.target.closest("button[data-api-main-view]");
     if (button) setMainView(button.dataset.apiMainView);
@@ -380,22 +399,29 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
   function renderFeed() {
     const feed = $("api-feed");
     feed.replaceChildren();
-    if (!state.posts.length) {
+    const query = $("api-global-search")?.value.trim().toLocaleLowerCase() || "";
+    const visiblePosts = state.posts.filter(post => {
+      if (!query) return true;
+      const searchable = [post.title, post.body, post.author?.display_name, post.author?.username]
+        .filter(Boolean).join(" ").toLocaleLowerCase();
+      return searchable.includes(query);
+    });
+    if (!visiblePosts.length) {
       const empty = document.createElement("p");
       empty.className = "api-status";
-      empty.textContent = "لا توجد منشورات ظاهرة في هذه الساحة بعد.";
+      empty.textContent = query ? "لا توجد منشورات تطابق البحث." : "لا توجد منشورات ظاهرة في هذه الساحة بعد.";
       feed.append(empty);
       return;
     }
-    for (const post of state.posts) {
+    for (const post of visiblePosts) {
       const article = document.createElement("article");
       article.className = "api-post";
       const heading = document.createElement("h3");
       heading.textContent = post.title || "نص بلا عنوان";
       const author = document.createElement("button");
       author.type = "button";
-      author.className = "api-button secondary api-author-link";
-      author.textContent = (post.author?.display_name || post.author?.username || "كاتب") + " · عرض الملف";
+      author.className = "api-author-link";
+      author.textContent = post.author?.display_name || post.author?.username || "كاتب";
       author.disabled = !post.author?.username;
       author.addEventListener("click", () => showWriterProfile(post.author?.username));
       const body = document.createElement("p");
@@ -403,10 +429,22 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       body.textContent = post.body || "";
       const actions = document.createElement("div");
       actions.className = "api-post-actions";
+      const postHead = document.createElement("div");
+      postHead.className = "api-post-head";
+      postHead.append(author);
       if (Number(post.author?.id) === Number(state.profile.id)) {
+        const menu = document.createElement("details");
+        menu.className = "api-post-menu";
+        const trigger = document.createElement("summary");
+        trigger.textContent = "⋯";
+        trigger.setAttribute("aria-label", "خيارات المنشور");
+        trigger.title = "خيارات المنشور";
+        const menuItems = document.createElement("div");
+        menuItems.className = "api-post-menu-items";
         const editPost = document.createElement("button");
-        editPost.type = "button"; editPost.className = "api-button secondary"; editPost.textContent = "تعديل المنشور";
+        editPost.type = "button"; editPost.textContent = "تعديل المنشور";
         editPost.addEventListener("click", async () => {
+          menu.open = false;
           if (state.busy) return;
           const nextTitle = window.prompt("عنوان المنشور:", post.title || "");
           if (nextTitle === null) return;
@@ -420,18 +458,22 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           finally { setBusy(false); }
         });
         const deletePost = document.createElement("button");
-        deletePost.type = "button"; deletePost.className = "api-button secondary"; deletePost.textContent = "حذف المنشور";
+        deletePost.type = "button"; deletePost.className = "danger"; deletePost.textContent = "حذف المنشور";
         deletePost.addEventListener("click", async () => {
+          menu.open = false;
           if (state.busy || !window.confirm("هل تريد حذف هذا المنشور نهائيًا؟")) return;
           setBusy(true);
           try { await state.api.deletePost(post.id); await loadFeed(); message("تم حذف المنشور."); }
           catch (error) { message(error.message || "تعذر حذف المنشور.", true); }
           finally { setBusy(false); }
         });
-        actions.append(editPost, deletePost);
+        menuItems.append(editPost, deletePost);
+        menu.append(trigger, menuItems);
+        postHead.append(menu);
       }
+
       const like = document.createElement("button");
-      like.type = "button"; like.className = "api-button secondary"; like.textContent = "إعجاب";
+      like.type = "button"; like.className = "api-post-action-button"; like.textContent = "👍 إعجاب";
       like.addEventListener("click", async () => {
         if (state.busy) return;
         setBusy(true);
@@ -440,11 +482,13 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         finally { setBusy(false); }
       });
       const commentsButton = document.createElement("button");
-      commentsButton.type = "button"; commentsButton.className = "api-button secondary"; commentsButton.textContent = "عرض التعليقات";
+      commentsButton.type = "button"; commentsButton.className = "api-post-action-button"; commentsButton.textContent = "💬 التعليقات";
       const comments = document.createElement("div");
       comments.className = "api-comments";
+      comments.hidden = true;
       const commentForm = document.createElement("form");
       commentForm.className = "api-comment-form";
+      commentForm.hidden = true;
       const commentInput = document.createElement("input");
       commentInput.type = "text";
       commentInput.maxLength = 1000;
@@ -454,7 +498,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const commentSubmit = document.createElement("button");
       commentSubmit.type = "submit";
       commentSubmit.className = "api-button secondary";
-      commentSubmit.textContent = "إرسال التعليق";
+      commentSubmit.textContent = "إرسال";
       commentForm.append(commentInput, commentSubmit);
       commentForm.addEventListener("submit", async event => {
         event.preventDefault();
@@ -471,6 +515,10 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       });
       commentsButton.addEventListener("click", async () => {
         if (state.busy) return;
+        const opening = comments.hidden;
+        comments.hidden = !opening;
+        commentForm.hidden = !opening;
+        if (!opening) return;
         setBusy(true);
         try {
           const result = await state.api.comments(post.id);
@@ -484,9 +532,22 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       });
       actions.append(like, commentsButton);
       if (Number(post.author?.id) !== Number(state.profile.id)) {
-        actions.append(buildReportForm("post", post.id));
+        const reportMenu = document.createElement("details");
+        reportMenu.className = "api-post-menu api-report-menu";
+        const reportTrigger = document.createElement("summary");
+        reportTrigger.textContent = "⋯";
+        reportTrigger.setAttribute("aria-label", "خيارات المنشور");
+        reportTrigger.title = "خيارات المنشور";
+        const reportItems = document.createElement("div");
+        reportItems.className = "api-post-menu-items";
+        const reportLabel = document.createElement("strong");
+        reportLabel.className = "api-report-label";
+        reportLabel.textContent = "الإبلاغ عن المنشور";
+        reportItems.append(reportLabel, buildReportForm("post", post.id));
+        reportMenu.append(reportTrigger, reportItems);
+        postHead.append(reportMenu);
       }
-      article.append(author, heading, body, actions, comments, commentForm);
+      article.append(postHead, heading, body, actions, comments, commentForm);
       feed.append(article);
     }
   }
