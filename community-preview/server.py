@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -55,5 +55,12 @@ async def require_preview_credentials(request: Request, call_next):
 @app.get("/healthz")
 def healthz():
     return {"status": "ok"}
+
+@app.get("/", include_in_schema=False)
+def community_home():
+    # The private preview must open the real API-backed experience, never the
+    # browser-local mock feed.
+    return RedirectResponse(url="/index.html?mode=api", status_code=307)
+
 
 app.mount("/", StaticFiles(directory=str(DEMO_DIR), html=True), name="community-preview")
