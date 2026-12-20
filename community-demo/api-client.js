@@ -8,7 +8,7 @@
  * - This module does not enable signup or connect the demo automatically.
  */
 export class LiteraryCommunityApi {
-  constructor({ baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 12000 } = {}) {
+  constructor({ baseUrl, fetchImpl = globalThis.fetch?.bind(globalThis), timeoutMs = 12000 } = {}) {
     if (!baseUrl || typeof baseUrl !== "string") throw new TypeError("baseUrl is required");
     const parsed = new URL(baseUrl, globalThis.location?.origin || "http://localhost");
     const local = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
