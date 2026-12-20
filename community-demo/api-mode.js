@@ -100,14 +100,10 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         </section>
         <section id="api-community-panel" hidden>
           <div class="api-rule"></div><h2>ساحة الكتاب</h2>
-          <form id="api-post-form">
-            <label for="api-post-title">عنوان النص (اختياري)</label><input id="api-post-title" maxlength="180" placeholder="عنوان النص">
-            <label for="api-post-body">اكتب نصك</label><textarea id="api-post-body" rows="5" maxlength="20000" required placeholder="شارك قصيدة أو قراءة أو فكرة أدبية..."></textarea>
-            <div class="api-post-options">
-              <label for="api-post-category">التصنيف</label><select id="api-post-category"><option value="poetry">شعر</option><option value="criticism">نقد</option><option value="prose">نثر</option><option value="thought">فكرة</option><option value="other">أخرى</option></select>
-              <label for="api-post-visibility">من يستطيع القراءة؟</label><select id="api-post-visibility"><option value="public">عام</option><option value="followers">المتابعون</option><option value="friends">الأصدقاء</option><option value="private">خاص</option></select>
-            </div>
-            <button class="api-button" type="submit">نشر النص</button>
+          <form id="api-post-form" class="api-glass-composer">
+            <label class="api-composer-label" for="api-post-body">مساحة الكتابة</label>
+            <textarea id="api-post-body" rows="5" maxlength="20000" required placeholder="اكتب أو ألصق نصك هنا…"></textarea>
+            <div class="api-composer-footer"><span>سيكون منشورك عاماً افتراضياً</span><button class="api-button" type="submit">نشر</button></div>
           </form>
           <div class="api-profile-head"><h2>المنشورات</h2><button id="api-refresh-feed" class="api-button secondary" type="button">تحديث الساحة</button></div>
           <div id="api-feed" aria-live="polite"></div>
@@ -396,6 +392,26 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       detail.append(notice, close);
     } finally { setBusy(false); }
   }
+  function playWaterDrop() {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      const context = new AudioContextClass();
+      const now = context.currentTime;
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(1050, now);
+      oscillator.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.045, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+      oscillator.connect(gain); gain.connect(context.destination);
+      oscillator.start(now); oscillator.stop(now + 0.2);
+      oscillator.addEventListener("ended", () => context.close(), { once: true });
+    } catch { /* Audio is an optional enhancement; liking must still work silently. */ }
+  }
+
   function renderFeed() {
     const feed = $("api-feed");
     feed.replaceChildren();
@@ -417,7 +433,8 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       const article = document.createElement("article");
       article.className = "api-post";
       const heading = document.createElement("h3");
-      heading.textContent = post.title || "نص بلا عنوان";
+      heading.textContent = post.title || "";
+      heading.hidden = !post.title;
       const author = document.createElement("button");
       author.type = "button";
       author.className = "api-author-link";
@@ -441,6 +458,21 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         trigger.title = "خيارات المنشور";
         const menuItems = document.createElement("div");
         menuItems.className = "api-post-menu-items";
+        const privacyPost = document.createElement("button");
+        privacyPost.type = "button";
+        privacyPost.textContent = post.visibility === "private" ? "جعله عاماً" : "جعله خاصاً";
+        privacyPost.addEventListener("click", async () => {
+          menu.open = false;
+          if (state.busy) return;
+          const nextVisibility = post.visibility === "private" ? "public" : "private";
+          setBusy(true);
+          try {
+            await state.api.updatePost(post.id, { visibility: nextVisibility });
+            await loadFeed();
+            message(nextVisibility === "private" ? "أصبح المنشور خاصاً." : "أصبح المنشور عاماً.");
+          } catch (error) { message(error.message || "تعذر تغيير خصوصية المنشور.", true); }
+          finally { setBusy(false); }
+        });
         const editPost = document.createElement("button");
         editPost.type = "button"; editPost.textContent = "تعديل المنشور";
         editPost.addEventListener("click", async () => {
@@ -467,7 +499,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           catch (error) { message(error.message || "تعذر حذف المنشور.", true); }
           finally { setBusy(false); }
         });
-        menuItems.append(editPost, deletePost);
+        menuItems.append(privacyPost, editPost, deletePost);
         menu.append(trigger, menuItems);
         postHead.append(menu);
       }
@@ -477,7 +509,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       like.addEventListener("click", async () => {
         if (state.busy) return;
         setBusy(true);
-        try { await state.api.like(post.id); like.textContent = "أُعجبك"; like.disabled = true; message("تم تسجيل إعجابك."); }
+        try { await state.api.like(post.id); like.textContent = "أُعجبك"; like.classList.add("is-liked"); playWaterDrop(); message("تم تسجيل إعجابك."); }
         catch (error) { message(error.message || "تعذر تسجيل الإعجاب.", true); }
         finally { setBusy(false); }
       });
@@ -1054,11 +1086,11 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     if (!state.api?.authenticated || state.busy || !body) return;
     setBusy(true); message("جارٍ نشر النص…");
     try {
+      const firstLine = body.split(/\\r?\\n/).map(line => line.trim()).find(Boolean) || "";
       await state.api.createPost({
-        title: $("api-post-title").value.trim(),
+        title: firstLine.slice(0, 180),
         body,
-        category: $("api-post-category").value,
-        visibility: $("api-post-visibility").value
+        visibility: "public"
       });
       $("api-post-form").reset();
       await loadFeed();
