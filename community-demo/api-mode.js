@@ -403,10 +403,22 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       body.textContent = post.body || "";
       const actions = document.createElement("div");
       actions.className = "api-post-actions";
+      const postHead = document.createElement("div");
+      postHead.className = "api-post-head";
+      postHead.append(author);
       if (Number(post.author?.id) === Number(state.profile.id)) {
+        const menu = document.createElement("details");
+        menu.className = "api-post-menu";
+        const trigger = document.createElement("summary");
+        trigger.textContent = "⋯";
+        trigger.setAttribute("aria-label", "خيارات المنشور");
+        trigger.title = "خيارات المنشور";
+        const menuItems = document.createElement("div");
+        menuItems.className = "api-post-menu-items";
         const editPost = document.createElement("button");
-        editPost.type = "button"; editPost.className = "api-button secondary"; editPost.textContent = "تعديل المنشور";
+        editPost.type = "button"; editPost.textContent = "تعديل المنشور";
         editPost.addEventListener("click", async () => {
+          menu.open = false;
           if (state.busy) return;
           const nextTitle = window.prompt("عنوان المنشور:", post.title || "");
           if (nextTitle === null) return;
@@ -420,16 +432,20 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
           finally { setBusy(false); }
         });
         const deletePost = document.createElement("button");
-        deletePost.type = "button"; deletePost.className = "api-button secondary"; deletePost.textContent = "حذف المنشور";
+        deletePost.type = "button"; deletePost.className = "danger"; deletePost.textContent = "حذف المنشور";
         deletePost.addEventListener("click", async () => {
+          menu.open = false;
           if (state.busy || !window.confirm("هل تريد حذف هذا المنشور نهائيًا؟")) return;
           setBusy(true);
           try { await state.api.deletePost(post.id); await loadFeed(); message("تم حذف المنشور."); }
           catch (error) { message(error.message || "تعذر حذف المنشور.", true); }
           finally { setBusy(false); }
         });
-        actions.append(editPost, deletePost);
+        menuItems.append(editPost, deletePost);
+        menu.append(trigger, menuItems);
+        postHead.append(menu);
       }
+
       const like = document.createElement("button");
       like.type = "button"; like.className = "api-button secondary"; like.textContent = "إعجاب";
       like.addEventListener("click", async () => {
@@ -486,7 +502,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       if (Number(post.author?.id) !== Number(state.profile.id)) {
         actions.append(buildReportForm("post", post.id));
       }
-      article.append(author, heading, body, actions, comments, commentForm);
+      article.append(postHead, heading, body, actions, comments, commentForm);
       feed.append(article);
     }
   }
