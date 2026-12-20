@@ -692,7 +692,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     event.preventDefault();
     try {
       const baseUrl = $("api-base").value.trim();
-      state.api = new LiteraryCommunityApi({ baseUrl });
+      state.api = new LiteraryCommunityApi({ baseUrl, timeoutMs: 60000 });
       $("api-connection").textContent = "تم التحقق من صيغة العنوان فقط. أدخل بيانات الدخول لاختبار الاتصال الفعلي.";
       $("api-login-panel").hidden = false;
       $("api-profile-panel").hidden = true;
