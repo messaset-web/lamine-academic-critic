@@ -8,6 +8,10 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       <section class="api-card">
         <header class="api-brand"><span class="api-seal">م</span><div><strong>LAMINE ACADEMIC CRITIC</strong><small>مساحة الكاتب التجريبية · اتصال مباشر بالخادم</small></div></header>
         <div class="api-rule"></div>
+        <nav class="api-main-nav" id="api-main-nav" aria-label="التنقل الرئيسي" hidden>
+          <button type="button" class="active" data-api-main-view="community">الساحة الأدبية</button>
+          <button type="button" data-api-main-view="profile">ملفي الشخصي</button>
+        </nav>
         <h1>الدخول إلى الملتقى الأدبي</h1>
         <p class="api-intro">وضع تجريبي مستقل. لا تُحفظ كلمة المرور أو جلسة الدخول في التخزين المحلي؛ تنتهي الجلسة عند تحديث الصفحة أو إغلاقها.</p>
         <form id="api-connect-form">
@@ -137,6 +141,89 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
       </section>
     </main>`;
   const $ = id => document.getElementById(id);
+  const mainNav = $("api-main-nav");
+  const communityPanel = $("api-community-panel");
+  const communityTabs = document.createElement("nav");
+  communityTabs.className = "api-community-tabs";
+  communityTabs.setAttribute("aria-label", "خدمات الملتقى");
+  const communityStack = document.createElement("div");
+  communityStack.className = "api-view-stack";
+  const communitySide = document.createElement("aside");
+  communitySide.className = "api-side-rail";
+  const sideCard = document.createElement("section");
+  sideCard.className = "api-side-card";
+  sideCard.innerHTML = '<span class="side-kicker">LAMINE · LITERARY SPACE</span><h3>مساحة تتّسع للكلمة</h3><p>هنا تلتقي النصوص بأصحابها. اختر الخدمة التي تحتاجها، واترك للقراءة مساحتها.</p><div class="api-side-ornament"></div><p>الملتقى فضاء للحوار الأدبي، واحترام الكاتب، وحرية النص.</p>';
+  communitySide.append(sideCard);
+
+  function makeCommunityView(id, label, nodes) {
+    const panel = document.createElement("section");
+    panel.className = "api-view-panel";
+    panel.dataset.apiView = id;
+    panel.hidden = true;
+    nodes.filter(Boolean).forEach(node => panel.append(node));
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.dataset.apiCommunityView = id;
+    communityTabs.append(button);
+    communityStack.append(panel);
+    return panel;
+  }
+
+  function buildCommunityNavigation() {
+    const heading = communityPanel.querySelector(":scope > h2");
+    const postForm = $("api-post-form");
+    const feedHeading = postForm?.nextElementSibling;
+    const feed = $("api-feed");
+    const social = communityPanel.querySelector(".api-social-tools");
+    if (!heading || !postForm || !feedHeading || !feed || !social) return;
+    const nodes = Array.from(social.children);
+    if (nodes.length < 16) return;
+    makeCommunityView("feed", "الساحة", [postForm, feedHeading, feed]);
+    makeCommunityView("writers", "اكتشاف الكتّاب", [nodes[0], nodes[1], nodes[2]]);
+    makeCommunityView("relations", "الأصدقاء والحظر", [nodes[3], nodes[4], nodes[5], nodes[6]]);
+    makeCommunityView("messages", "الرسائل", [nodes[7], nodes[8], nodes[9], nodes[10], nodes[11]]);
+    makeCommunityView("notifications", "الإشعارات", [nodes[12], nodes[13], nodes[14], nodes[15]]);
+    social.remove();
+    communityPanel.replaceChildren(heading, communityTabs, communityStack, communitySide);
+    setCommunityView("feed");
+  }
+
+  function setCommunityView(view) {
+    communityStack.querySelectorAll(".api-view-panel").forEach(panel => {
+      panel.hidden = panel.dataset.apiView !== view;
+    });
+    communityTabs.querySelectorAll("button[data-api-community-view]").forEach(button => {
+      const active = button.dataset.apiCommunityView === view;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-current", active ? "page" : "false");
+    });
+  }
+
+  function setMainView(view) {
+    const showProfile = view === "profile";
+    $("api-profile-panel").hidden = !showProfile;
+    $("api-community-panel").hidden = showProfile;
+    mainNav.querySelectorAll("button[data-api-main-view]").forEach(button => {
+      const active = button.dataset.apiMainView === view;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-current", active ? "page" : "false");
+    });
+  }
+
+  buildCommunityNavigation();
+  mainNav.addEventListener("click", event => {
+    const button = event.target.closest("button[data-api-main-view]");
+    if (button) setMainView(button.dataset.apiMainView);
+  });
+  communityTabs.addEventListener("click", event => {
+    const button = event.target.closest("button[data-api-community-view]");
+    if (button) setCommunityView(button.dataset.apiCommunityView);
+  });
+  communitySide.addEventListener("click", event => {
+    const button = event.target.closest("button[data-api-community-view]");
+    if (button) setCommunityView(button.dataset.apiCommunityView);
+  });
   const fragment = new URLSearchParams(location.hash.slice(1));
   const fragmentPurpose = fragment.get("purpose");
   const fragmentToken = fragment.get("token");
@@ -171,8 +258,9 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     $("api-bio").value = profile.bio || "";
     $("api-visibility").value = profile.profile_visibility || "public";
     $("api-login-panel").hidden = true;
-    $("api-profile-panel").hidden = false;
-    $("api-community-panel").hidden = false;
+    root.querySelector(".api-card")?.classList.add("is-authenticated");
+    mainNav.hidden = false;
+    setMainView("community");
   }
   function buildReportForm(targetType, targetId) {
     const form = document.createElement("form");
@@ -260,6 +348,8 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     if (!username || state.busy) return;
     const detail = $("api-writer-detail");
     if (!detail) return;
+    setMainView("community");
+    setCommunityView("writers");
     setBusy(true);
     detail.replaceChildren();
     const loading = document.createElement("p");
@@ -861,7 +951,9 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         bio: $("api-bio").value.trim(),
         profile_visibility: $("api-visibility").value
       });
-      showProfile(profile); message("حُفظ الملف الشخصي في الخادم.");
+      showProfile(profile);
+      setMainView("profile");
+      message("حُفظ الملف الشخصي في الخادم.");
     } catch (error) { message(error.message || "تعذر حفظ الملف الشخصي.", true); }
     finally { setBusy(false); }
   });
