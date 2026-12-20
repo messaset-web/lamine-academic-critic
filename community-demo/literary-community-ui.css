@@ -107,3 +107,7 @@ body{background:radial-gradient(ellipse at 12% 0%,rgba(220,205,177,.55),transpar
   .api-card footer{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.api-button,.api-main-nav button,.api-community-tabs button{transition:none}}
+
+#api-community-panel[hidden],#api-profile-panel[hidden],.api-view-panel[hidden],#api-moderation-panel[hidden]{display:none!important}
+.api-card.is-authenticated #api-connect-form,.api-card.is-authenticated #api-connection{display:none!important}
+.api-card.is-authenticated #api-message{grid-column:1/-1}
