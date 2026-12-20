@@ -99,6 +99,44 @@ class ResendMailSender:
 
 
 @dataclass(frozen=True, slots=True)
+class BrevoSettings:
+    api_key: str
+    sender_email: str
+    sender_name: str
+    public_app_url: str
+
+    @classmethod
+    def from_env(cls, environ: dict[str, str] | None = None) -> "BrevoSettings":
+        env = os.environ if environ is None else environ
+        required = ("COMMUNITY_BREVO_API_KEY", "COMMUNITY_BREVO_FROM_EMAIL", "COMMUNITY_PUBLIC_APP_URL")
+        missing = [key for key in required if not env.get(key, "").strip()]
+        if missing:
+            raise MailConfigurationError("Brevo email settings are incomplete")
+        public_url = env["COMMUNITY_PUBLIC_APP_URL"].strip().rstrip("/")
+        parsed = urlsplit(public_url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
+            raise MailConfigurationError("Public application URL must be an HTTPS origin or base path")
+        return cls(env["COMMUNITY_BREVO_API_KEY"].strip(), env["COMMUNITY_BREVO_FROM_EMAIL"].strip(), env.get("COMMUNITY_BREVO_SENDER_NAME", "Literary Community").strip() or "Literary Community", public_url)
+
+
+class BrevoMailSender:
+    def __init__(self, settings: BrevoSettings):
+        self.settings = settings
+
+    def send_account_link(self, recipient: str, purpose: str, raw_token: str) -> None:
+        subject, body = _account_message(self.settings.public_app_url, recipient, purpose, raw_token)
+        payload = json.dumps({"sender": {"name": self.settings.sender_name, "email": self.settings.sender_email}, "to": [{"email": recipient}], "subject": subject, "textContent": body}).encode("utf-8")
+        request = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=payload, headers={"api-key": self.settings.api_key, "Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                if not 200 <= response.status < 300:
+                    raise RuntimeError(f"Brevo API returned HTTP {response.status}")
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"Brevo API returned HTTP {exc.code}") from None
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Brevo API connection failed: {type(exc.reason).__name__}") from None
+
+@dataclass(frozen=True, slots=True)
 class SMTPSettings:
     host: str
     port: int
@@ -180,6 +218,8 @@ def configured_mail_sender(environ: dict[str, str] | None = None) -> MailSender 
     env = os.environ if environ is None else environ
     if not mail_enabled(env):
         return None
+    if env.get("COMMUNITY_BREVO_API_KEY", "").strip():
+        return BrevoMailSender(BrevoSettings.from_env(env))
     if env.get("COMMUNITY_RESEND_API_KEY", "").strip():
         return ResendMailSender(ResendSettings.from_env(env))
     return SMTPMailSender(SMTPSettings.from_env(env))
