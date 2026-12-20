@@ -1086,7 +1086,7 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     if (!state.api?.authenticated || state.busy || !body) return;
     setBusy(true); message("جارٍ نشر النص…");
     try {
-      const firstLine = body.split(/\\r?\\n/).map(line => line.trim()).find(Boolean) || "";
+      const firstLine = body.split(/\r?\n/).map(line => line.trim()).find(Boolean) || "";
       await state.api.createPost({
         title: firstLine.slice(0, 180),
         body,
