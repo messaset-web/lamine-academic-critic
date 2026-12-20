@@ -348,6 +348,8 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
     if (!username || state.busy) return;
     const detail = $("api-writer-detail");
     if (!detail) return;
+    setMainView("community");
+    setCommunityView("writers");
     setBusy(true);
     detail.replaceChildren();
     const loading = document.createElement("p");
@@ -949,7 +951,9 @@ if (new URLSearchParams(location.search).get("mode") === "api") {
         bio: $("api-bio").value.trim(),
         profile_visibility: $("api-visibility").value
       });
-      showProfile(profile); message("حُفظ الملف الشخصي في الخادم.");
+      showProfile(profile);
+      setMainView("profile");
+      message("حُفظ الملف الشخصي في الخادم.");
     } catch (error) { message(error.message || "تعذر حفظ الملف الشخصي.", true); }
     finally { setBusy(false); }
   });
