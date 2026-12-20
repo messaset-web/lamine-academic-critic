@@ -1,4 +1,6 @@
 import sys
+import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -58,24 +60,12 @@ def test_message_contains_fragment_token_not_query_parameter(monkeypatch):
     class FakeSMTP:
         def __init__(self, host, port, timeout):
             captured["connection"] = (host, port, timeout)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def ehlo(self):
-            pass
-
-        def starttls(self, context):
-            captured["tls"] = context
-
-        def login(self, username, password):
-            captured["login"] = (username, password)
-
-        def send_message(self, message):
-            captured["message"] = message
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def ehlo(self): pass
+        def starttls(self, context): captured["tls"] = context
+        def login(self, username, password): captured["login"] = (username, password)
+        def send_message(self, message): captured["message"] = message
 
     monkeypatch.setattr(mail_delivery.smtplib, "SMTP", FakeSMTP)
     sender = mail_delivery.SMTPMailSender(mail_delivery.SMTPSettings.from_env(valid_env()))
@@ -87,6 +77,45 @@ def test_message_contains_fragment_token_not_query_parameter(monkeypatch):
     assert message["To"] == "writer@example.test"
     assert captured["tls"] is not None
     assert captured["login"] == ("mailer", "test-secret")
+
+
+def test_resend_api_uses_https_and_keeps_token_in_fragment(monkeypatch):
+    captured = {}
+    class FakeResponse:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["auth"] = request.get_header("Authorization")
+        captured["payload"] = json.loads(request.data)
+        captured["timeout"] = timeout
+        return FakeResponse()
+    monkeypatch.setattr(mail_delivery.urllib.request, "urlopen", fake_urlopen)
+    env = {
+        "COMMUNITY_MAIL_ENABLED": "true",
+        "COMMUNITY_RESEND_API_KEY": "re_test_secret",
+        "COMMUNITY_RESEND_FROM_EMAIL": "Literary Community <noreply@example.test>",
+        "COMMUNITY_PUBLIC_APP_URL": "https://community.example.test",
+    }
+    sender = mail_delivery.configured_mail_sender(env)
+    assert isinstance(sender, mail_delivery.ResendMailSender)
+    sender.send_account_link("writer@example.test", "verify_email", "token/secret")
+    assert captured["url"] == "https://api.resend.com/emails"
+    assert captured["auth"] == "Bearer re_test_secret"
+    assert captured["payload"]["to"] == ["writer@example.test"]
+    assert "#purpose=verify_email&token=token%2Fsecret" in captured["payload"]["text"]
+    assert "?token=" not in captured["payload"]["text"]
+
+
+def test_resend_requires_sender_and_https_app_url():
+    env = {
+        "COMMUNITY_MAIL_ENABLED": "true",
+        "COMMUNITY_RESEND_API_KEY": "re_test",
+        "COMMUNITY_PUBLIC_APP_URL": "https://community.example.test",
+    }
+    with pytest.raises(mail_delivery.MailConfigurationError):
+        mail_delivery.configured_mail_sender(env)
 
 
 def test_unknown_mail_purpose_is_rejected_without_network():
