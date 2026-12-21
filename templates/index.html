@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='app-icon.svg') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='app-icon.svg') }}">
   <title>LAMINE ACADEMIC CRITIC | لمين مساسط</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=14">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
 </head>
 <body>
   <header class="topbar">
@@ -63,6 +63,18 @@
       <p class="memory-description">احفظ النصوص وتقاريرها لإعادة فتحها ومراجعتها لاحقاً. تُخزّن هذه الذاكرة على جهازك وفي هذا المتصفح فقط، ولا تُرفع إلى الخادم.</p>
       <p id="memoryStatus" class="memory-status" role="status" aria-live="polite"></p>
       <div id="memoryList" class="memory-list" aria-live="polite"></div>
+      <div class="memory-compare">
+        <h3>مقارنة نقدية بين نصين</h3>
+        <p>اختر عملين من أرشيفك. عند الضغط على المقارنة يُرسل النصان إلى Gemini عبر الخادم لإعداد دراسة مقارنة؛ لا تُرسل النصوص قبل طلبك.</p>
+        <div class="memory-compare-controls">
+          <div><label for="compareFirst">النص الأول</label><select id="compareFirst"><option value="">اختر النص الأول</option></select></div>
+          <div><label for="compareSecond">النص الثاني</label><select id="compareSecond"><option value="">اختر النص الثاني</option></select></div>
+          <button id="compareSaved" class="secondary" type="button" disabled>ابدأ المقارنة</button>
+        </div>
+        <div id="compareLoading" class="research-loading hidden" aria-live="polite"><div class="spinner"></div><div><strong>تُبنى المقارنة النقدية...</strong><p>تُفحص الشواهد في كل نص على حدة.</p></div></div>
+        <p id="compareError" class="error" role="alert"></p>
+        <article id="compareReport" class="report hidden"></article>
+      </div>
     </section>
   </main>
 
@@ -121,7 +133,7 @@
     </section>
 
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=15"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=16"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
