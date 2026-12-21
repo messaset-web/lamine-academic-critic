@@ -289,3 +289,45 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .quick-access-arrow{color:#f0cc7b}
 .quick-access-empty{margin:8px 2px;color:#f0d9ad;font-size:12px}
 @media(max-width:600px){.quick-access-trigger{margin-inline-start:auto;padding:7px 10px;font-size:11px}.quick-access-trigger kbd{display:none}.quick-access-panel{inset:66px 0 auto;padding:8px}.quick-access-inner{padding:11px}.quick-access-results{max-height:58vh}}
+
+
+/* Quiet water atmosphere — preserves the existing interface layout and palette. */
+body{isolation:isolate;position:relative;overflow-x:hidden}
+body::before,body::after{content:"";position:fixed;inset:-28%;z-index:-1;pointer-events:none;will-change:transform,background-position}
+body::before{
+  opacity:.52;
+  background:
+    radial-gradient(ellipse 34% 19% at 18% 28%,#69c8bd25 0%,#69c8bd12 34%,transparent 72%),
+    radial-gradient(ellipse 28% 17% at 76% 68%,#7edbd01e 0%,#7edbd00d 42%,transparent 74%),
+    radial-gradient(ellipse 20% 12% at 55% 18%,#d5f4e915 0%,transparent 76%),
+    radial-gradient(ellipse 38% 22% at 48% 86%,#3eaaa21b 0%,transparent 72%);
+  background-size:125% 135%,140% 150%,150% 130%,135% 145%;
+  background-position:0% 0%,100% 100%,48% 12%,50% 90%;
+  animation:water-drift-one 38s ease-in-out infinite alternate;
+}
+body::after{
+  opacity:.26;
+  background:
+    repeating-radial-gradient(ellipse at 24% 38%,transparent 0 42px,#b8f2e70b 43px 45px,transparent 46px 92px),
+    repeating-radial-gradient(ellipse at 78% 72%,transparent 0 58px,#c5f7ef09 59px 61px,transparent 62px 122px),
+    linear-gradient(118deg,transparent 35%,#b5e9df08 48%,transparent 58%);
+  background-size:150% 150%,160% 160%,180% 180%;
+  background-position:0% 0%,100% 100%,0% 40%;
+  animation:water-drift-two 54s ease-in-out infinite alternate;
+}
+@keyframes water-drift-one{
+  0%{transform:translate3d(-1.2%,-.7%,0) rotate(-1deg);background-position:0% 0%,100% 100%,48% 12%,50% 90%}
+  50%{transform:translate3d(1%,.8%,0) rotate(.5deg);background-position:35% 20%,62% 76%,70% 35%,25% 65%}
+  100%{transform:translate3d(-.4%,1.1%,0) rotate(1deg);background-position:80% 55%,10% 25%,25% 80%,75% 15%}
+}
+@keyframes water-drift-two{
+  0%{transform:translate3d(1%,0,0) scale(1);background-position:0% 0%,100% 100%,0% 40%}
+  100%{transform:translate3d(-1%,-.8%,0) scale(1.035);background-position:75% 65%,15% 30%,100% 55%}
+}
+@media(prefers-reduced-motion:reduce){
+  body::before,body::after{animation:none;transform:none}
+}
+@media(max-width:600px){
+  body::before{opacity:.38}
+  body::after{opacity:.16}
+}
