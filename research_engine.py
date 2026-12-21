@@ -698,6 +698,24 @@ def _source_evidence_summary(source):
     }
 
 
+def _build_researcher_map(sources):
+    """Group provider-index author labels without claiming verified authorship."""
+    grouped = OrderedDict()
+    for source in sources if isinstance(sources, list) else []:
+        author = str(source.get("author") or "").strip()
+        if not author:
+            continue
+        key = re.sub(r"\\s+", " ", author).casefold()
+        if not key:
+            continue
+        entry = grouped.setdefault(key, {"name": re.sub(r"\\s+", " ", author), "works": []})
+        title = str(source.get("title") or "").strip()
+        url = _safe_https_url(source.get("url"))
+        if title and url and not any(work["url"] == url for work in entry["works"]):
+            entry["works"].append({"title": title, "url": url, "page_status": source.get("page_status", "unavailable"), "citation_number": source.get("citation_number")})
+    return [{"name": entry["name"], "works": entry["works"], "basis": "الاسم كما أورده فهرس محرك البحث؛ لا يُعد إثباتاً مستقلاً للتأليف أو الهوية."} for entry in grouped.values()]
+
+
 def _utc_timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -886,6 +904,7 @@ def run_literary_research(query, api_key, model=None):
     result = {
         "answer": answer,
         "sources": public_sources,
+        "researcher_map": _build_researcher_map(ordered_sources),
         "search_queries": [search_query],
         "research_profile": research_profile,
         "retrieved_at": _utc_timestamp(),
