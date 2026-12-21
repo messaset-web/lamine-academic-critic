@@ -1,0 +1,43 @@
+name: Book Studio asset checks
+on:
+  pull_request:
+    paths:
+      - "static/book-studio.js"
+      - "static/app.js"
+      - "static/style.css"
+      - "templates/index.html"
+      - "static/service-worker.js"
+      - ".github/workflows/book-studio-checks.yml"
+  push:
+    branches: [main]
+    paths:
+      - "static/book-studio.js"
+      - "static/app.js"
+      - "static/style.css"
+      - "templates/index.html"
+      - "static/service-worker.js"
+jobs:
+  book-studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: node --check static/book-studio.js
+      - name: Verify Book Studio wiring
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          html = Path("templates/index.html").read_text(encoding="utf-8")
+          sw = Path("static/service-worker.js").read_text(encoding="utf-8")
+          js = Path("static/book-studio.js").read_text(encoding="utf-8")
+          required = ["bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount"]
+          missing = [item for item in required if f'id="{item}"' not in html]
+          assert not missing, f"Missing Book Studio controls: {missing}"
+          assert "book-studio.js" in html and "?v=1" in html, "Book Studio module is not loaded"
+          assert "/static/book-studio.js?v=1" in sw, "Book Studio module is not precached"
+          assert "function compose()" in js, "Pagination composer is missing"
+          print("Book Studio assets are wired.")
+          PY

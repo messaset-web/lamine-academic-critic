@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='app-icon.svg') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='app-icon.svg') }}">
   <title>LAMINE ACADEMIC CRITIC | لمين مساسط</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=17">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=18">
 </head>
 <body>
   <header class="topbar">
@@ -136,7 +136,7 @@
 <section class="book-studio" id="bookStudio">
  <div class="book-studio-heading"><span class="number">06 / صناعة الكتب</span><h2>استوديو تنسيق الكتب</h2><p>حوّل مخطوطك إلى كتاب منسق، وعاين صفحاته قبل حفظه PDF أو طباعته.</p></div>
  <div class="book-steps"><span class="book-step active" data-book-step="1">١ · المخطوط</span><span class="book-step" data-book-step="2">٢ · بيانات الكتاب</span><span class="book-step" data-book-step="3">٣ · التصميم</span><span class="book-step" data-book-step="4">٤ · المعاينة والإخراج</span></div>
- <section class="book-stage" data-book-panel="1"><h3>أولاً: أضف العمل الكتابي</h3><p class="book-help">الصق النص كما هو، أو استورده من Word أو PDF. لا يُرسل المخطوط إلى خدمة نقدية ولا يُعاد تحريره.</p><label for="bookManuscript">نص الكتاب</label><textarea id="bookManuscript" class="book-manuscript" placeholder="ضع هنا نص الكتاب كاملاً...&#10;&#10;ضع # قبل عنوان الفصل لتمييزه."></textarea><div class="book-upload-row"><input id="bookFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="bookChooseFile" class="secondary" type="button">استيراد Word أو PDF</button><span id="bookFileStatus" class="book-help">حتى 20 ميغابايت. ملفات PDF المصورة لاستخراج النص تحتاج OCR.</span><span id="bookCharCount" class="book-count">0 حرف</span></div></section>
+ <section class="book-stage" data-book-panel="1"><h3>أولاً: أضف العمل الكتابي</h3><p class="book-help">الصق النص كما هو، أو استورده من Word أو PDF. لا يُرسل المخطوط إلى خدمة نقدية ولا يُعاد تحريره.</p><label for="bookManuscript">نص الكتاب</label><textarea id="bookManuscript" class="book-manuscript" placeholder="ضع هنا نص الكتاب كاملاً...&#10;&#10;ضع # قبل عنوان الفصل لتمييزه."></textarea><div class="book-upload-row"><input id="bookFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="bookChooseFile" class="secondary" type="button">استيراد Word أو PDF</button><span id="bookFileStatus" class="book-help">حتى 20 ميغابايت. ملفات PDF المصورة لاستخراج النص تحتاج OCR.</span><div class="book-count-row"><span id="bookCharCount" class="book-count">0 حرف</span><span id="bookWordCount" class="book-word-count">٠ كلمة</span></div></div></section>
  <section class="book-stage hidden" data-book-panel="2"><h3>ثانياً: بيانات الكتاب</h3><div class="book-fields">
  <div><label for="bookTitle">عنوان الكتاب *</label><input id="bookTitle" maxlength="180" placeholder="عنوان العمل"></div><div><label for="bookAuthor">اسم المؤلف</label><input id="bookAuthor" maxlength="120" placeholder="اسم المؤلف"></div>
  <div><label for="bookSubtitle">عنوان فرعي</label><input id="bookSubtitle" maxlength="180" placeholder="اختياري"></div><div><label for="bookPublisher">دار النشر</label><input id="bookPublisher" maxlength="120" placeholder="اختياري"></div>
@@ -149,12 +149,20 @@
  <div><label for="bookLeading">تباعد الأسطر</label><select id="bookLeading"><option value="1.7">متقارب</option><option value="1.9" selected>متوازن</option><option value="2.1">واسع</option><option value="2.3">واسع جداً</option></select></div>
  <div><label for="bookPaper">لون الورق</label><select id="bookPaper"><option value="#f3ead7">عاجي كلاسيكي</option><option value="#fffdf7">أبيض طباعي</option><option value="#eee3cd">كريمي معتّق</option></select></div>
  <div><label for="bookCover">الغلاف</label><select id="bookCover"><option value="classic">كلاسيكي مزخرف</option><option value="minimal">هادئ وبسيط</option><option value="literary">أدبي بإطار زخرفي</option></select></div></div>
- <p class="book-help">تُحفظ الفقرات والأسطر كما أدخلتها. ضع # قبل عناوين الفصول، أو ابدأها بكلمة «الفصل» أو «الباب» أو «المبحث».</p></section>
+ <div class="book-design-advanced">
+<div><label for="bookMargins">هوامش الكتاب والتجليد</label><select id="bookMargins"><option value="standard">قياسية · هامش داخلي موسّع</option><option value="wide">مريحة للقراءة</option><option value="research">بحثية · هوامش واسعة</option></select></div>
+<div><label for="bookTextAlign">محاذاة المتن</label><select id="bookTextAlign"><option value="justify">ضبط من الجانبين</option><option value="right">محاذاة يمين</option><option value="center">توسيط</option></select></div>
+<div><label for="bookIndent">بداية الفقرة</label><select id="bookIndent"><option value="on">مسافة بادئة</option><option value="off">دون مسافة بادئة</option></select></div>
+<div><label for="bookNumbering">ترقيم الصفحات</label><select id="bookNumbering"><option value="roman">تمهيد روماني ثم المتن بالأرقام</option><option value="all">ترقيم متصل من البداية</option><option value="arabic">ترقيم المتن فقط</option><option value="none">دون أرقام</option></select></div>
+<label class="book-option-check"><input id="bookToc" type="checkbox" checked> فهرس محتويات تلقائي مع أرقام الصفحات</label>
+<label class="book-option-check"><input id="bookRunningHeader" type="checkbox" checked> ترويسة بعنوان الكتاب والفصل</label>
+</div><p class="book-help">ضع # قبل عناوين الفصول، أو ابدأها بكلمة «الفصل» أو «الباب» أو «المبحث». يعيد الاستوديو قياس المساحة الطباعية وتقسيم المتن إلى أوراق مستقلة.</p></section>
  <section class="book-stage hidden" data-book-panel="4"><h3>رابعاً: معاينة الكتاب وإخراجه</h3><p class="book-help">المعاينة تقريبية. عند الإخراج اختر «حفظ بصيغة PDF» من نافذة الطباعة، أو اختر طابعتك.</p><div class="book-preview-wrap"><div id="bookPreview" class="book-preview"></div></div><p id="bookExportNote" class="book-help">المخطوط يبقى في جهازك أثناء التنسيق.</p><button id="bookPrint" class="book-print-button" type="button">إخراج الكتاب · PDF أو طباعة</button></section>
  <div class="book-navigation"><button id="bookBack" class="secondary" type="button" disabled>السابق</button><span id="bookStepStatus" class="book-help">المرحلة ١ من ٤</span><button id="bookNext" type="button">التالي ←</button></div><p id="bookError" class="error" role="alert"></p>
 </section>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=24"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=25"></script>
+  <script src="{{ url_for('static', filename='book-studio.js') }}?v=1"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
