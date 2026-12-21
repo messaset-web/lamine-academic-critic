@@ -12,6 +12,7 @@ on:
   push:
     branches: [main]
     paths:
+      - ".github/workflows/book-studio-checks.yml"
       - "static/book-studio.js"
       - "static/app.js"
       - "static/style.css"
