@@ -9,8 +9,10 @@ from longform_critic import analyze_long_work, LongFormAnalysisError
 from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOAD_BYTES
 from research_engine import run_literary_research, LiteraryResearchError
 from self_monitor import start_self_monitor, get_monitor_status
+from rate_limit import register_api_rate_limits
 
 app = Flask(__name__)
+register_api_rate_limits(arabic_tools_bp)
 app.register_blueprint(arabic_tools_bp)
 app.register_blueprint(poet_identification_bp)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES + 1024 * 1024
