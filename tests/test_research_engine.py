@@ -522,6 +522,35 @@ class LiteraryResearchTests(unittest.TestCase):
         )
 
 
+class ResearcherMapTests(unittest.TestCase):
+    def test_groups_exact_index_names_and_keeps_source_links(self):
+        from research_engine import _build_researcher_map
+        result = _build_researcher_map([
+            {"author": "باحث أدبي", "title": "دراسة أولى", "url": "https://a.example/1", "page_status": "accessible", "citation_number": 1},
+            {"author": "باحث أدبي", "title": "دراسة ثانية", "url": "https://b.example/2", "page_status": "unavailable"},
+            {"author": "باحثة أخرى", "title": "عمل ثالث", "url": "https://c.example/3"},
+            {"author": "", "title": "بلا مؤلف", "url": "https://d.example/4"},
+        ])
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[0]["name"], "باحث أدبي")
+        self.assertEqual(len(result[0]["works"]), 2)
+        self.assertEqual(result[0]["works"][0]["citation_number"], 1)
+        self.assertIn("لا يُعد إثباتاً", result[0]["basis"])
+
+    def test_does_not_merge_similar_but_distinct_names(self):
+        from research_engine import _build_researcher_map
+        result = _build_researcher_map([
+            {"author": "محمد أحمد", "title": "أ", "url": "https://a.example"},
+            {"author": "محمد احمد", "title": "ب", "url": "https://b.example"},
+        ])
+        self.assertEqual(len(result), 2)
+
+    def test_ignores_unsafe_or_missing_source_urls(self):
+        from research_engine import _build_researcher_map
+        result = _build_researcher_map([{"author": "اسم", "title": "عمل", "url": "http://unsafe.example"}])
+        self.assertEqual(result[0]["works"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
 
