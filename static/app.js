@@ -1135,11 +1135,11 @@ if (grammarButton) {
     {title:"استيراد ملف Word أو PDF للنقد",detail:"اختر ملفاً لاستخراج نصه في مختبر النقد",target:"chooseDocument",section:"literaryText",terms:"استيراد تحميل ملف وورد pdf وثيقة"},
     {title:"استيراد مخطوط إلى استوديو الكتب",detail:"أضف ملف Word أو PDF إلى مشروع كتاب",target:"bookChooseFile",section:"bookStudio",terms:"استيراد مخطوط وورد pdf كتاب ملف"}
   ];
-  const normalize = value => String(value || "").toLocaleLowerCase("ar").normalize("NFD").replace(/[\\u064B-\\u065F\\u0670\\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").trim();
+  const normalize = value => String(value || "").toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").trim();
   const close = () => { panel.classList.add("hidden"); panel.setAttribute("aria-hidden","true"); trigger.setAttribute("aria-expanded","false"); };
   const render = () => {
     const query = normalize(input.value);
-    const matches = actions.filter(item => !query || normalize([item.title,item.detail,item.terms].join(" ")).includes(query));
+    const tokens = query.split(/\\s+/).filter(Boolean);\n    const matches = actions.filter(item => { const haystack=normalize([item.title,item.detail,item.terms].join(" ")); return !tokens.length || tokens.every(token=>haystack.includes(token)); });
     results.replaceChildren();
     if (!matches.length) { const empty=document.createElement("p"); empty.className="quick-access-empty"; empty.textContent="لم نعثر على أداة مطابقة. جرّب كلمة أبسط مثل: نقد، بحث، معجم، إعراب، كتاب."; results.append(empty); return; }
     matches.forEach((item,index) => {
