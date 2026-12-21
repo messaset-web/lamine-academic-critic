@@ -463,8 +463,12 @@ if (grammarButton) {
           list.append(item);
         });
         sourcesBox.append(list);
+      } else {
+        const note = document.createElement("p");
+        note.className = "source-note";
+        note.textContent = "نفّذ البحث، لكن لم تُرفق الخدمة إحالات مصدرية قابلة للعرض في هذه الإجابة. تعامل مع التفاصيل بحذر.";
+        sourcesBox.append(note);
       }
-
       const researcherMap = Array.isArray(data.researcher_map) ? data.researcher_map : [];
       if (researcherMap.length) {
         const mapHeading = document.createElement("h3");
@@ -500,11 +504,6 @@ if (grammarButton) {
           mapList.append(entry);
         });
         sourcesBox.append(mapHeading, mapNote, mapList);
-      } else {
-        const note = document.createElement("p");
-        note.className = "source-note";
-        note.textContent = "نفّذ البحث، لكن لم تُرفق الخدمة إحالات مصدرية قابلة للعرض في هذه الإجابة. تعامل مع التفاصيل بحذر.";
-        sourcesBox.append(note);
       }
       const queries = Array.isArray(data.search_queries) ? data.search_queries : [];
       if (queries.length) queriesBox.textContent = "استعلامات البحث: " + queries.join(" · ");
