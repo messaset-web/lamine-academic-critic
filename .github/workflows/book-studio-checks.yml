@@ -43,7 +43,7 @@ jobs:
           missing = [item for item in required if f'id="{item}"' not in html]
           assert not missing, f"Missing Book Studio controls: {missing}"
           import re
-          book_match = re.search(r"filename=\x27book-studio.js\x27\\s*}}\\?v=(\\d+)", html)
+          book_match = re.search(r"filename=\x27book-studio.js\x27\s*}}\?v=(\d+)", html)
           assert book_match, "Book Studio module is not loaded"
           book_version = book_match.group(1)
           assert f"/static/book-studio.js?v={book_version}" in sw, "Book Studio module is not precached at the same version as the page"
