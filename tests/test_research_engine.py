@@ -264,6 +264,31 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 503)
         self.assertEqual(post.call_count, 1)
 
+    def test_literary_search_expansion_adds_domain_vocabulary_without_replacing_question(self):
+        from research_engine import _expand_literary_search_query
+
+        query = "دراسات حول الرواية الجزائرية المعاصرة"
+        expanded = _expand_literary_search_query(query)
+        self.assertTrue(expanded.startswith(query + " "))
+        self.assertIn("رواية", expanded)
+        self.assertIn("novel", expanded)
+        self.assertIn("narrative", expanded)
+
+    def test_poetry_search_expansion_includes_poetry_bibliographic_terms(self):
+        from research_engine import _expand_literary_search_query
+
+        expanded = _expand_literary_search_query("الشعر الجزائري الحديث")
+        self.assertIn("دواوين", expanded)
+        self.assertIn("poetry", expanded)
+        self.assertIn("poems", expanded)
+
+    def test_general_literary_query_gets_bilingual_academic_discovery_terms(self):
+        from research_engine import _expand_literary_search_query
+
+        expanded = _expand_literary_search_query("الأدب الأندلسي")
+        self.assertIn("literature", expanded)
+        self.assertIn("scholarly", expanded)
+
     def test_cache_key_normalizes_arabic_diacritics_and_alef_variants(self):
         from research_engine import _cache_key
 
