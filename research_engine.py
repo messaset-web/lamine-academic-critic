@@ -189,6 +189,75 @@ def _classify_source_domain(domain):
     return "موقع ويب؛ لم تُتحقق صفته الأكاديمية"
 
 
+def _classify_literary_document(source):
+    """Heuristically label a literary source's document form, never its scholarly quality."""
+    source = source if isinstance(source, dict) else {}
+    title = str(source.get("title") or "")
+    content = str(source.get("page_content") or source.get("content") or "")
+    domain = str(source.get("domain") or "")
+    text = _cache_key(" ".join((title, content[:5000], domain)))
+    host_labels = set(domain.casefold().split("."))
+
+    signals = (
+        (
+            "رسالة جامعية أو أطروحة محتملة",
+            ("اطروحه", "رساله جامعيه", "رساله ماجستير", "رساله دكتوراه",
+             "doctoral thesis", "dissertation", "master thesis", "phd thesis"),
+        ),
+        (
+            "مخطوط أو مادة تراثية محتملة",
+            ("مخطوط", "مخطوطه", "مخطوطات", "نسخه خطيه", "تحقيق النصوص",
+             "manuscript", "critical edition", "textual edition"),
+        ),
+        (
+            "مقالة في دورية أو مجلة محتملة",
+            ("doi.org", "issn", "المجله العلميه", "مجله محكمه",
+             "journal article", "volume issue", "المجلد العدد"),
+        ),
+        (
+            "كتاب أو فصل من كتاب محتمل",
+            ("isbn", "فصل من كتاب", "دار النشر", "الطبعه", "عدد الصفحات",
+             "book chapter", "publisher", "monograph"),
+        ),
+        (
+            "دراسة أو بحث أدبي محتمل",
+            ("دراسه", "بحث علمي", "بحث ادبي", "تحليل نقدي",
+             "research paper", "scholarly study", "literary analysis"),
+        ),
+        (
+            "خبر أو إعلان ثقافي محتمل",
+            ("خبر ثقافي", "اخبار ثقافيه", "معرض الكتاب", "حفل توقيع",
+             "اعلان عن", "افتتاح مهرجان", "cultural news", "book fair"),
+        ),
+        (
+            "صفحة تعريف بمؤلف أو باحث محتملة",
+            ("سيره ذاتيه", "ترجمه المؤلف", "نبذه عن الكاتب", "biography",
+             "author profile", "writer profile"),
+        ),
+    )
+    for label, phrases in signals:
+        if any(_cache_key(phrase) in text for phrase in phrases):
+            return {
+                "document_type": label,
+                "document_type_basis": "قرائن لفظية في العنوان أو النص؛ تصنيف آلي أولي لا يثبت التحكيم أو الجودة.",
+            }
+
+    if "asjp" in host_labels or "journals" in host_labels:
+        return {
+            "document_type": "مادة منشورة عبر منصة دوريات محتملة",
+            "document_type_basis": "قرينة من النطاق فقط؛ لم تُثبت هوية الدورية أو التحكيم.",
+        }
+    if "dspace" in host_labels or "repository" in host_labels:
+        return {
+            "document_type": "مادة مستودع رقمي محتملة",
+            "document_type_basis": "قرينة من النطاق فقط؛ يلزم فحص سجل الوثيقة والجهة.",
+        }
+    return {
+        "document_type": "نوع المادة غير محسوم",
+        "document_type_basis": "لم تظهر قرائن كافية لتحديد شكل الوثيقة.",
+    }
+
+
 def _normalize_tavily_sources(payload):
     """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
 
@@ -578,6 +647,9 @@ def run_literary_research(query, api_key, model=None):
     except SourceRecoveryError as exc:
         raise LiteraryResearchError(str(exc), exc.status_code) from exc
 
+    for source in sources:
+        source.update(_classify_literary_document(source))
+
     # لا نعتمد في التقرير على مقتطفات نتائج البحث وحدها؛ يجب أن نقرأ محتوى صفحة
     # الناشر أو نسخة بديلة مطابقة أمكن استخراج محتواها.
     usable_sources = [
@@ -601,6 +673,8 @@ def run_literary_research(query, api_key, model=None):
             f"حالة الوصول: {source['verification_note']}\n"
             f"بيانات المؤلف/التاريخ من فهرس البحث (ليست إثباتاً مستقلاً): "
             f"{source['author'] or 'غير متاح'} / {source['published_date'] or 'غير متاح'}\n"
+            f"نوع الوثيقة الاستدلالي: {source.get('document_type', 'غير محسوم')} "
+            f"({source.get('document_type_basis', 'غير متاح')})\n"
             f"محتوى الصفحة المستخرج: {source['page_content']}"
         )
 
@@ -633,6 +707,8 @@ def run_literary_research(query, api_key, model=None):
             "domain": item["domain"],
             "author": item["author"],
             "source_type": item["source_type"],
+            "document_type": item.get("document_type", "نوع المادة غير محسوم"),
+            "document_type_basis": item.get("document_type_basis", "لم تظهر قرائن كافية لتحديد شكل الوثيقة."),
             "published_date": item["published_date"],
             "page_status": item.get("page_status", "unavailable"),
             "verification_note": item.get("verification_note", ""),

@@ -65,6 +65,41 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(result[0]["author"], "")
         self.assertEqual(result[0]["source_type"], "موقع ويب؛ لم تُتحقق صفته الأكاديمية")
 
+    def test_literary_document_classifier_identifies_thesis_from_explicit_text(self):
+        from research_engine import _classify_literary_document
+
+        result = _classify_literary_document({
+            "title": "أثر الصورة في الرواية الجزائرية",
+            "page_content": "رسالة ماجستير مقدمة لنيل شهادة الدكتوراه...",
+            "domain": "repository.example",
+        })
+        self.assertEqual(result["document_type"], "رسالة جامعية أو أطروحة محتملة")
+        self.assertIn("لا يثبت التحكيم", result["document_type_basis"])
+
+    def test_literary_document_classifier_distinguishes_journal_article_and_book(self):
+        from research_engine import _classify_literary_document
+
+        article = _classify_literary_document({
+            "title": "تحولات السرد",
+            "page_content": "المجلة العلمية، المجلد 12، العدد 2، ISSN 1234",
+        })
+        book = _classify_literary_document({
+            "title": "مدخل إلى النقد الأدبي",
+            "page_content": "ISBN 9780000000000، دار النشر، الطبعة الثانية",
+        })
+        self.assertEqual(article["document_type"], "مقالة في دورية أو مجلة محتملة")
+        self.assertEqual(book["document_type"], "كتاب أو فصل من كتاب محتمل")
+
+    def test_literary_document_classifier_does_not_infer_document_type_from_unknown_site(self):
+        from research_engine import _classify_literary_document
+
+        result = _classify_literary_document({
+            "title": "مادة أدبية",
+            "content": "نص عام عن الأدب دون بيانات ببليوغرافية",
+            "domain": "literature.example",
+        })
+        self.assertEqual(result["document_type"], "نوع المادة غير محسوم")
+
     def test_source_classification_uses_exact_domain_labels_and_avoids_quality_claims(self):
         from research_engine import _classify_source_domain
 
