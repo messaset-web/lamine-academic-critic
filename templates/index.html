@@ -43,10 +43,26 @@
     </section>
     <section id="loading" class="loading hidden"><div class="spinner"></div><div><strong>تُفحص طبقات النص...</strong><p>تُبنى القراءات الثلاث ثم تُوازن قبل الحكم.</p></div></section>
     <section id="resultSection" class="result-section hidden">
-      <div class="result-title"><div><span class="number">02 / التقرير</span><h2>محضر القراءة النقدية</h2></div><button id="copy" class="secondary">نسخ التقرير</button></div>
+      <div class="result-title"><div><span class="number">02 / التقرير</span><h2>محضر القراءة النقدية</h2></div><div class="report-actions"><button id="saveReport" class="secondary" type="button" disabled>حفظ في ذاكرتي</button><button id="copy" class="secondary" type="button">نسخ التقرير</button></div></div>
       <section id="poetResult" class="tool-card hidden" aria-live="polite"></section>
       <article id="report" class="report"></article>
       <p class="disclaimer">هذا تقرير تحليلي مولّد آلياً؛ تُراجع أحكامه وشواهده، ولا يُعامل التقييم الرقمي بوصفه حقيقة قياسية مطلقة.</p>
+    </section>
+
+    <section id="criticalMemory" class="critical-memory" aria-labelledby="memoryTitle">
+      <div class="memory-heading">
+        <div>
+          <span class="number">05 / أرشيفك النقدي</span>
+          <h2 id="memoryTitle">ذاكرتي النقدية</h2>
+        </div>
+        <div class="memory-actions">
+          <button id="exportMemory" class="secondary" type="button">تصدير الأرشيف</button>
+          <button id="clearMemory" class="secondary" type="button">مسح الأرشيف</button>
+        </div>
+      </div>
+      <p class="memory-description">احفظ النصوص وتقاريرها للعودة إليها ومقارنتها لاحقاً. تُخزّن هذه الذاكرة على جهازك وفي هذا المتصفح فقط، ولا تُرفع إلى الخادم.</p>
+      <p id="memoryStatus" class="memory-status" role="status" aria-live="polite"></p>
+      <div id="memoryList" class="memory-list" aria-live="polite"></div>
     </section>
   </main>
 
