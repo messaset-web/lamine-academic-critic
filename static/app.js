@@ -1,34 +1,1057 @@
-undefined
+const textArea = document.getElementById("literaryText");
+const count = document.getElementById("count");
+const button = document.getElementById("analyze");
+const errorBox = document.getElementById("error");
+const loading = document.getElementById("loading");
+const resultSection = document.getElementById("resultSection");
+const report = document.getElementById("report");
+const poetResult = document.getElementById("poetResult");
+let lastReport = "";
+let lastAnalyzedText = "";
+let lastAnalysisKind = "تحديد النوع تلقائياً";
+let lastAnalysisDepth = "شامل";
+let activeAnalysisId = 0;
 
-/* استوديو صناعة الكتب: تنسيق محلي وإخراج عبر نافذة الطباعة إلى PDF */
+
+const documentFile = document.getElementById("documentFile");
+const chooseDocument = document.getElementById("chooseDocument");
+const fileStatus = document.getElementById("fileStatus");
+
+if (documentFile && chooseDocument) {
+  chooseDocument.addEventListener("click", () => documentFile.click());
+  documentFile.addEventListener("change", async () => {
+    const file = documentFile.files && documentFile.files[0];
+    if (!file) return;
+    errorBox.textContent = "";
+    const originalLabel = chooseDocument.textContent;
+    chooseDocument.disabled = true;
+    chooseDocument.textContent = "جارٍ استخراج الكتاب...";
+    fileStatus.textContent = file.name;
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const response = await fetch("/api/extract-document", {method: "POST", body: form});
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error("تعذر قراءة رد الخادم أثناء استخراج الملف."); }
+      if (!response.ok) throw new Error(data.error || "تعذر استخراج نص الملف.");
+      // Only replace the input after extraction has completed successfully.
+      textArea.value = data.text;
+      count.textContent = `${data.text.length.toLocaleString("ar")} حرف`;
+      fileStatus.textContent = `تم استخراج ${data.characters.toLocaleString("ar")} حرفاً من الملف`;
+      button.click();
+    } catch (error) {
+      errorBox.textContent = error.message || "تعذر استخراج الملف.";
+      fileStatus.textContent = "لم يتغير النص الموجود في مربع الكتابة.";
+    } finally {
+      chooseDocument.disabled = false;
+      chooseDocument.textContent = originalLabel;
+      documentFile.value = "";
+    }
+  });
+}
+
+textArea.addEventListener("input", () => {
+  count.textContent = `${textArea.value.length.toLocaleString("ar")} حرف`;
+});
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function safeSourceUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    const allowedHosts = new Set([
+      "ar.wiktionary.org",
+      "aldiwan.net", "www.aldiwan.net",
+      "api.qafiyah.com", "qafiyah.com", "www.qafiyah.com"
+    ]);
+    if (
+      url.protocol !== "https:" ||
+      url.username || url.password ||
+      (url.port && url.port !== "443") ||
+      !allowedHosts.has(url.hostname.toLowerCase())
+    ) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function markdownLite(md) {
+  let s = escapeHtml(md);
+  s = s.replace(/^### (.*)$/gm, "<h3>$1</h3>")
+       .replace(/^## (.*)$/gm, "<h2>$1</h2>")
+       .replace(/^# (.*)$/gm, "<h1>$1</h1>")
+       .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+       .replace(/\*(.*?)\*/g, "<em>$1</em>")
+       .replace(/^&gt; (.*)$/gm, "<blockquote>$1</blockquote>")
+       .replace(/^- (.*)$/gm, "<li>$1</li>")
+       .replace(/(?:<li>.*<\/li>\n?)+/gs, m => `<ul>${m}</ul>`)
+       .replace(/\n{2,}/g, "</p><p>")
+       .replace(/\n/g, "<br>");
+  return `<p>${s}</p>`;
+}
+button.addEventListener("click", async () => {
+  errorBox.textContent = "";
+  const text = textArea.value.trim();
+  const selectedKind = document.getElementById("kind").value;
+  const selectedDepth = document.getElementById("depth").value;
+  if (text.length < 20) { errorBox.textContent = "أدخل نصاً لا يقل عن 20 حرفاً."; return; }
+  const analysisId = ++activeAnalysisId;
+  button.disabled = true;
+  loading.classList.remove("hidden");
+  resultSection.classList.add("hidden");
+  try {
+    const res = await fetch("/api/critique", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({text,kind:selectedKind,depth:selectedDepth})
+    });
+    const responseText = await res.text();
+    let data;
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      const serverMessage = responseText.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 220);
+      throw new Error(
+        res.status
+          ? `تعذر قراءة رد الخادم (HTTP ${res.status}). لم يصل رد التحليل بصيغة صحيحة. احتُفظ بالنص؛ أعد المحاولة بعد لحظة. ${serverMessage}`
+          : "تعذر قراءة رد الخادم. احتُفظ بالنص؛ أعد المحاولة بعد لحظة."
+      );
+    }
+    if (!res.ok) throw new Error(data.error || `تعذر إكمال التحليل (HTTP ${res.status}).`);
+    lastReport = updateTextCardPoetInMarkdown(data.report, null);
+    lastAnalyzedText = text;
+    lastAnalysisKind = selectedKind;
+    lastAnalysisDepth = selectedDepth;
+    document.getElementById("saveReport")?.removeAttribute("disabled");
+    report.innerHTML = markdownLite(lastReport);
+    resultSection.classList.remove("hidden");
+    resultSection.scrollIntoView({behavior:"smooth", block:"start"});
+    lookupPoet(text, analysisId);
+  } catch (e) {
+    errorBox.textContent = e.message || "حدث خطأ غير متوقع.";
+  } finally {
+    loading.classList.add("hidden");
+    button.disabled = false;
+  }
+});
+function updateTextCardPoetInMarkdown(markdown, poetName) {
+  const name = String(poetName || "").trim();
+  let updated = String(markdown || "");
+  const heading = /^([ \t]*(?:#{1,3}[ \t]*)?(?:\*\*)?(?:\d+\s*\/\s*)?بطاقة النص(?:\*\*)?[ \t]*:?[ \t]*)$/mi;
+  const match = heading.exec(updated);
+
+  if (!match) {
+    return name ? updated + "\n\n### بطاقة النص\n- الشاعر: " + name : updated;
+  }
+
+  const sectionStart = match.index + match[0].length;
+  const remaining = updated.slice(sectionStart);
+  const nextHeading = remaining.search(/^#{1,3}[ \t]+/m);
+  const sectionEnd = nextHeading >= 0 ? sectionStart + nextHeading : updated.length;
+  let section = updated.slice(sectionStart, sectionEnd);
+  const poetField = /^[ \t]*(?:[-*][ \t]*)?(?:\*\*)?(?:الشاعر|اسم الشاعر)(?:\*\*)?[ \t]*[:：].*$|^[ \t]*(?:[-*][ \t]*)?\*\*(?:الشاعر|اسم الشاعر)[:：]\*\*.*$/gmi;
+
+  section = section.replace(poetField, "");
+  if (name) section = "\n- الشاعر: " + name + section;
+  updated = updated.slice(0, sectionStart) + section + updated.slice(sectionEnd);
+  return updated;
+}
+
+function addVerifiedPoetToReport(poetName) {
+  lastReport = updateTextCardPoetInMarkdown(lastReport, poetName);
+  document.getElementById("saveReport")?.removeAttribute("disabled");
+  report.innerHTML = markdownLite(lastReport);
+}
+
+async function lookupPoet(text, analysisId) {
+  if (!poetResult) return;
+  poetResult.classList.remove("hidden");
+  poetResult.textContent = "يجري البحث عن مصدر النص والتحقق من نسبته...";
+  try {
+    const response = await fetch("/api/poet-identification", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({text})
+    });
+    const data = await response.json();
+    if (analysisId !== activeAnalysisId) return;
+    if (!response.ok) throw new Error(data.error || "تعذر إكمال البحث.");
+    if (data.status !== "verified") {
+      poetResult.innerHTML = `<span class="tool-kicker">التعرّف على الشاعر</span><h3>لم تثبت نسبة النص</h3><p>${escapeHtml(data.message || "لا تتوفر نتيجة موثوقة.")}</p>`;
+      return;
+    }
+    const poet = data.poet || {};
+    if (!poet.name || !String(poet.name).trim()) {
+      poetResult.innerHTML = `<span class="tool-kicker">التعرّف على الشاعر</span><h3>لم يكتمل إثبات النسبة</h3><p>لم يقدّم المصدر اسماً صالحاً للشاعر؛ لذلك لم يُدرج اسم في بطاقة النص.</p>`;
+      return;
+    }
+    addVerifiedPoetToReport(poet.name);
+    const profile = poet.profile || {};
+    const poem = data.poem || {};
+    const biography = profile.biography || profile.bio || profile.description || "";
+    const facts = [];
+    if (poet.era) facts.push(`<p><strong>العصر الأدبي:</strong> ${escapeHtml(String(poet.era))}</p>`);
+    if (profile.birth || profile.birthDate) facts.push(`<p><strong>الميلاد:</strong> ${escapeHtml(String(profile.birth || profile.birthDate))}</p>`);
+    if (profile.death || profile.deathDate) facts.push(`<p><strong>الوفاة:</strong> ${escapeHtml(String(profile.death || profile.deathDate))}</p>`);
+    if (biography && typeof biography === "string") facts.push(`<p>${escapeHtml(biography)}</p>`);
+    if (poem.title) facts.push(`<p><strong>النص المطابق:</strong> ${escapeHtml(String(poem.title))}</p>`);
+    const sources = [];
+    const poetSourceUrl = safeSourceUrl(poet.source_url);
+    const poemSourceUrl = safeSourceUrl(poem.source_url);
+    if (poetSourceUrl) sources.push(`<a href="${escapeHtml(poetSourceUrl)}" target="_blank" rel="noopener noreferrer">مصدر بيانات الشاعر</a>`);
+    if (poemSourceUrl) sources.push(`<a href="${escapeHtml(poemSourceUrl)}" target="_blank" rel="noopener noreferrer">مصدر مطابقة القصيدة</a>`);
+    poetResult.innerHTML = `<span class="tool-kicker">بطاقة التعريف الأدبي · نسبة موثقة بمطابقة نصية</span><h3>${escapeHtml(String(poet.name || "اسم غير متاح"))}</h3>${facts.join("")}<p class="source-note">تم العثور على المقطع في قاعدة ${escapeHtml(String(data.catalog || "الشعر"))} والتحقق من مطابقته النصية. لا يعني ذلك أن جميع تفاصيل السيرة أو التصنيف متاحة في المصدر.</p><p class="source-note">${sources.join(" · ")}</p>`;
+  } catch (error) {
+    if (analysisId !== activeAnalysisId) return;
+    poetResult.textContent = error.message || "تعذر البحث عن الشاعر حالياً؛ لم يتأثر التقرير النقدي.";
+  }
+}
+
+document.getElementById("copy").addEventListener("click", async () => {
+  if (!lastReport) return;
+  try {
+    await navigator.clipboard.writeText(lastReport);
+    document.getElementById("copy").textContent = "تم النسخ";
+    setTimeout(() => document.getElementById("copy").textContent = "نسخ التقرير", 1800);
+  } catch { document.getElementById("copy").textContent = "تعذر النسخ"; }
+});
+
+
+// أدوات اللغة العربية المستقلة: لا تغيّر مسار التحليل النقدي.
+async function postLanguageTool(url, payload, button, resultBox, defaultLabel) {
+  button.disabled = true;
+  button.textContent = "جارٍ الفحص...";
+  resultBox.textContent = "";
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { throw new Error("وصل رد غير مفهوم من الخادم. أعد المحاولة بعد لحظة."); }
+    if (!response.ok) throw new Error(data.error || "تعذر إكمال العملية.");
+    resultBox.innerHTML = markdownLite(data.report || "");
+    if (url === "/api/dictionary") {
+      const sourceLine = document.createElement("p");
+      sourceLine.className = "source-note";
+      const dictionarySourceUrl = safeSourceUrl(data.source_url);
+      if (data.source_found && dictionarySourceUrl) {
+        sourceLine.append("المادة المعجمية: ");
+        const link = document.createElement("a");
+        link.href = dictionarySourceUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = data.source_title || "ويكاموس العربي";
+        sourceLine.append(link);
+      } else {
+        sourceLine.textContent = "تنبيه: لم تُعثر على مادة مطابقة في ويكاموس؛ الشرح اللغوي مولّد ويحتاج إلى مراجعة.";
+      }
+      resultBox.append(sourceLine);
+    }
+    if (url === "/api/grammar" && data.reviewed) {
+      const reviewLine = document.createElement("p");
+      reviewLine.className = "source-note";
+      reviewLine.textContent = "اجتاز التقرير مرحلة مراجعة نحوية ثانية. هذا لا يعني ضمان خلوّه من الخطأ.";
+      resultBox.append(reviewLine);
+    }
+
+  } catch (error) {
+    resultBox.textContent = error.message || "حدث خطأ غير متوقع.";
+  } finally {
+    button.disabled = false;
+    button.textContent = defaultLabel;
+  }
+}
+
+const dictionaryButton = document.getElementById("dictionaryButton");
+if (dictionaryButton) {
+  dictionaryButton.addEventListener("click", () => {
+    const word = document.getElementById("dictionaryWord").value.trim();
+    const context = document.getElementById("dictionaryContext").value.trim();
+    const resultBox = document.getElementById("dictionaryResult");
+    if (!word) { resultBox.textContent = "اكتب الكلمة أولاً."; return; }
+    postLanguageTool("/api/dictionary", {word, context}, dictionaryButton, resultBox, "اشرح الكلمة");
+  });
+}
+
+const grammarButton = document.getElementById("grammarButton");
+if (grammarButton) {
+  grammarButton.addEventListener("click", () => {
+    const text = document.getElementById("grammarText").value.trim();
+    const resultBox = document.getElementById("grammarResult");
+    if (text.length < 5) { resultBox.textContent = "أدخل جملة أو نصاً لا يقل عن خمسة أحرف."; return; }
+    postLanguageTool("/api/grammar", {text}, grammarButton, resultBox, "ابدأ الإعراب والمراجعة");
+  });
+}
+
+
+
+
+// المرصد الأدبي والفكري: بحث ويب مستقل عن مسار النقد وأدوات اللغة.
 (() => {
- const $ = id => document.getElementById(id);
- const studio = $("bookStudio"); if (!studio) return;
- let step = 1;
- const panels = [...studio.querySelectorAll("[data-book-panel]")];
- const stepItems = [...studio.querySelectorAll("[data-book-step]")];
- const manuscript = $("bookManuscript"), error = $("bookError");
- const val = id => $(id).value.trim();
- const text = () => manuscript.value.replace(/\r\n?/g,"\n").trim();
- const esc = s => String(s ?? "").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[c]));
- const setStep = n => { step=Math.max(1,Math.min(4,n)); panels.forEach(p=>p.classList.toggle("hidden",Number(p.dataset.bookPanel)!==step)); stepItems.forEach(p=>{const k=Number(p.dataset.bookStep);p.classList.toggle("active",k===step);p.classList.toggle("complete",k<step);}); $("bookBack").disabled=step===1; $("bookNext").classList.toggle("hidden",step===4); $("bookStepStatus").textContent="المرحلة "+step.toLocaleString("ar")+" من ٤"; error.textContent=""; if(step===4) preview(); };
+  const form = document.getElementById("researchForm");
+  if (!form) return;
+  const queryInput = document.getElementById("researchQuery");
+  const searchButton = document.getElementById("researchButton");
+  const loadingBox = document.getElementById("researchLoading");
+  const errorBox = document.getElementById("researchError");
+  const resultBox = document.getElementById("researchResult");
+  const answerBox = document.getElementById("researchAnswer");
+  const sourcesBox = document.getElementById("researchSources");
+  const queriesBox = document.getElementById("researchQueries");
+  const metaBox = document.getElementById("researchMeta");
+  let lastResearchText = "";
+
+  function safeResearchUrl(value) {
+    try {
+      const url = new URL(String(value || ""));
+      if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return null;
+      return url.href;
+    } catch { return null; }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const query = queryInput.value.trim();
+    errorBox.textContent = "";
+    if (query.length < 4) {
+      errorBox.textContent = "اكتب سؤالاً أو موضوعاً واضحاً للبحث.";
+      return;
+    }
+    searchButton.disabled = true;
+    searchButton.textContent = "جارٍ البحث...";
+    loadingBox.classList.remove("hidden");
+    resultBox.classList.add("hidden");
+    sourcesBox.replaceChildren();
+    queriesBox.textContent = "";
+    metaBox.textContent = "";
+    try {
+      const response = await fetch("/api/literary-research", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({query})
+      });
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error("وصل رد غير مفهوم من خدمة البحث."); }
+      if (!response.ok) throw new Error(data.error || "تعذر إكمال البحث.");
+      if (!data.searched || !data.answer) throw new Error("لم يثبت تنفيذ بحث مباشر؛ لم نعرض نتيجة غير موثقة.");
+      lastResearchText = String(data.answer);
+      answerBox.innerHTML = markdownLite(lastResearchText);
+      const retrievedAt = data.retrieved_at ? new Date(data.retrieved_at) : null;
+      const retrievedLabel = retrievedAt && !Number.isNaN(retrievedAt.getTime())
+        ? retrievedAt.toLocaleString("ar-DZ", {dateStyle: "medium", timeStyle: "short"})
+        : "وقت الجمع غير متاح";
+      metaBox.textContent = (data.cached ? "نتيجة محفوظة من بحث سابق" : "بحث مباشر جديد")
+        + " · جُمعت المصادر: " + retrievedLabel
+        + " · حاول المرصد قراءة صفحات المصادر والعثور على نسخ بديلة عند تعذّر الأصل."
+        + " · الوصول إلى الصفحة لا يعني التحقق المستقل من كل ادعاء أو إثبات التحكيم الأكاديمي.";
+
+      const sources = Array.isArray(data.sources) ? data.sources : [];
+      if (sources.length) {
+        const heading = document.createElement("h3");
+        heading.textContent = "المصادر والإحالات";
+        sourcesBox.append(heading);
+        const list = document.createElement("ol");
+        sources.forEach((source, index) => {
+          const url = safeResearchUrl(source.url);
+          const alternateUrl = safeResearchUrl(source.alternate_url);
+          if (!url) return;
+          const item = document.createElement("li");
+          item.className = "research-source-item";
+          const reference = document.createElement("span");
+          reference.className = "research-source-reference";
+          reference.textContent = source.citation_number ? "[" + source.citation_number + "] " : "[غير مستشهد به] ";
+          const link = document.createElement("a");
+          link.href = url;
+          // Open source links in the current webview/tab. Android WebViews commonly
+          // do not handle target="_blank" unless a separate-window handler is installed.
+          link.target = "_self";
+          link.rel = "noopener";
+          link.textContent = String(source.title || url);
+          const details = document.createElement("p");
+          details.className = "research-source-meta";
+          const fields = [];
+          if (source.page_status === "accessible") fields.push("الحالة: أمكن قراءة الصفحة الأصلية");
+          else if (source.page_status === "recovered_alternative") fields.push("الحالة: الأصل متعذر؛ عُثر على نسخة بديلة أمكن قراءتها");
+          else fields.push("الحالة: تعذر الوصول إلى محتوى المصدر");
+          if (source.author) fields.push("المؤلف في فهرس البحث: " + source.author);
+          if (source.domain) fields.push("النطاق: " + source.domain);
+          if (source.document_type) fields.push("نوع المادة: " + source.document_type);
+          if (source.document_type_basis) fields.push("أساس التصنيف: " + source.document_type_basis);
+          fields.push("تاريخ النشر في نتيجة البحث: " + (source.published_date || "غير متاح"));
+          if (source.doi) fields.push("DOI: " + source.doi);
+          if (source.isbn) fields.push("ISBN: " + source.isbn);
+          if (source.publisher) fields.push("الناشر: " + source.publisher);
+          if (source.journal) fields.push("الدورية: " + source.journal);
+          if (source.volume) fields.push("المجلد: " + source.volume);
+          if (source.issue) fields.push("العدد: " + source.issue);
+          if (source.pages) fields.push("الصفحات: " + source.pages);
+          if (source.institution) fields.push("المؤسسة: " + source.institution);
+          if (source.bibliographic_basis) fields.push("حدود البيانات الببليوغرافية: " + source.bibliographic_basis);
+          details.textContent = fields.join(" · ");
+          item.append(reference, link, details);
+          if (alternateUrl) {
+            const alternate = document.createElement("p");
+            alternate.className = "research-source-meta";
+            const alternateLink = document.createElement("a");
+            alternateLink.href = alternateUrl;
+            alternateLink.target = "_self";
+            alternateLink.rel = "noopener";
+            alternateLink.textContent = "فتح النسخة البديلة التي أمكن قراءتها";
+            alternate.append(alternateLink);
+            item.append(alternate);
+          } else if (source.verification_note) {
+            const note = document.createElement("p");
+            note.className = "research-source-meta";
+            note.textContent = source.verification_note;
+            item.append(note);
+          }
+          list.append(item);
+        });
+        sourcesBox.append(list);
+      } else {
+        const note = document.createElement("p");
+        note.className = "source-note";
+        note.textContent = "نفّذ البحث، لكن لم تُرفق الخدمة إحالات مصدرية قابلة للعرض في هذه الإجابة. تعامل مع التفاصيل بحذر.";
+        sourcesBox.append(note);
+      }
+      const queries = Array.isArray(data.search_queries) ? data.search_queries : [];
+      if (queries.length) queriesBox.textContent = "استعلامات البحث: " + queries.join(" · ");
+      resultBox.classList.remove("hidden");
+      resultBox.scrollIntoView({behavior: "smooth", block: "start"});
+    } catch (error) {
+      errorBox.textContent = error.message || "حدث خطأ أثناء البحث.";
+    } finally {
+      loadingBox.classList.add("hidden");
+      searchButton.disabled = false;
+      searchButton.textContent = "ابدأ البحث المعرفي ←";
+    }
+  });
+
+  const copyButton = document.getElementById("copyResearch");
+  if (copyButton) {
+    copyButton.addEventListener("click", async () => {
+      if (!lastResearchText) return;
+      try {
+        const sourceText = Array.from(sourcesBox.querySelectorAll("a"))
+          .map(link => link.textContent + " — " + link.href).join("\n");
+        await navigator.clipboard.writeText(lastResearchText + (sourceText ? "\n\nالمصادر:\n" + sourceText : ""));
+        copyButton.textContent = "تم النسخ";
+        setTimeout(() => copyButton.textContent = "نسخ النتيجة", 1600);
+      } catch { copyButton.textContent = "تعذر النسخ"; }
+    });
+  }
+})();
+
+
+// قراءة النتائج عند الضغط على صورة صاحب المختبر، باستخدام محرك النطق الموجود في المتصفح.
+(() => {
+  const portrait = document.getElementById("voicePortrait");
+  const hint = document.getElementById("voiceHint");
+  if (!portrait || !("speechSynthesis" in window)) {
+    if (hint) hint.textContent = "ميزة القراءة الصوتية غير مدعومة في هذا المتصفح.";
+    return;
+  }
+
+  let speaking = false;
+  let utteranceQueue = [];
+  let queueIndex = 0;
+
+  function collectReadableResults() {
+    // اقرأ تقرير النقد الرئيسي فقط؛ لا تقرأ بطاقة الشاعر أو نتائج الأدوات أو عناوين الأزرار والخانات.
+    return String(lastReport || "").trim();
+  }
+
+  function splitForSpeech(text) {
+    const chunks = [];
+    let remaining = text.replace(/\s+/g, " ").trim();
+    while (remaining.length > 0) {
+      if (remaining.length <= 850) {
+        chunks.push(remaining);
+        break;
+      }
+      let cut = remaining.lastIndexOf("。", 850);
+      if (cut < 350) cut = remaining.lastIndexOf(".", 850);
+      if (cut < 350) cut = remaining.lastIndexOf("؛", 850);
+      if (cut < 350) cut = remaining.lastIndexOf("،", 850);
+      if (cut < 350) cut = remaining.lastIndexOf(" ", 850);
+      if (cut < 1) cut = 850;
+      chunks.push(remaining.slice(0, cut + 1).trim());
+      remaining = remaining.slice(cut + 1).trim();
+    }
+    return chunks;
+  }
+
+  function stopReading() {
+    window.speechSynthesis.cancel();
+    speaking = false;
+    utteranceQueue = [];
+    queueIndex = 0;
+    portrait.setAttribute("aria-pressed", "false");
+    if (hint) hint.textContent = "توقفت القراءة. اضغط على الصورة للاستئناف من البداية.";
+  }
+
+  function speakNext() {
+    if (!speaking || queueIndex >= utteranceQueue.length) {
+      speaking = false;
+      portrait.setAttribute("aria-pressed", "false");
+      if (hint) hint.textContent = "انتهت قراءة النتيجة. اضغط على الصورة لإعادتها.";
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(utteranceQueue[queueIndex++]);
+    utterance.lang = "ar";
+    utterance.rate = 0.92;
+    utterance.pitch = 1;
+    const voices = window.speechSynthesis.getVoices();
+    const arabicVoice = voices.find((voice) => /^ar([_-]|$)/i.test(voice.lang));
+    if (arabicVoice) utterance.voice = arabicVoice;
+    utterance.onend = speakNext;
+    utterance.onerror = () => {
+      speaking = false;
+      portrait.setAttribute("aria-pressed", "false");
+      if (hint) hint.textContent = "تعذرت متابعة القراءة الصوتية في هذا المتصفح.";
+    };
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleReading() {
+    if (speaking) {
+      stopReading();
+      return;
+    }
+    const text = collectReadableResults();
+    if (!text) {
+      if (hint) hint.textContent = "اعرض تقريرًا أو نتيجة أولًا، ثم اضغط على الصورة.";
+      return;
+    }
+    window.speechSynthesis.cancel();
+    utteranceQueue = splitForSpeech(text);
+    queueIndex = 0;
+    speaking = true;
+    portrait.setAttribute("aria-pressed", "true");
+    if (hint) hint.textContent = "يجري قراءة النتيجة… اضغط على الصورة للإيقاف.";
+    speakNext();
+  }
+
+  portrait.addEventListener("click", toggleReading);
+  portrait.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      toggleReading();
+    }
+  });
+  window.addEventListener("beforeunload", () => window.speechSynthesis.cancel());
+})();
+
+
+// Pull to refresh: refresh the app from the top without leaving the installed app.
+(() => {
+  let startY = 0;
+  let startX = 0;
+  let tracking = false;
+  let shouldRefresh = false;
+  const threshold = 95;
+  const ignored = "input, textarea, select, button, a, [contenteditable='true']";
+
+  document.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 1 || window.scrollY > 0 || event.target.closest(ignored)) {
+      tracking = false;
+      return;
+    }
+    startY = event.touches[0].clientY;
+    startX = event.touches[0].clientX;
+    tracking = true;
+    shouldRefresh = false;
+  }, {passive: true});
+
+  document.addEventListener("touchmove", (event) => {
+    if (!tracking || event.touches.length !== 1) return;
+    const dy = event.touches[0].clientY - startY;
+    const dx = event.touches[0].clientX - startX;
+    if (Math.abs(dx) > Math.abs(dy) || dy < 0 || window.scrollY > 0) {
+      tracking = false;
+      return;
+    }
+    shouldRefresh = dy >= threshold;
+  }, {passive: true});
+
+  document.addEventListener("touchend", () => {
+    if (tracking && shouldRefresh && window.scrollY <= 0) {
+      tracking = false;
+      window.location.reload();
+      return;
+    }
+    tracking = false;
+    shouldRefresh = false;
+  }, {passive: true});
+  document.addEventListener("touchcancel", () => {
+    tracking = false;
+    shouldRefresh = false;
+  }, {passive: true});
+})();
+
+
+// ذاكرة نقدية محلية: تحفظ النص والتقرير على جهاز المستخدم عبر IndexedDB فقط.
+(() => {
+  const saveButton = document.getElementById("saveReport");
+  const list = document.getElementById("memoryList");
+  const status = document.getElementById("memoryStatus");
+  const exportButton = document.getElementById("exportMemory");
+  const importButton = document.getElementById("importMemory");
+  const importFile = document.getElementById("importMemoryFile");
+  const clearButton = document.getElementById("clearMemory");
+  const compareFirst = document.getElementById("compareFirst");
+  const compareSecond = document.getElementById("compareSecond");
+  const compareButton = document.getElementById("compareSaved");
+  const compareLoading = document.getElementById("compareLoading");
+  const compareError = document.getElementById("compareError");
+  const compareReport = document.getElementById("compareReport");
+  const compareSaveButton = document.getElementById("saveComparison");
+  let lastComparison = null;
+  if (!saveButton || !list || !status) return;
+
+  const DB_NAME = "lamine-academic-critic";
+  const DB_VERSION = 1;
+  const STORE_NAME = "reviews";
+  let databasePromise;
+
+  function openDatabase() {
+    if (databasePromise) return databasePromise;
+    databasePromise = new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) {
+        reject(new Error("هذا المتصفح لا يدعم التخزين المحلي الآمن."));
+        return;
+      }
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          const store = db.createObjectStore(STORE_NAME, {keyPath: "id"});
+          store.createIndex("savedAt", "savedAt", {unique: false});
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("تعذر فتح الذاكرة المحلية."));
+      request.onblocked = () => reject(new Error("أغلق نسخة أخرى من التطبيق ثم أعد المحاولة."));
+    }).catch(error => {
+      databasePromise = null;
+      throw error;
+    });
+    return databasePromise;
+  }
+
+  async function runStoreRequest(mode, operation) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, mode);
+      const request = operation(transaction.objectStore(STORE_NAME));
+      let result;
+      request.onsuccess = () => { result = request.result; };
+      request.onerror = () => reject(request.error || new Error("تعذر تنفيذ عملية الذاكرة."));
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error || new Error("تعذر إتمام عملية الذاكرة."));
+      transaction.onabort = () => reject(transaction.error || new Error("أُلغيت عملية الذاكرة."));
+    });
+  }
+
+  async function getReviews() {
+    const records = await runStoreRequest("readonly", store => store.getAll());
+    return (records || []).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+  }
+
+  async function saveReview(entry) {
+    await runStoreRequest("readwrite", store => store.put(entry));
+  }
+
+  async function deleteReview(id) {
+    await runStoreRequest("readwrite", store => store.delete(id));
+  }
+
+  async function deleteAllReviews() {
+    await runStoreRequest("readwrite", store => store.clear());
+  }
+
+  async function importReviews(entries) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      const store = transaction.objectStore(STORE_NAME);
+      let imported = 0;
+      entries.forEach(entry => {
+        const request = store.put(entry);
+        request.onsuccess = () => { imported += 1; };
+        request.onerror = () => reject(request.error || new Error("تعذر استيراد أحد السجلات."));
+      });
+      transaction.oncomplete = () => resolve(imported);
+      transaction.onerror = () => reject(transaction.error || new Error("تعذر إتمام استيراد الأرشيف."));
+      transaction.onabort = () => reject(transaction.error || new Error("أُلغِي استيراد الأرشيف."));
+    });
+  }
+
+  function makeButton(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  function formatDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "تاريخ غير متاح";
+    return new Intl.DateTimeFormat("ar-DZ", {dateStyle: "medium", timeStyle: "short"}).format(date);
+  }
+
+  function updateCompareButton() {
+    if (compareButton) {
+      compareButton.disabled = !compareFirst || !compareSecond ||
+        !compareFirst.value || !compareSecond.value ||
+        compareFirst.value === compareSecond.value;
+    }
+  }
+
+  function populateCompareSelectors(records) {
+    for (const [select, placeholder] of [
+      [compareFirst, "اختر النص الأول"],
+      [compareSecond, "اختر النص الثاني"],
+    ]) {
+      if (!select) continue;
+      const previous = select.value;
+      select.replaceChildren();
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = placeholder;
+      select.append(empty);
+      records.forEach(entry => {
+        if (!entry.source || entry.recordType === "comparison") return;
+        const option = document.createElement("option");
+        option.value = entry.id;
+        option.textContent = entry.title || "نص محفوظ";
+        select.append(option);
+      });
+      if (records.some(entry => entry.id === previous && entry.source && entry.recordType !== "comparison")) select.value = previous;
+    }
+    updateCompareButton();
+  }
+
+  async function renderReviews() {
+    list.replaceChildren();
+    const records = await getReviews();
+    populateCompareSelectors(records);
+    if (!records.length) {
+      const empty = document.createElement("p");
+      empty.className = "memory-empty";
+      empty.textContent = "لا توجد تقارير محفوظة بعد. بعد إنجاز أول قراءة نقدية، اضغط «حفظ في ذاكرتي».";
+      list.append(empty);
+      return;
+    }
+
+    records.forEach((entry) => {
+      const card = document.createElement("article");
+      card.className = "memory-item";
+
+      const heading = document.createElement("h3");
+      heading.textContent = entry.title || "قراءة نقدية محفوظة";
+
+      const meta = document.createElement("p");
+      meta.className = "memory-meta";
+      meta.textContent = [formatDate(entry.savedAt), entry.kind, entry.depth].filter(Boolean).join(" · ");
+
+      const excerpt = document.createElement("p");
+      excerpt.className = "memory-excerpt";
+      excerpt.textContent = entry.recordType === "comparison"
+        ? `النص الأول: ${String(entry.source || "").slice(0, 100)} · النص الثاني: ${String(entry.secondSource || "").slice(0, 100)}`
+        : String(entry.source || "").slice(0, 220) || "حُفظ التقرير دون النص الأصلي.";
+
+      let originalTexts = null;
+      if (entry.recordType === "comparison") {
+        originalTexts = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "عرض النصين الأصليين";
+        const firstText = document.createElement("p");
+        firstText.textContent = `النص الأول: ${entry.source || ""}`;
+        const secondText = document.createElement("p");
+        secondText.textContent = `النص الثاني: ${entry.secondSource || ""}`;
+        originalTexts.append(summary, firstText, secondText);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "memory-item-actions";
+      actions.append(
+        makeButton("فتح التقرير", () => {
+          textArea.value = entry.source || "";
+          count.textContent = `${textArea.value.length.toLocaleString("ar")} حرف`;
+          if (entry.kind) document.getElementById("kind").value = entry.kind;
+          if (entry.depth) document.getElementById("depth").value = entry.depth;
+          lastReport = String(entry.report || "");
+          lastAnalyzedText = String(entry.source || "");
+          lastAnalysisKind = entry.kind || lastAnalysisKind;
+          lastAnalysisDepth = entry.depth || lastAnalysisDepth;
+          report.innerHTML = markdownLite(lastReport);
+          saveButton.disabled = entry.recordType === "comparison" || !lastReport;
+          resultSection.classList.remove("hidden");
+          resultSection.scrollIntoView({behavior: "smooth", block: "start"});
+          status.textContent = entry.recordType === "comparison"
+            ? "عُرض تقرير المقارنة المحفوظ؛ النصان الأصليان محفوظان معه في الأرشيف."
+            : "عُرض التقرير المحفوظ دون إعادة إرساله إلى Gemini.";
+        }),
+        makeButton("حذف", async () => {
+          try {
+            await deleteReview(entry.id);
+            status.textContent = "حُذف التقرير من ذاكرة هذا الجهاز.";
+            await renderReviews();
+          } catch (error) {
+            status.textContent = error.message || "تعذر حذف التقرير.";
+          }
+        })
+      );
+
+      if (originalTexts) card.append(heading, meta, excerpt, originalTexts, actions);
+      else card.append(heading, meta, excerpt, actions);
+      list.append(card);
+    });
+  }
+
+  saveButton.addEventListener("click", async () => {
+    const source = String(lastAnalyzedText || "").trim();
+    const savedReport = String(lastReport || "").trim();
+    if (!savedReport) {
+      status.textContent = "لا يوجد تقرير مكتمل لحفظه.";
+      return;
+    }
+    const firstLine = source.split(/\r?\n/).map(line => line.trim()).find(Boolean) || "";
+    const title = firstLine.slice(0, 72) || "قراءة نقدية";
+    const entry = {
+      id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      title,
+      source,
+      report: savedReport,
+      kind: lastAnalysisKind,
+      depth: lastAnalysisDepth,
+      savedAt: new Date().toISOString()
+    };
+    saveButton.disabled = true;
+    try {
+      await saveReview(entry);
+      status.textContent = "حُفظ النص والتقرير على هذا الجهاز فقط.";
+      await renderReviews();
+    } catch (error) {
+      status.textContent = error.message || "تعذر الحفظ. تحقق من مساحة التخزين المتاحة في المتصفح.";
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+
+  if (exportButton) {
+    exportButton.addEventListener("click", async () => {
+      try {
+        const records = await getReviews();
+        if (!records.length) {
+          status.textContent = "الأرشيف فارغ؛ لا توجد بيانات لتصديرها.";
+          return;
+        }
+        const blob = new Blob([JSON.stringify(records, null, 2)], {type: "application/json;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "lamine-critical-memory.json";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status.textContent = "تم تجهيز نسخة JSON من الأرشيف على جهازك.";
+      } catch (error) {
+        status.textContent = error.message || "تعذر تصدير الأرشيف.";
+      }
+    });
+  }
+
+  if (importButton && importFile) {
+    importButton.addEventListener("click", () => importFile.click());
+    importFile.addEventListener("change", async () => {
+      const file = importFile.files && importFile.files[0];
+      if (!file) return;
+      importButton.disabled = true;
+      status.textContent = "يجري فحص ملف النسخة الاحتياطية...";
+      try {
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error("حجم النسخة الاحتياطية يتجاوز 10 ميغابايت.");
+        }
+        const parsed = JSON.parse(await file.text());
+        if (!Array.isArray(parsed) || parsed.length > 250) {
+          throw new Error("صيغة الأرشيف غير صحيحة أو تحتوي على أكثر من 250 سجلاً.");
+        }
+        if (!parsed.length) {
+          throw new Error("ملف النسخة الاحتياطية فارغ.");
+        }
+        const seenIds = new Set();
+        const valid = parsed.map((entry, index) => {
+          const validEntry = entry && typeof entry === "object" && !Array.isArray(entry) &&
+            typeof entry.id === "string" && entry.id.trim().length > 0 && entry.id.length <= 120 &&
+            typeof entry.report === "string" && entry.report.length > 0 && entry.report.length <= 200000 &&
+            typeof entry.source === "string" && entry.source.length <= 450000 &&
+            (entry.recordType === undefined || entry.recordType === "critique" || entry.recordType === "comparison") &&
+            (entry.recordType !== "comparison" || (typeof entry.secondSource === "string" && entry.secondSource.length > 0 && entry.secondSource.length <= 450000)) &&
+            typeof entry.savedAt === "string" && Number.isFinite(Date.parse(entry.savedAt));
+          if (!validEntry) {
+            throw new Error(`السجل رقم ${index + 1} غير صالح؛ لم يُستورد أي سجل. تحقق من سلامة النسخة الاحتياطية.`);
+          }
+          if (seenIds.has(entry.id)) {
+            throw new Error(`معرّف السجل رقم ${index + 1} مكرر؛ لم يُستورد أي سجل.`);
+          }
+          seenIds.add(entry.id);
+          return {
+            id: entry.id,
+            recordType: entry.recordType === "comparison" ? "comparison" : "critique",
+            secondSource: entry.recordType === "comparison" ? entry.secondSource : "",
+            title: typeof entry.title === "string" ? entry.title.slice(0, 160) : "قراءة نقدية محفوظة",
+            source: entry.source,
+            report: entry.report,
+            kind: typeof entry.kind === "string" ? entry.kind.slice(0, 80) : "",
+            depth: typeof entry.depth === "string" ? entry.depth.slice(0, 80) : "",
+            savedAt: new Date(entry.savedAt).toISOString()
+          };
+        });
+        const imported = await importReviews(valid);
+        status.textContent = `تم استيراد ${imported.toLocaleString("ar")} سجلاً إلى ذاكرة هذا الجهاز. السجلات المتطابقة تم تحديثها.`;
+        await renderReviews();
+      } catch (error) {
+        status.textContent = error.message || "تعذر استيراد النسخة الاحتياطية.";
+      } finally {
+        importButton.disabled = false;
+        importFile.value = "";
+      }
+    });
+  }
+
+  if (clearButton) {
+    clearButton.addEventListener("click", async () => {
+      try {
+        const records = await getReviews();
+        if (!records.length) {
+          status.textContent = "الأرشيف فارغ بالفعل.";
+          return;
+        }
+        if (!window.confirm("سيُحذف كل الأرشيف النقدي المحفوظ على هذا الجهاز. هل تريد المتابعة؟")) return;
+        await deleteAllReviews();
+        status.textContent = "مُسح الأرشيف المحلي.";
+        await renderReviews();
+      } catch (error) {
+        status.textContent = error.message || "تعذر مسح الأرشيف.";
+      }
+    });
+  }
+
+  if (compareFirst) compareFirst.addEventListener("change", updateCompareButton);
+  if (compareSecond) compareSecond.addEventListener("change", updateCompareButton);
+
+  if (compareSaveButton) {
+    compareSaveButton.addEventListener("click", async () => {
+      if (!lastComparison || !lastComparison.report) return;
+      compareSaveButton.disabled = true;
+      try {
+        const {first, second, report: comparisonReport, model} = lastComparison;
+        await saveReview({
+          id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          recordType: "comparison",
+          title: `مقارنة: ${first.title || "النص الأول"} × ${second.title || "النص الثاني"}`.slice(0, 160),
+          source: first.source,
+          secondSource: second.source,
+          report: comparisonReport,
+          kind: "مقارنة أدبية",
+          depth: model ? `Gemini · ${model}` : "مقارنة نقدية",
+          savedAt: new Date().toISOString()
+        });
+        status.textContent = "حُفظ تقرير المقارنة والنصان الأصليان في الأرشيف المحلي.";
+        await renderReviews();
+      } catch (error) {
+        compareSaveButton.disabled = false;
+        status.textContent = error.message || "تعذر حفظ تقرير المقارنة.";
+      }
+    });
+  }
+
+  if (compareButton) {
+    compareButton.addEventListener("click", async () => {
+      if (!compareFirst.value || !compareSecond.value || compareFirst.value === compareSecond.value) return;
+      compareError.textContent = "";
+      lastComparison = null;
+      if (compareSaveButton) compareSaveButton.disabled = true;
+      compareReport.classList.add("hidden");
+      compareLoading.classList.remove("hidden");
+      compareButton.disabled = true;
+      try {
+        const records = await getReviews();
+        const first = records.find(entry => entry.id === compareFirst.value);
+        const second = records.find(entry => entry.id === compareSecond.value);
+        if (!first || !second || !first.source || !second.source) {
+          throw new Error("تعذر العثور على النصين؛ حدّث الأرشيف ثم أعد الاختيار.");
+        }
+        const response = await fetch("/api/compare", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            text_a: first.source,
+            text_b: second.source,
+            title_a: first.title || "النص الأول",
+            title_b: second.title || "النص الثاني",
+            kind_a: first.kind || "",
+            kind_b: second.kind || ""
+          })
+        });
+        const raw = await response.text();
+        let data;
+        try { data = JSON.parse(raw); }
+        catch { throw new Error("تعذر قراءة رد خدمة المقارنة."); }
+        if (!response.ok) throw new Error(data.error || `تعذرت المقارنة (HTTP ${response.status}).`);
+        compareReport.innerHTML = markdownLite(data.comparison || "");
+        lastComparison = {first, second, report: String(data.comparison || ""), model: String(data.model || "")};
+        if (compareSaveButton) compareSaveButton.disabled = !lastComparison.report;
+        compareReport.classList.remove("hidden");
+        compareReport.scrollIntoView({behavior: "smooth", block: "start"});
+        status.textContent = "اكتملت المقارنة. لم تُحفظ نتيجتها تلقائياً.";
+      } catch (error) {
+        compareError.textContent = error.message || "حدث خطأ أثناء المقارنة.";
+      } finally {
+        compareLoading.classList.add("hidden");
+        updateCompareButton();
+      }
+    });
+  }
+
+  renderReviews().catch(error => {
+    status.textContent = error.message || "تعذر تحميل الذاكرة المحلية.";
+  });
+})();
+
+
+/* Book studio */
+(()=>{
+ const $=id=>document.getElementById(id),root=$("bookStudio");if(!root)return;
+ let step=1;const panels=[...root.querySelectorAll("[data-book-panel]")],steps=[...root.querySelectorAll("[data-book-step]")],manuscript=$("bookManuscript"),err=$("bookError");
+ const v=id=>$(id).value.trim(),txt=()=>manuscript.value.replace(/\r\n?/g,"\n").trim(),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function setStep(n){step=Math.max(1,Math.min(4,n));panels.forEach(p=>p.classList.toggle("hidden",+p.dataset.bookPanel!==step));steps.forEach(p=>{let k=+p.dataset.bookStep;p.classList.toggle("active",k===step);p.classList.toggle("complete",k<step)});$("bookBack").disabled=step===1;$("bookNext").classList.toggle("hidden",step===4);$("bookStepStatus").textContent="المرحلة "+step.toLocaleString("ar")+" من ٤";err.textContent="";if(step===4)preview();}
  manuscript.addEventListener("input",()=>$("bookCharCount").textContent=manuscript.value.length.toLocaleString("ar")+" حرف");
- $("bookBack").addEventListener("click",()=>setStep(step-1));
- $("bookNext").addEventListener("click",()=>{if(step===1&&text().length<30){error.textContent="أضف نصاً لا يقل عن 30 حرفاً.";return;}if(step===2&&!val("bookTitle")){error.textContent="أدخل عنوان الكتاب أولاً.";$("bookTitle").focus();return;}setStep(step+1);});
- const file=$("bookFile"); $("bookChooseFile").addEventListener("click",()=>file.click());
- file.addEventListener("change",async()=>{const f=file.files&&file.files[0];if(!f)return;const b=$("bookChooseFile");b.disabled=true;$("bookFileStatus").textContent="جارٍ استخراج النص...";error.textContent="";try{const form=new FormData();form.append("file",f,f.name);const r=await fetch("/api/extract-document",{method:"POST",body:form});const raw=await r.text();let d;try{d=JSON.parse(raw);}catch{throw new Error("تعذر قراءة استجابة استخراج الملف.");}if(!r.ok)throw new Error(d.error||"تعذر استخراج النص.");manuscript.value=d.text||"";$("bookCharCount").textContent=manuscript.value.length.toLocaleString("ar")+" حرف";$("bookFileStatus").textContent="استُخرج النص من "+f.name+". راجعه قبل المتابعة.";}catch(e){$("bookFileStatus").textContent="لم يتغير النص الموجود.";error.textContent=e.message||"تعذر استخراج الملف.";}finally{b.disabled=false;file.value="";}});
- function blocks(source){const out=[];let para=[];const flush=()=>{const s=para.join("\n").trim();if(s)out.push({type:"p",text:s});para=[];};for(const raw of source.split("\n")){const line=raw.trim();if(!line){flush();continue;}const marked=line.match(/^#{1,3}\s+(.+)$/);const chapter=/^(الفصل|الباب|المبحث|القسم|الجزء)(\s|$)/u.test(line);if(marked||chapter){flush();out.push({type:"h",text:marked?marked[1].trim():line});}else para.push(raw);}flush();return out;}
- function documentHtml(){
- const title=val("bookTitle")||"كتاب",author=val("bookAuthor"),subtitle=val("bookSubtitle"),publisher=val("bookPublisher"),year=val("bookYear"),genre=val("bookGenre"),ded=val("bookDedication"),intro=val("bookIntro");
- const size=val("bookSize"),font=val("bookFont"),fs=Number(val("bookFontSize"))||16,leading=Number(val("bookLeading"))||1.9,paper=val("bookPaper"),cover=val("bookCover");
- const body=blocks(text()).map(b=>b.type==="h"?'<h2 class="chapter">'+esc(b.text)+"</h2>":'<p>'+esc(b.text).replace(/\n/g,"<br>")+"</p>").join("\n");
- const front=(ded?'<section class="front dedication"><h2>إهداء</h2><p>'+esc(ded).replace(/\n/g,"<br>")+"</p></section>":"")+(intro?'<section class="front intro"><h2>مقدمة</h2><div>'+esc(intro).replace(/\n/g,"<br>")+"</div></section>":"");
- const meta=[genre,publisher,year].filter(Boolean).map(esc).join(" · ");
- const coverHeight=size==="A4"?"258mm":size==="B5"?"211mm":"171mm";
- const css='@page{size:'+size+';margin:20mm 19mm 19mm}*{box-sizing:border-box}body{margin:0;direction:rtl;background:'+paper+';color:#29251e;font-family:"'+font+'",Amiri,serif;font-size:'+fs+'pt;line-height:'+leading+'} .cover{height:'+coverHeight+';display:flex;align-items:center;justify-content:center;text-align:center;padding:20mm;page-break-after:always;break-after:page;background:'+paper+'} .frame{width:100%;height:100%;border:1px solid #9a7746;outline:4px double #b99a68;outline-offset:5mm;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:20mm;position:relative}.frame:before,.frame:after{content:"❧";color:#9b7744;font-size:28pt;position:absolute;left:50%;transform:translateX(-50%)}.frame:before{top:8mm}.frame:after{bottom:8mm}.cover h1{font-size:34pt;line-height:1.6;color:#493923;margin:0 0 10mm}.subtitle{font-size:19pt;color:#786343;margin:0 0 18mm}.author{font-size:17pt;margin-top:12mm;color:#604a2c}.meta{font-size:10pt;color:#89775a;margin-top:8mm}.cover-minimal .frame{border:0;outline:0}.cover-minimal .frame:before,.cover-minimal .frame:after{content:""}.cover-literary .frame{border:3px double #9b7744;outline:1px solid #9b7744}.front{min-height:'+coverHeight+';page-break-after:always;break-after:page;padding:24mm 8mm}.front h2{text-align:center;font-size:24pt;margin:15mm 0 20mm;color:#695337}.dedication{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.dedication p{max-width:125mm;font-size:18pt}.book-body p{margin:0 0 1.1em;text-align:justify;text-indent:1.1em;orphans:3;widows:3}.book-body p:first-of-type{text-indent:0}.book-body .chapter{font-size:22pt;line-height:1.6;text-align:center;color:#695337;margin:0 0 16mm;padding:8mm 0;border-bottom:1px solid #bca77f;page-break-before:always;break-before:page;page-break-after:avoid;break-after:avoid}.book-body .chapter:first-child{page-break-before:auto;break-before:auto}@media screen{body{max-width:210mm;margin:20px auto;padding:15mm;background:'+paper+';box-shadow:0 8px 35px #0003}.cover{min-height:260mm}}@media print{.cover{height:'+coverHeight+';min-height:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}} ';
- return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet"><style>'+css+'</style></head><body><section class="cover cover-'+cover+'"><div class="frame"><h1>'+esc(title)+'</h1>'+(subtitle?'<p class="subtitle">'+esc(subtitle)+'</p>':"")+(author?'<p class="author">'+esc(author)+'</p>':"")+(meta?'<p class="meta">'+meta+'</p>':"")+"</div></section>"+front+'<main class="book-body">'+body+'</main><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),800));<\/script></body></html>';
- }
- function preview(){const bs=blocks(text());const sample=bs.slice(0,7).map(b=>b.type==="h"?'<h4>'+esc(b.text)+"</h4>":'<p>'+esc(b.text).replace(/\n/g,"<br>")+"</p>").join("");$("bookPreview").innerHTML='<div class="preview-cover"><div><small>غلاف الكتاب</small><h2>'+esc(val("bookTitle")||"عنوان الكتاب")+'</h2><p>'+esc(val("bookAuthor")||"اسم المؤلف")+"</p></div></div><div class=\"preview-page\"><small>معاينة المتن</small>"+sample+(bs.length>7?'<p class="preview-more">... بقية صفحات المخطوط</p>':"")+"</div>";}
- $("bookPrint").addEventListener("click",()=>{if(text().length<30){error.textContent="المخطوط غير موجود أو قصير جداً.";return;}if(!val("bookTitle")){error.textContent="أدخل عنوان الكتاب.";setStep(2);return;}const win=window.open("","_blank");if(!win){error.textContent="اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.";return;}win.document.open();win.document.write(documentHtml());win.document.close();$("bookExportNote").textContent="اختر «حفظ بصيغة PDF» من نافذة الطباعة، أو اختر الطابعة.";});
+ $("bookBack").onclick=()=>setStep(step-1);$("bookNext").onclick=()=>{if(step===1&&txt().length<30){err.textContent="أضف نصاً لا يقل عن 30 حرفاً.";return}if(step===2&&!v("bookTitle")){err.textContent="أدخل عنوان الكتاب.";return}setStep(step+1)};
+ const file=$("bookFile");$("bookChooseFile").onclick=()=>file.click();file.onchange=async()=>{let f=file.files&&file.files[0];if(!f)return;let b=$("bookChooseFile");b.disabled=true;$("bookFileStatus").textContent="جارٍ استخراج النص...";try{let fd=new FormData();fd.append("file",f,f.name);let r=await fetch("/api/extract-document",{method:"POST",body:fd}),raw=await r.text(),d;try{d=JSON.parse(raw)}catch{throw Error("تعذر قراءة استجابة الملف.")}if(!r.ok)throw Error(d.error||"تعذر استخراج النص.");manuscript.value=d.text||"";$("bookCharCount").textContent=manuscript.value.length.toLocaleString("ar")+" حرف";$("bookFileStatus").textContent="تم استخراج النص. راجعه قبل المتابعة."}catch(e){err.textContent=e.message;$("bookFileStatus").textContent="لم يتغير النص الحالي."}finally{b.disabled=false;file.value=""}};
+ function parse(s){let out=[],p=[];const flush=()=>{if(p.length)out.push({p:p.join("\n")});p=[]};for(let raw of s.split("\n")){let line=raw.trim();if(!line){flush();continue}let m=line.match(/^#{1,3}\s+(.+)$/);if(m||/^(الفصل|الباب|المبحث|القسم|الجزء)(\s|$)/u.test(line)){flush();out.push({h:m?m[1]:line})}else p.push(raw)}flush();return out}
+ function preview(){let bs=parse(txt()),sample=bs.slice(0,7).map(b=>b.h?'<h4>'+esc(b.h)+'</h4>':'<p>'+esc(b.p).replace(/\n/g,"<br>")+'</p>').join("");$("bookPreview").innerHTML='<div class="preview-cover"><div><small>غلاف الكتاب</small><h2>'+esc(v("bookTitle")||"عنوان الكتاب")+'</h2><p>'+esc(v("bookAuthor")||"اسم المؤلف")+'</p></div></div><div class="preview-page"><small>معاينة المتن</small>'+sample+'</div>'}
+ function makeDoc(){let title=v("bookTitle"),author=v("bookAuthor"),subtitle=v("bookSubtitle"),publisher=v("bookPublisher"),year=v("bookYear"),genre=v("bookGenre"),ded=v("bookDedication"),intro=v("bookIntro"),size=v("bookSize"),font=v("bookFont"),fs=v("bookFontSize"),leading=v("bookLeading"),paper=v("bookPaper"),cover=v("bookCover"),height=size==="A4"?"258mm":size==="B5"?"211mm":"171mm",bs=parse(txt());
+ let body=bs.map(b=>b.h?'<h2 class="chapter">'+esc(b.h)+'</h2>':'<p>'+esc(b.p).replace(/\n/g,"<br>")+'</p>').join("");
+ let front=(ded?'<section class="front dedication"><h2>إهداء</h2><p>'+esc(ded).replace(/\n/g,"<br>")+'</p></section>':"")+(intro?'<section class="front"><h2>مقدمة</h2><div>'+esc(intro).replace(/\n/g,"<br>")+'</div></section>':"");
+ let meta=[genre,publisher,year].filter(Boolean).map(esc).join(" · ");
+ let css='@page{size:'+size+';margin:20mm 19mm 19mm}*{box-sizing:border-box}body{margin:0;direction:rtl;background:'+paper+';color:#29251e;font-family:"'+font+'",Amiri,serif;font-size:'+fs+'pt;line-height:'+leading+'}.cover{height:'+height+';display:flex;align-items:center;justify-content:center;text-align:center;padding:20mm;page-break-after:always;background:'+paper+'}.frame{height:100%;width:100%;border:3px double #9b7744;outline:1px solid #9b7744;outline-offset:4mm;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:15mm}.cover h1{font-size:34pt;color:#493923;line-height:1.6}.subtitle{font-size:19pt;color:#786343}.author{font-size:17pt;color:#604a2c;margin-top:12mm}.meta{font-size:10pt;color:#89775a;margin-top:8mm}.cover-minimal .frame{border:0;outline:0}.front{min-height:'+height+';padding:24mm 8mm;page-break-after:always}.front h2{text-align:center;font-size:24pt;color:#695337;margin:15mm 0 20mm}.dedication{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.dedication p{font-size:18pt;max-width:125mm}.book-body p{margin:0 0 1.1em;text-align:justify;text-indent:1.1em;orphans:3;widows:3}.book-body .chapter{font-size:22pt;text-align:center;color:#695337;margin:0 0 16mm;padding:8mm 0;border-bottom:1px solid #bca77f;page-break-before:always;break-before:page;page-break-after:avoid}.book-body .chapter:first-child{page-break-before:auto}@media screen{body{max-width:210mm;margin:20px auto;padding:15mm;box-shadow:0 8px 35px #0003}.cover{min-height:260mm}}@media print{.cover{height:'+height+';min-height:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
+ return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>'+esc(title)+'</title><link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet"><style>'+css+'</style></head><body><section class="cover cover-'+cover+'"><div class="frame"><h1>'+esc(title)+'</h1>'+(subtitle?'<p class="subtitle">'+esc(subtitle)+'</p>':'')+(author?'<p class="author">'+esc(author)+'</p>':'')+(meta?'<p class="meta">'+meta+'</p>':'')+'</div></section>'+front+'<main class="book-body">'+body+'</main><script>window.addEventListener("load",()=>setTimeout(()=>window.print(),800));<\/script></body></html>'}
+ $("bookPrint").onclick=()=>{if(txt().length<30){err.textContent="المخطوط غير موجود أو قصير جداً.";return}if(!v("bookTitle")){err.textContent="أدخل عنوان الكتاب.";setStep(2);return}let w=window.open("","_blank");if(!w){err.textContent="اسمح بالنوافذ المنبثقة ثم أعد المحاولة.";return}w.document.open();w.document.write(makeDoc());w.document.close();$("bookExportNote").textContent="اختر حفظ بصيغة PDF من نافذة الطباعة أو اختر الطابعة."};
  setStep(1);
 })();
