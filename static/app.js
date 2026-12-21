@@ -596,6 +596,12 @@ if (grammarButton) {
   const status = document.getElementById("memoryStatus");
   const exportButton = document.getElementById("exportMemory");
   const clearButton = document.getElementById("clearMemory");
+  const compareFirst = document.getElementById("compareFirst");
+  const compareSecond = document.getElementById("compareSecond");
+  const compareButton = document.getElementById("compareSaved");
+  const compareLoading = document.getElementById("compareLoading");
+  const compareError = document.getElementById("compareError");
+  const compareReport = document.getElementById("compareReport");
   if (!saveButton || !list || !status) return;
 
   const DB_NAME = "lamine-academic-critic";
@@ -674,9 +680,42 @@ if (grammarButton) {
     return new Intl.DateTimeFormat("ar-DZ", {dateStyle: "medium", timeStyle: "short"}).format(date);
   }
 
+  function updateCompareButton() {
+    if (compareButton) {
+      compareButton.disabled = !compareFirst || !compareSecond ||
+        !compareFirst.value || !compareSecond.value ||
+        compareFirst.value === compareSecond.value;
+    }
+  }
+
+  function populateCompareSelectors(records) {
+    for (const [select, placeholder] of [
+      [compareFirst, "اختر النص الأول"],
+      [compareSecond, "اختر النص الثاني"],
+    ]) {
+      if (!select) continue;
+      const previous = select.value;
+      select.replaceChildren();
+      const empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = placeholder;
+      select.append(empty);
+      records.forEach(entry => {
+        if (!entry.source) return;
+        const option = document.createElement("option");
+        option.value = entry.id;
+        option.textContent = entry.title || "نص محفوظ";
+        select.append(option);
+      });
+      if (records.some(entry => entry.id === previous && entry.source)) select.value = previous;
+    }
+    updateCompareButton();
+  }
+
   async function renderReviews() {
     list.replaceChildren();
     const records = await getReviews();
+    populateCompareSelectors(records);
     if (!records.length) {
       const empty = document.createElement("p");
       empty.className = "memory-empty";
@@ -802,6 +841,53 @@ if (grammarButton) {
         await renderReviews();
       } catch (error) {
         status.textContent = error.message || "تعذر مسح الأرشيف.";
+      }
+    });
+  }
+
+  if (compareFirst) compareFirst.addEventListener("change", updateCompareButton);
+  if (compareSecond) compareSecond.addEventListener("change", updateCompareButton);
+
+  if (compareButton) {
+    compareButton.addEventListener("click", async () => {
+      if (!compareFirst.value || !compareSecond.value || compareFirst.value === compareSecond.value) return;
+      compareError.textContent = "";
+      compareReport.classList.add("hidden");
+      compareLoading.classList.remove("hidden");
+      compareButton.disabled = true;
+      try {
+        const records = await getReviews();
+        const first = records.find(entry => entry.id === compareFirst.value);
+        const second = records.find(entry => entry.id === compareSecond.value);
+        if (!first || !second || !first.source || !second.source) {
+          throw new Error("تعذر العثور على النصين؛ حدّث الأرشيف ثم أعد الاختيار.");
+        }
+        const response = await fetch("/api/compare", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            text_a: first.source,
+            text_b: second.source,
+            title_a: first.title || "النص الأول",
+            title_b: second.title || "النص الثاني",
+            kind_a: first.kind || "",
+            kind_b: second.kind || ""
+          })
+        });
+        const raw = await response.text();
+        let data;
+        try { data = JSON.parse(raw); }
+        catch { throw new Error("تعذر قراءة رد خدمة المقارنة."); }
+        if (!response.ok) throw new Error(data.error || `تعذرت المقارنة (HTTP ${response.status}).`);
+        compareReport.innerHTML = markdownLite(data.comparison || "");
+        compareReport.classList.remove("hidden");
+        compareReport.scrollIntoView({behavior: "smooth", block: "start"});
+        status.textContent = "اكتملت المقارنة. لم تُحفظ نتيجتها تلقائياً.";
+      } catch (error) {
+        compareError.textContent = error.message || "حدث خطأ أثناء المقارنة.";
+      } finally {
+        compareLoading.classList.add("hidden");
+        updateCompareButton();
       }
     });
   }

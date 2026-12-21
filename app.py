@@ -9,6 +9,7 @@ from longform_critic import analyze_long_work, LongFormAnalysisError
 from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOAD_BYTES
 from research_engine import run_literary_research, LiteraryResearchError
 from self_monitor import start_self_monitor, get_monitor_status
+from comparison_engine import compare_texts, ComparisonError
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
@@ -440,6 +441,34 @@ def literary_research():
         result = run_literary_research(query, api_key, model)
         return jsonify(result)
     except LiteraryResearchError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+
+
+
+@app.post("/api/compare")
+def compare_literary_texts():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "صيغة الطلب غير صحيحة؛ أرسل النصين بصيغة JSON."}), 400
+
+    text_a = data.get("text_a", "")
+    text_b = data.get("text_b", "")
+    title_a = data.get("title_a", "")
+    title_b = data.get("title_b", "")
+    kind_a = data.get("kind_a", "")
+    kind_b = data.get("kind_b", "")
+    if not all(isinstance(value, str) for value in (text_a, text_b, title_a, title_b, kind_a, kind_b)):
+        return jsonify({"error": "بيانات النصين وعناوينهما يجب أن تكون نصوصاً."}), 400
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = os.getenv("GEMINI_COMPARE_MODEL", "").strip() or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
+    try:
+        result = compare_texts(
+            text_a, text_b, api_key, model,
+            title_a=title_a, title_b=title_b, kind_a=kind_a, kind_b=kind_b,
+        )
+        return jsonify(result)
+    except ComparisonError as exc:
         return jsonify({"error": str(exc)}), exc.status_code
 
 

@@ -16,6 +16,7 @@ API_LIMITS = {
     # (window seconds, maximum requests in that window)
     "/api/critique": ((60, 5), (3600, 30)),
     "/api/literary-research": ((60, 3), (3600, 20)),
+    "/api/compare": ((60, 3), (3600, 15)),
     "/api/extract-document": ((60, 8), (3600, 40)),
     "/api/grammar": ((60, 8), (3600, 40)),
     "/api/dictionary": ((60, 20), (3600, 100)),
