@@ -292,7 +292,7 @@ def _extract_bibliographic_metadata(source):
         r"(?:ISBN(?:-1[03])?\s*[:：]?\s*)([0-9Xx][0-9Xx\s-]{8,20})",
         isbn_value + " " + haystack, re.I,
     )
-    isbn = next((_valid_isbn(candidate) for candidate in isbn_candidates if _valid_isbn(candidate)), "")
+    isbn = _valid_isbn(isbn_value) or next((_valid_isbn(candidate) for candidate in isbn_candidates if _valid_isbn(candidate)), "")
 
     def explicit(name, limit=240):
         value = source.get(name)
