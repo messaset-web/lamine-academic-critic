@@ -1204,3 +1204,20 @@ if (grammarButton) {
   document.addEventListener("keydown",event=>{ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();panel.classList.contains("hidden")?open():close();} else if(event.key==="Escape"&&!panel.classList.contains("hidden")){close();trigger.focus();} });
   document.addEventListener("pointerdown",event=>{if(!panel.classList.contains("hidden")&&!panel.contains(event.target)&&!trigger.contains(event.target))close();});
 })();
+
+
+// Subtle water-ring response on interaction; visual only and non-blocking.
+document.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  const control = event.target.closest("button, select, input, textarea, [role='button']");
+  if (!control || control.disabled || control.getAttribute("aria-disabled") === "true") return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ring = document.createElement("span");
+  ring.className = "water-touch-ripple";
+  ring.setAttribute("aria-hidden", "true");
+  ring.style.left = event.clientX + "px";
+  ring.style.top = event.clientY + "px";
+  document.body.appendChild(ring);
+  ring.addEventListener("animationend", () => ring.remove(), {once:true});
+  window.setTimeout(() => ring.remove(), 950);
+}, {passive:true});
