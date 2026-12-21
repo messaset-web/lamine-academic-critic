@@ -268,3 +268,5 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .book-steps .book-step:disabled{cursor:default;opacity:.58}
 .book-preview-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;justify-content:center}
 .book-preview-actions button{min-height:42px;padding:8px 14px}
+
+.book-quality-note{margin:0 0 14px;padding:10px 12px;border-inline-start:3px solid #b99a68;background:#f3ead7;color:#493923;font-size:12px;line-height:1.7;text-align:right;border-radius:6px}
