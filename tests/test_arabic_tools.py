@@ -84,7 +84,7 @@ class ArabicToolsTests(unittest.TestCase):
         self.assertIn("source_note", data)
         prompt = gemini.call_args.args[0]
         self.assertIn("بحد أقصى 25 مفردة", prompt)
-        self.assertIn("المعنى الأرجح في هذا السياق", prompt)
+        self.assertIn("معناها الأرجح في هذا السياق", prompt)
 
     def test_grammar_rejects_too_short_text(self):
         response = self.client.post("/api/grammar", json={"text": "أب"})
