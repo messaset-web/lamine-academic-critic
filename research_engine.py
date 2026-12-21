@@ -570,6 +570,7 @@ def _get_cached_result(key):
             "answer": value["answer"],
             "sources": [dict(source) for source in value["sources"]],
             "search_queries": list(value["search_queries"]),
+            "research_profile": dict(value.get("research_profile") or {}),
             "retrieved_at": value["retrieved_at"],
             "searched": True,
             "cached": True,
@@ -582,11 +583,48 @@ def _store_cached_result(key, value):
             "answer": value["answer"],
             "sources": [dict(source) for source in value["sources"]],
             "search_queries": list(value["search_queries"]),
+            "research_profile": dict(value.get("research_profile") or {}),
             "retrieved_at": value["retrieved_at"],
         })
         _CACHE.move_to_end(key)
         while len(_CACHE) > _CACHE_LIMIT:
             _CACHE.popitem(last=False)
+
+
+def _research_profile(query):
+    """Choose a transparent research workflow from the user's question."""
+    value = _cache_key(query)
+    profiles = (
+        ("bibliography", "التوثيق الببليوغرافي",
+         ("isbn", "doi", "دار النشر", "الطبعة", "إصدارات", "مؤلفات", "كتب", "ببليوغرافيا", "فهرس")),
+        ("current", "الرصد الثقافي الراهن",
+         ("آخر", "أحدث", "حالياً", "هذا العام", "اليوم", "مؤخراً", "جديد", "فعاليات", "جوائز", "معرض")),
+        ("comparison", "المقارنة بين الاتجاهات أو الأعمال",
+         ("قارن", "مقارنة", "الفروق", "الاختلاف", "التشابه", "بين ", "versus", "compare")),
+        ("critical", "القراءة النقدية والأدبية",
+         ("حلل", "تحليل", "قراءة نقدية", "بنية", "جمالية", "أسلوب", "صورة", "سرد", "قصيدة", "رواية")),
+        ("historical", "التتبع التاريخي وتطور الأفكار",
+         ("تاريخ", "نشأة", "تطور", "مراحل", "تاريخياً", "القرن", "مدرسة", "تيار")),
+        ("conceptual", "البحث المفاهيمي والفلسفي",
+         ("مفهوم", "إشكالية", "فلسفة", "فكر", "نظرية", "ماهية", "تعريف", "دلالة")),
+    )
+    for key, label, triggers in profiles:
+        if any(_cache_key(trigger) in value for trigger in triggers):
+            return {"id": key, "label": label}
+    return {"id": "academic_survey", "label": "المسح الأدبي والفكري العام"}
+
+
+def _research_method_instruction(profile):
+    methods = {
+        "bibliography": "رتّب النتائج كبطاقات ببليوغرافية: العنوان، المؤلف، الناشر/المؤسسة، السنة، الطبعة، ISBN أو DOI إن ظهر. ميّز البيانات المثبتة من الحقول غير المتاحة، ولا تملأها بالتخمين.",
+        "current": "قدّم الأحدث أولاً فقط عندما يحمل المصدر تاريخاً واضحاً. افصل تاريخ نشر الخبر عن تاريخ الفعالية، وميّز الإعلان من الحدث المنعقد، واذكر ما لا يمكن تأكيده.",
+        "comparison": "ابنِ المقارنة على محاور مشتركة محددة، وبيّن نقاط الاتفاق والاختلاف، ولا تقارن أعمالاً أو اتجاهات لا تتناولها المصادر فعلاً.",
+        "critical": "افصل بين وصف العمل وتحليله وتأويله وتقويمه. اربط كل حكم نقدي بقرينة من النص أو الدراسة المصدرية، واذكر حدود المادة المتاحة.",
+        "historical": "رتّب الوقائع والأفكار زمنياً، وميّز تاريخ النص عن تاريخ نشره، ولا تنشئ علاقة تأثير أو سببية ما لم تسندها المصادر.",
+        "conceptual": "عرّف المفاهيم بحسب استعمال أصحابها، وميّز التعريفات المتباينة، وارصد السياق النظري دون اختزال الخلافات إلى تعريف واحد.",
+        "academic_survey": "نظّم الإجابة إلى خلفية موجزة، أبرز الاتجاهات أو النتائج، نقاط الاتفاق والخلاف، ثم فجوات البحث وحدود المصادر."
+    }
+    return methods.get(profile.get("id"), methods["academic_survey"])
 
 
 def _local_scope_decision(query):
@@ -689,6 +727,8 @@ def run_literary_research(query, api_key, model=None):
         if scope != "IN_SCOPE":
             raise LiteraryResearchError("تعذر التحقق من انتماء السؤال إلى اختصاص المرصد. أعد صياغته بصورة أوضح.", 503)
 
+    research_profile = _research_profile(query)
+    method_instruction = _research_method_instruction(research_profile)
     search_query = _expand_literary_search_query(query)
 
     try:
@@ -775,7 +815,7 @@ def run_literary_research(query, api_key, model=None):
         )
 
     user_input = (
-        "سؤال البحث: " + query + "\n\n"
+        "سؤال البحث: " + query + "\n" + "منهج المعالجة المختار: " + research_profile["label"] + "\n" + "تعليمات المنهج: " + method_instruction + "\n\n"
         "المواد التالية وحدها هي المصادر التي أمكن قراءة محتواها. قد تكون الصفحة الأصلية أو نسخة بديلة مطابقة. "
         "لا تستشهد بأي نتيجة لم يرد محتواها هنا، ولا تستخدم مقتطفات فهرسة البحث لإثبات معلومة.\n\n"
         + "\n\n".join(source_context)
@@ -816,6 +856,7 @@ def run_literary_research(query, api_key, model=None):
         "answer": answer,
         "sources": public_sources,
         "search_queries": [search_query],
+        "research_profile": research_profile,
         "retrieved_at": _utc_timestamp(),
         "searched": True,
         "cached": False,
