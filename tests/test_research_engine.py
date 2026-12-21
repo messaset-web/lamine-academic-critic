@@ -548,3 +548,30 @@ class ResearchProfileTests(unittest.TestCase):
         profile = _research_profile("أريد بيانات ISBN ودار النشر")
         instruction = _research_method_instruction(profile)
         self.assertIn("لا تملأها بالتخمين", instruction)
+
+
+class SourceEvidenceSummaryTests(unittest.TestCase):
+    def test_summary_distinguishes_access_from_relevance(self):
+        from research_engine import _source_evidence_summary
+        summary = _source_evidence_summary({
+            "page_status": "accessible",
+            "page_content": "نص الصفحة",
+            "author": "باحث",
+            "_relevance_score": 72,
+        })
+        self.assertEqual(summary["access_label"], "قُرئت الصفحة الأصلية")
+        self.assertEqual(summary["relevance_score"], 72)
+        self.assertIn("لا تقيس موثوقية المصدر", summary["interpretation_note"])
+
+    def test_recovered_copy_is_not_called_original(self):
+        from research_engine import _source_evidence_summary
+        summary = _source_evidence_summary({
+            "page_status": "recovered_alternative",
+            "page_content": "نص نسخة بديلة",
+        })
+        self.assertIn("نسخة بديلة", summary["access_label"])
+
+    def test_missing_page_is_not_claimed_verified(self):
+        from research_engine import _source_evidence_summary
+        summary = _source_evidence_summary({"page_status": "unavailable"})
+        self.assertEqual(summary["access_label"], "لم يُتحقق من محتوى الصفحة")
