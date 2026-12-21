@@ -421,9 +421,13 @@ if (grammarButton) {
           const details = document.createElement("p");
           details.className = "research-source-meta";
           const fields = [];
-          if (source.page_status === "accessible") fields.push("الحالة: أمكن قراءة الصفحة الأصلية");
+          const evidence = source.evidence_summary || {};
+          if (evidence.access_label) fields.push("التحقق: " + evidence.access_label);
+          else if (source.page_status === "accessible") fields.push("الحالة: أمكن قراءة الصفحة الأصلية");
           else if (source.page_status === "recovered_alternative") fields.push("الحالة: الأصل متعذر؛ عُثر على نسخة بديلة أمكن قراءتها");
           else fields.push("الحالة: تعذر الوصول إلى محتوى المصدر");
+          if (Number.isFinite(Number(evidence.relevance_score))) fields.push("ملاءمة السؤال: " + Number(evidence.relevance_score) + "/100 (ليست درجة موثوقية)");
+          if (evidence.interpretation_note) fields.push(evidence.interpretation_note);
           if (source.author) fields.push("المؤلف في فهرس البحث: " + source.author);
           if (source.domain) fields.push("النطاق: " + source.domain);
           if (source.document_type) fields.push("نوع المادة: " + source.document_type);
