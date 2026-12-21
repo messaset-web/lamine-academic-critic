@@ -73,6 +73,7 @@
         </div>
         <div id="compareLoading" class="research-loading hidden" aria-live="polite"><div class="spinner"></div><div><strong>تُبنى المقارنة النقدية...</strong><p>تُفحص الشواهد في كل نص على حدة.</p></div></div>
         <p id="compareError" class="error" role="alert"></p>
+        <div class="report-actions"><button id="saveComparison" class="secondary" type="button" disabled>حفظ المقارنة في الأرشيف</button></div>
         <article id="compareReport" class="report hidden"></article>
       </div>
     </section>
@@ -133,7 +134,7 @@
     </section>
 
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=18"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=19"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
