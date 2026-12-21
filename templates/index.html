@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='app-icon.svg') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='app-icon.svg') }}">
   <title>LAMINE ACADEMIC CRITIC | لمين مساسط</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=15">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=16">
 </head>
 <body>
   <header class="topbar">
@@ -56,7 +56,7 @@
           <h2 id="memoryTitle">ذاكرتي النقدية</h2>
         </div>
         <div class="memory-actions">
-          <button id="exportMemory" class="secondary" type="button">تصدير الأرشيف</button>
+          <input id="importMemoryFile" type="file" accept="application/json,.json" hidden><button id="importMemory" class="secondary" type="button">استيراد نسخة</button><button id="exportMemory" class="secondary" type="button">تصدير الأرشيف</button>
           <button id="clearMemory" class="secondary" type="button">مسح الأرشيف</button>
         </div>
       </div>
@@ -133,7 +133,7 @@
     </section>
 
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=16"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=17"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
