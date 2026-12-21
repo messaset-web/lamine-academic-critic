@@ -21,9 +21,18 @@
   <header class="topbar">
     <div class="brand-mark">ل</div>
     <div><div class="brand">لمين مساسط</div><div class="subbrand">LAMINE ACADEMIC CRITIC</div></div>
+    <button class="quick-access-trigger secondary" id="quickAccessTrigger" type="button" aria-expanded="false" aria-controls="quickAccessPanel">⌕ الوصول السريع <kbd>Ctrl K</kbd></button>
     <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="true" title="إيقاف أصوات الواجهة">🔊 صوت الواجهة</button>
     <button class="status" id="installApp" type="button" hidden style="font:inherit;cursor:pointer">تثبيت التطبيق</button>
   </header>
+  <section id="quickAccessPanel" class="quick-access-panel hidden" aria-label="الوصول السريع" aria-hidden="true">
+    <div class="quick-access-inner">
+      <label for="quickAccessInput">ابحث عن أداة أو مهمة أو موضوع</label>
+      <input id="quickAccessInput" type="search" autocomplete="off" placeholder="مثال: نقد قصيدة، بحث عن رواية، إعراب، تنسيق كتاب...">
+      <p class="quick-access-hint">اكتب كلمة أو جزءاً من المهمة، أو استخدم Ctrl + K للفتح وEsc للإغلاق.</p>
+      <div id="quickAccessResults" class="quick-access-results" role="listbox" aria-label="نتائج الوصول السريع"></div>
+    </div>
+  </section>
   <main class="wrap">
     <section class="hero">
       <div class="portrait-frame voice-trigger" id="voicePortrait" role="button" tabindex="0" aria-label="اضغط لتشغيل قراءة النتائج أو إيقافها" aria-pressed="false"><div class="portrait-inner"><img src="{{ url_for('static', filename='lamine-portrait.jpg') }}?v=2" alt="صورة لمين مساسط"></div></div>
