@@ -281,6 +281,45 @@ if (dictionaryButton) {
   });
 }
 
+const dictionaryTextButton = document.getElementById("dictionaryTextButton");
+if (dictionaryTextButton) {
+  dictionaryTextButton.addEventListener("click", async () => {
+    const sourceText = document.getElementById("literaryText").value.trim();
+    const resultBox = document.getElementById("dictionaryTextResult");
+    resultBox.textContent = "";
+    if (sourceText.length < 20) {
+      resultBox.textContent = "أدخل النص في خانة «النص المراد نقده» أولاً، على ألا يقل عن 20 حرفاً.";
+      return;
+    }
+    dictionaryTextButton.disabled = true;
+    const originalLabel = dictionaryTextButton.textContent;
+    dictionaryTextButton.textContent = "يجري استخراج المفردات وشرحها...";
+    resultBox.textContent = "تُفحص المفردات في سياقها، وتُستبعد الكلمات الشائعة قدر الإمكان.";
+    try {
+      const response = await fetch("/api/dictionary/analyze-text", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text: sourceText})
+      });
+      const raw = await response.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { throw new Error("وصل رد غير مفهوم من الخادم. أعد المحاولة."); }
+      if (!response.ok) throw new Error(data.error || "تعذر تحليل مفردات النص.");
+      resultBox.innerHTML = markdownLite(data.report || "");
+      const note = document.createElement("p");
+      note.className = "source-note";
+      note.textContent = data.source_note || "الشرح السياقي مولّد آلياً ويحتاج إلى مراجعة.";
+      resultBox.append(note);
+    } catch (error) {
+      resultBox.textContent = error.message || "حدث خطأ غير متوقع.";
+    } finally {
+      dictionaryTextButton.disabled = false;
+      dictionaryTextButton.textContent = originalLabel;
+    }
+  });
+}
+
 const grammarButton = document.getElementById("grammarButton");
 if (grammarButton) {
   grammarButton.addEventListener("click", () => {

@@ -55,6 +55,37 @@ class ArabicToolsTests(unittest.TestCase):
         self.assertIn("wiktionary.org", data["source_url"])
         self.assertIn("شرح لغوي", data["report"])
 
+    def test_dictionary_text_rejects_short_input(self):
+        response = self.client.post(
+            "/api/dictionary/analyze-text", json={"text": "قصير"}
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_dictionary_text_rejects_oversized_input(self):
+        response = self.client.post(
+            "/api/dictionary/analyze-text", json={"text": "ك" * 30001}
+        )
+        self.assertEqual(response.status_code, 413)
+
+    @patch("arabic_tools._call_gemini")
+    def test_dictionary_text_extracts_contextual_vocabulary(self, gemini):
+        gemini.return_value = (
+            "## معجم مفردات النص\\n### أفلاذ\\nالمعنى السياقي...",
+            "test-model",
+            None
+        )
+        response = self.client.post(
+            "/api/dictionary/analyze-text",
+            json={"text": "تتوزع أفلاذ المعنى في تضاعيف النص وتستدعي تأويلاً."}
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.get_json()
+        self.assertIn("أفلاذ", data["report"])
+        self.assertIn("source_note", data)
+        prompt = gemini.call_args.args[0]
+        self.assertIn("بحد أقصى 25 مفردة", prompt)
+        self.assertIn("معناها الأرجح في هذا السياق", prompt)
+
     def test_grammar_rejects_too_short_text(self):
         response = self.client.post("/api/grammar", json={"text": "أب"})
         self.assertEqual(response.status_code, 400)
