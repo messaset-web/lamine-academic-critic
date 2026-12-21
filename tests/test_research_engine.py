@@ -524,3 +524,27 @@ class LiteraryResearchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResearchProfileTests(unittest.TestCase):
+    def test_selects_bibliographic_workflow(self):
+        from research_engine import _research_profile
+        self.assertEqual(_research_profile("أريد ISBN ودار النشر والطبعة")["id"], "bibliography")
+
+    def test_selects_current_cultural_monitoring(self):
+        from research_engine import _research_profile
+        self.assertEqual(_research_profile("أحدث الجوائز الأدبية هذا العام")["id"], "current")
+
+    def test_selects_critical_reading(self):
+        from research_engine import _research_profile
+        self.assertEqual(_research_profile("حلل البنية السردية في الرواية")["id"], "critical")
+
+    def test_selects_general_survey_when_intent_is_not_specific(self):
+        from research_engine import _research_profile
+        self.assertEqual(_research_profile("الأدب الجزائري")["id"], "academic_survey")
+
+    def test_method_instruction_is_non_speculative(self):
+        from research_engine import _research_profile, _research_method_instruction
+        profile = _research_profile("أريد بيانات ISBN ودار النشر")
+        instruction = _research_method_instruction(profile)
+        self.assertIn("لا تملأها بالتخمين", instruction)
