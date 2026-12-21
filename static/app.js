@@ -621,40 +621,42 @@ if (grammarButton) {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error("تعذر فتح الذاكرة المحلية."));
       request.onblocked = () => reject(new Error("أغلق نسخة أخرى من التطبيق ثم أعد المحاولة."));
+    }).catch(error => {
+      databasePromise = null;
+      throw error;
     });
     return databasePromise;
   }
 
-  function requestValue(request) {
+  async function runStoreRequest(mode, operation) {
+    const db = await openDatabase();
     return new Promise((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
+      const transaction = db.transaction(STORE_NAME, mode);
+      const request = operation(transaction.objectStore(STORE_NAME));
+      let result;
+      request.onsuccess = () => { result = request.result; };
       request.onerror = () => reject(request.error || new Error("تعذر تنفيذ عملية الذاكرة."));
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error || new Error("تعذر إتمام عملية الذاكرة."));
+      transaction.onabort = () => reject(transaction.error || new Error("أُلغيت عملية الذاكرة."));
     });
   }
 
   async function getReviews() {
-    const db = await openDatabase();
-    const transaction = db.transaction(STORE_NAME, "readonly");
-    const records = await requestValue(transaction.objectStore(STORE_NAME).getAll());
+    const records = await runStoreRequest("readonly", store => store.getAll());
     return (records || []).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
   }
 
   async function saveReview(entry) {
-    const db = await openDatabase();
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    await requestValue(transaction.objectStore(STORE_NAME).put(entry));
+    await runStoreRequest("readwrite", store => store.put(entry));
   }
 
   async function deleteReview(id) {
-    const db = await openDatabase();
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    await requestValue(transaction.objectStore(STORE_NAME).delete(id));
+    await runStoreRequest("readwrite", store => store.delete(id));
   }
 
   async function deleteAllReviews() {
-    const db = await openDatabase();
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    await requestValue(transaction.objectStore(STORE_NAME).clear());
+    await runStoreRequest("readwrite", store => store.clear());
   }
 
   function makeButton(label, action) {
@@ -778,7 +780,7 @@ if (grammarButton) {
         document.body.append(link);
         link.click();
         link.remove();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
         status.textContent = "تم تجهيز نسخة JSON من الأرشيف على جهازك.";
       } catch (error) {
         status.textContent = error.message || "تعذر تصدير الأرشيف.";
