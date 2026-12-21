@@ -258,6 +258,10 @@ SYSTEM_PROMPT = r"""
 def index():
     return render_template("index.html")
 
+@app.get("/robots.txt")
+def robots_txt():
+    return send_from_directory(app.root_path, "robots.txt", mimetype="text/plain")
+
 @app.post("/api/critique")
 def critique():
     data = request.get_json(silent=True)
