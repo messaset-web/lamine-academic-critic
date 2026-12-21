@@ -413,3 +413,31 @@ body::after{
 @media(prefers-reduced-motion:reduce){
   .wrap::before{animation:none}
 }
+
+
+/* Localized water reflections around the portrait: keep the face and frame clear. */
+.hero{isolation:isolate;overflow:hidden;border-radius:28px}
+.hero::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  opacity:.72;
+  background:
+    radial-gradient(ellipse 34% 25% at 50% 25%,rgba(137,231,216,.17),transparent 72%),
+    radial-gradient(ellipse 27% 18% at 17% 31%,rgba(117,218,207,.18),transparent 74%),
+    radial-gradient(ellipse 27% 18% at 83% 31%,rgba(117,218,207,.18),transparent 74%),
+    radial-gradient(ellipse 42% 17% at 50% 48%,rgba(197,244,229,.08),transparent 76%),
+    repeating-radial-gradient(ellipse at 50% 28%,transparent 0 34px,rgba(187,244,231,.07) 35px 37px,transparent 38px 76px);
+  background-size:140% 150%,155% 150%,155% 150%,150% 140%,150% 150%;
+  background-position:50% 0%,0% 30%,100% 30%,50% 100%,50% 20%;
+  animation:portrait-water-ripple 24s ease-in-out infinite alternate;
+}
+.hero>*{position:relative;z-index:1}
+@keyframes portrait-water-ripple{
+  0%{background-position:50% 0%,0% 30%,100% 30%,50% 100%,50% 20%;transform:translate3d(-.25%,0,0)}
+  100%{background-position:50% 28%,35% 55%,65% 55%,50% 20%,50% 70%;transform:translate3d(.25%,.15%,0)}
+}
+@media(max-width:600px){.hero::before{opacity:.88}}
+@media(prefers-reduced-motion:reduce){.hero::before{animation:none}}
