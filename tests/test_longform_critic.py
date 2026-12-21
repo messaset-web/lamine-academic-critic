@@ -159,6 +159,19 @@ class GeminiResponseTests(unittest.TestCase):
             "نتيجة بديلة"
         )
 
+    def test_ignores_malformed_steps_and_content_items(self):
+        payload = {
+            "steps": [
+                None,
+                "not-an-object",
+                {"type": "model_output", "content": [None, "bad", {"type": "text", "text": "نتيجة سليمة"}]},
+            ]
+        }
+        self.assertEqual(critic._extract_text(payload), "نتيجة سليمة")
+
+    def test_non_object_response_has_no_extractable_text(self):
+        self.assertEqual(critic._extract_text(["unexpected"]), "")
+
     @patch.object(critic.requests, "post")
     def test_retries_rate_limit_then_returns_success(self, post):
         first = unittest.mock.Mock(status_code=429)
@@ -182,6 +195,22 @@ class GeminiResponseTests(unittest.TestCase):
         self.assertEqual(result, "fallback result")
         self.assertEqual(post.call_count, 3)
         self.assertEqual(post.call_args.kwargs["json"]["model"], "gemini-3.1-flash-lite")
+
+    @patch.object(critic.requests, "post")
+    def test_invalid_json_response_is_rejected_cleanly(self, post):
+        response = unittest.mock.Mock(status_code=200)
+        response.json.side_effect = ValueError("invalid json")
+        post.return_value = response
+        with self.assertRaisesRegex(critic.LongFormAnalysisError, "JSON"):
+            critic._call_gemini("key", "gemini-test", "system", "prompt")
+
+    @patch.object(critic.requests, "post")
+    def test_non_object_json_response_is_rejected_cleanly(self, post):
+        response = unittest.mock.Mock(status_code=200)
+        response.json.return_value = ["unexpected"]
+        post.return_value = response
+        with self.assertRaisesRegex(critic.LongFormAnalysisError, "غير متوقعة"):
+            critic._call_gemini("key", "gemini-test", "system", "prompt")
 
     @patch.object(critic.requests, "post")
     def test_empty_model_response_is_rejected(self, post):
