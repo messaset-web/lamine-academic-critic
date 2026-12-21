@@ -31,6 +31,8 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Check frontend JavaScript syntax
+        run: node --check static/app.js && node --check static/service-worker.js
       - name: Install dependencies
         run: python -m pip install -r requirements.txt reportlab
       - name: Run automated tests

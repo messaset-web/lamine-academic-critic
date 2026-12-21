@@ -7,6 +7,9 @@ const resultSection = document.getElementById("resultSection");
 const report = document.getElementById("report");
 const poetResult = document.getElementById("poetResult");
 let lastReport = "";
+let lastAnalyzedText = "";
+let lastAnalysisKind = "تحديد النوع تلقائياً";
+let lastAnalysisDepth = "شامل";
 let activeAnalysisId = 0;
 
 
@@ -93,6 +96,8 @@ function markdownLite(md) {
 button.addEventListener("click", async () => {
   errorBox.textContent = "";
   const text = textArea.value.trim();
+  const selectedKind = document.getElementById("kind").value;
+  const selectedDepth = document.getElementById("depth").value;
   if (text.length < 20) { errorBox.textContent = "أدخل نصاً لا يقل عن 20 حرفاً."; return; }
   const analysisId = ++activeAnalysisId;
   button.disabled = true;
@@ -102,7 +107,7 @@ button.addEventListener("click", async () => {
     const res = await fetch("/api/critique", {
       method: "POST",
       headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({text,kind:document.getElementById("kind").value,depth:document.getElementById("depth").value})
+      body: JSON.stringify({text,kind:selectedKind,depth:selectedDepth})
     });
     const responseText = await res.text();
     let data;
@@ -118,6 +123,10 @@ button.addEventListener("click", async () => {
     }
     if (!res.ok) throw new Error(data.error || `تعذر إكمال التحليل (HTTP ${res.status}).`);
     lastReport = updateTextCardPoetInMarkdown(data.report, null);
+    lastAnalyzedText = text;
+    lastAnalysisKind = selectedKind;
+    lastAnalysisDepth = selectedDepth;
+    document.getElementById("saveReport")?.removeAttribute("disabled");
     report.innerHTML = markdownLite(lastReport);
     resultSection.classList.remove("hidden");
     resultSection.scrollIntoView({behavior:"smooth", block:"start"});
@@ -154,6 +163,7 @@ function updateTextCardPoetInMarkdown(markdown, poetName) {
 
 function addVerifiedPoetToReport(poetName) {
   lastReport = updateTextCardPoetInMarkdown(lastReport, poetName);
+  document.getElementById("saveReport")?.removeAttribute("disabled");
   report.innerHTML = markdownLite(lastReport);
 }
 
@@ -576,4 +586,227 @@ if (grammarButton) {
     tracking = false;
     shouldRefresh = false;
   }, {passive: true});
+})();
+
+
+// ذاكرة نقدية محلية: تحفظ النص والتقرير على جهاز المستخدم عبر IndexedDB فقط.
+(() => {
+  const saveButton = document.getElementById("saveReport");
+  const list = document.getElementById("memoryList");
+  const status = document.getElementById("memoryStatus");
+  const exportButton = document.getElementById("exportMemory");
+  const clearButton = document.getElementById("clearMemory");
+  if (!saveButton || !list || !status) return;
+
+  const DB_NAME = "lamine-academic-critic";
+  const DB_VERSION = 1;
+  const STORE_NAME = "reviews";
+  let databasePromise;
+
+  function openDatabase() {
+    if (databasePromise) return databasePromise;
+    databasePromise = new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) {
+        reject(new Error("هذا المتصفح لا يدعم التخزين المحلي الآمن."));
+        return;
+      }
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          const store = db.createObjectStore(STORE_NAME, {keyPath: "id"});
+          store.createIndex("savedAt", "savedAt", {unique: false});
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("تعذر فتح الذاكرة المحلية."));
+      request.onblocked = () => reject(new Error("أغلق نسخة أخرى من التطبيق ثم أعد المحاولة."));
+    }).catch(error => {
+      databasePromise = null;
+      throw error;
+    });
+    return databasePromise;
+  }
+
+  async function runStoreRequest(mode, operation) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, mode);
+      const request = operation(transaction.objectStore(STORE_NAME));
+      let result;
+      request.onsuccess = () => { result = request.result; };
+      request.onerror = () => reject(request.error || new Error("تعذر تنفيذ عملية الذاكرة."));
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error || new Error("تعذر إتمام عملية الذاكرة."));
+      transaction.onabort = () => reject(transaction.error || new Error("أُلغيت عملية الذاكرة."));
+    });
+  }
+
+  async function getReviews() {
+    const records = await runStoreRequest("readonly", store => store.getAll());
+    return (records || []).sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+  }
+
+  async function saveReview(entry) {
+    await runStoreRequest("readwrite", store => store.put(entry));
+  }
+
+  async function deleteReview(id) {
+    await runStoreRequest("readwrite", store => store.delete(id));
+  }
+
+  async function deleteAllReviews() {
+    await runStoreRequest("readwrite", store => store.clear());
+  }
+
+  function makeButton(label, action) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+  }
+
+  function formatDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "تاريخ غير متاح";
+    return new Intl.DateTimeFormat("ar-DZ", {dateStyle: "medium", timeStyle: "short"}).format(date);
+  }
+
+  async function renderReviews() {
+    list.replaceChildren();
+    const records = await getReviews();
+    if (!records.length) {
+      const empty = document.createElement("p");
+      empty.className = "memory-empty";
+      empty.textContent = "لا توجد تقارير محفوظة بعد. بعد إنجاز أول قراءة نقدية، اضغط «حفظ في ذاكرتي».";
+      list.append(empty);
+      return;
+    }
+
+    records.forEach((entry) => {
+      const card = document.createElement("article");
+      card.className = "memory-item";
+
+      const heading = document.createElement("h3");
+      heading.textContent = entry.title || "قراءة نقدية محفوظة";
+
+      const meta = document.createElement("p");
+      meta.className = "memory-meta";
+      meta.textContent = [formatDate(entry.savedAt), entry.kind, entry.depth].filter(Boolean).join(" · ");
+
+      const excerpt = document.createElement("p");
+      excerpt.className = "memory-excerpt";
+      excerpt.textContent = String(entry.source || "").slice(0, 220) || "حُفظ التقرير دون النص الأصلي.";
+
+      const actions = document.createElement("div");
+      actions.className = "memory-item-actions";
+      actions.append(
+        makeButton("فتح التقرير", () => {
+          textArea.value = entry.source || "";
+          count.textContent = `${textArea.value.length.toLocaleString("ar")} حرف`;
+          if (entry.kind) document.getElementById("kind").value = entry.kind;
+          if (entry.depth) document.getElementById("depth").value = entry.depth;
+          lastReport = String(entry.report || "");
+          lastAnalyzedText = String(entry.source || "");
+          lastAnalysisKind = entry.kind || lastAnalysisKind;
+          lastAnalysisDepth = entry.depth || lastAnalysisDepth;
+          report.innerHTML = markdownLite(lastReport);
+          saveButton.disabled = !lastReport;
+          resultSection.classList.remove("hidden");
+          resultSection.scrollIntoView({behavior: "smooth", block: "start"});
+          status.textContent = "عُرض التقرير المحفوظ دون إعادة إرساله إلى Gemini.";
+        }),
+        makeButton("حذف", async () => {
+          try {
+            await deleteReview(entry.id);
+            status.textContent = "حُذف التقرير من ذاكرة هذا الجهاز.";
+            await renderReviews();
+          } catch (error) {
+            status.textContent = error.message || "تعذر حذف التقرير.";
+          }
+        })
+      );
+
+      card.append(heading, meta, excerpt, actions);
+      list.append(card);
+    });
+  }
+
+  saveButton.addEventListener("click", async () => {
+    const source = String(lastAnalyzedText || "").trim();
+    const savedReport = String(lastReport || "").trim();
+    if (!savedReport) {
+      status.textContent = "لا يوجد تقرير مكتمل لحفظه.";
+      return;
+    }
+    const firstLine = source.split(/\r?\n/).map(line => line.trim()).find(Boolean) || "";
+    const title = firstLine.slice(0, 72) || "قراءة نقدية";
+    const entry = {
+      id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      title,
+      source,
+      report: savedReport,
+      kind: lastAnalysisKind,
+      depth: lastAnalysisDepth,
+      savedAt: new Date().toISOString()
+    };
+    saveButton.disabled = true;
+    try {
+      await saveReview(entry);
+      status.textContent = "حُفظ النص والتقرير على هذا الجهاز فقط.";
+      await renderReviews();
+    } catch (error) {
+      status.textContent = error.message || "تعذر الحفظ. تحقق من مساحة التخزين المتاحة في المتصفح.";
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+
+  if (exportButton) {
+    exportButton.addEventListener("click", async () => {
+      try {
+        const records = await getReviews();
+        if (!records.length) {
+          status.textContent = "الأرشيف فارغ؛ لا توجد بيانات لتصديرها.";
+          return;
+        }
+        const blob = new Blob([JSON.stringify(records, null, 2)], {type: "application/json;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "lamine-critical-memory.json";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status.textContent = "تم تجهيز نسخة JSON من الأرشيف على جهازك.";
+      } catch (error) {
+        status.textContent = error.message || "تعذر تصدير الأرشيف.";
+      }
+    });
+  }
+
+  if (clearButton) {
+    clearButton.addEventListener("click", async () => {
+      try {
+        const records = await getReviews();
+        if (!records.length) {
+          status.textContent = "الأرشيف فارغ بالفعل.";
+          return;
+        }
+        if (!window.confirm("سيُحذف كل الأرشيف النقدي المحفوظ على هذا الجهاز. هل تريد المتابعة؟")) return;
+        await deleteAllReviews();
+        status.textContent = "مُسح الأرشيف المحلي.";
+        await renderReviews();
+      } catch (error) {
+        status.textContent = error.message || "تعذر مسح الأرشيف.";
+      }
+    });
+  }
+
+  renderReviews().catch(error => {
+    status.textContent = error.message || "تعذر تحميل الذاكرة المحلية.";
+  });
 })();
