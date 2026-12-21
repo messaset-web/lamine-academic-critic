@@ -728,7 +728,7 @@ if (grammarButton) {
         option.textContent = entry.title || "نص محفوظ";
         select.append(option);
       });
-      if (records.some(entry => entry.id === previous && entry.source)) select.value = previous;
+      if (records.some(entry => entry.id === previous && entry.source && entry.recordType !== "comparison")) select.value = previous;
     }
     updateCompareButton();
   }
