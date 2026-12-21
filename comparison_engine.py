@@ -79,7 +79,7 @@ def compare_texts(text_a, text_b, api_key, model=None, title_a="", title_b="", k
     if not isinstance(api_key, str) or not api_key.strip():
         raise ComparisonError("لم يُضف مفتاح Gemini؛ أضف GEMINI_API_KEY في إعدادات الخادم.", 503)
 
-    selected_model = (model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
+    selected_model = (model or "").strip() or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     prompt = f"""قارن النصين الآتيين وفق المنهج النقدي الملزم.
 
 بيانات النص الأول:
