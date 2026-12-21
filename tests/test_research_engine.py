@@ -384,6 +384,34 @@ class LiteraryResearchTests(unittest.TestCase):
         post.assert_not_called()
 
 
+    def test_domain_diversification_prefers_multiple_publishers_but_keeps_every_result(self):
+        from research_engine import _diversify_sources_by_domain
+
+        sources = [
+            {"id": "a1", "domain": "same.example"},
+            {"id": "a2", "domain": "same.example"},
+            {"id": "a3", "domain": "same.example"},
+            {"id": "b1", "domain": "other.example"},
+            {"id": "c1", "domain": "third.example"},
+        ]
+        result = _diversify_sources_by_domain(sources, max_per_domain=2)
+        self.assertEqual([item["id"] for item in result[:4]], ["a1", "a2", "b1", "c1"])
+        self.assertEqual({item["id"] for item in result}, {item["id"] for item in sources})
+        self.assertEqual(len(result), len(sources))
+
+    def test_domain_diversification_is_stable_and_does_not_merge_unknown_domains(self):
+        from research_engine import _diversify_sources_by_domain
+
+        sources = [
+            {"id": "one", "domain": ""},
+            {"id": "two", "domain": ""},
+            {"id": "three", "domain": "same.example"},
+            {"id": "four", "domain": "same.example"},
+            {"id": "five", "domain": "same.example"},
+        ]
+        result = _diversify_sources_by_domain(sources)
+        self.assertEqual([item["id"] for item in result], ["one", "two", "three", "four", "five"])
+
     def test_ranks_sources_by_query_relevance_without_changing_source_order_on_ties(self):
         from research_engine import _rank_sources_by_relevance
         sources = [
