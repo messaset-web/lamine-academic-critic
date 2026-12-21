@@ -386,6 +386,31 @@ def _rank_sources_by_relevance(query, sources):
     return [item for _, item in ranked]
 
 
+def _diversify_sources_by_domain(sources, max_per_domain=2):
+    """Prefer a spread of publishers without discarding relevant search results."""
+    if not isinstance(sources, list) or len(sources) < 2:
+        return list(sources or [])
+    try:
+        limit = max(1, int(max_per_domain))
+    except (TypeError, ValueError):
+        limit = 2
+
+    selected = []
+    overflow = []
+    domain_counts = {}
+    for index, source in enumerate(sources):
+        domain = str(source.get("domain") or "").strip().casefold()
+        # Unknown domains are not assumed to be the same publisher.
+        key = domain or "__unknown_" + str(index)
+        count = domain_counts.get(key, 0)
+        if count < limit:
+            selected.append(source)
+            domain_counts[key] = count + 1
+        else:
+            overflow.append(source)
+    return selected + overflow
+
+
 
 # Process-local cache: repeated research requests do not consume provider quota again.
 # Render Free can restart processes, so this is best-effort rather than permanent storage.
@@ -639,6 +664,7 @@ def run_literary_research(query, api_key, model=None):
 
     sources = _normalize_tavily_sources(search_payload)
     sources = _rank_sources_by_relevance(query, sources)
+    sources = _diversify_sources_by_domain(sources, max_per_domain=2)
     if not sources:
         raise LiteraryResearchError("لم يعثر Tavily على مصادر ويب صالحة وذات محتوى يمكن التحقق منه. جرّب صياغة أخرى.", 503)
 
