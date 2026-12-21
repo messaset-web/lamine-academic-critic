@@ -21,10 +21,13 @@ def gemini_response(text="تقرير مقارنة موثق بالشواهد.", s
 
 
 class LiteraryComparisonRouteTests(unittest.TestCase):
+    _client_counter = 0
+
     def setUp(self):
         app.config["TESTING"] = True
         self.client = app.test_client()
-        self.headers = {"CF-Connecting-IP": f"198.51.100.{(id(self) % 200) + 1}"}
+        type(self)._client_counter += 1
+        self.headers = {"CF-Connecting-IP": f"198.51.100.{type(self)._client_counter}"}
         self.payload = {
             "text_a": "هذا نص أدبي أول يتضمن صوراً وبناءً دلالياً واضحاً للاختبار النقدي.",
             "text_b": "هذا نص أدبي ثانٍ يختلف في لغته وإيقاعه وبنائه عن النص الأول.",
