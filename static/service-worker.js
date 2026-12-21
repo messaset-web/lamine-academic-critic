@@ -1,4 +1,4 @@
-const CACHE_NAME = "lamine-critic-shell-v41";
+const CACHE_NAME = "lamine-critic-shell-v42";
 const CACHE_PREFIX = "lamine-critic-shell-";
 const SHELL = ["/","/static/style.css?v=28","/static/app.js?v=29","/static/lamine-portrait.jpg?v=2","/static/book-studio.js?v=5","/static/ui-sounds.js?v=1","/static/app-icon.svg","/static/manifest.webmanifest"];
 self.addEventListener("install", event => {
