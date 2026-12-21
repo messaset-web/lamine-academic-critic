@@ -1139,7 +1139,11 @@ if (grammarButton) {
   const close = () => { panel.classList.add("hidden"); panel.setAttribute("aria-hidden","true"); trigger.setAttribute("aria-expanded","false"); };
   const render = () => {
     const query = normalize(input.value);
-    const tokens = query.split(/\\s+/).filter(Boolean);\n    const matches = actions.filter(item => { const haystack=normalize([item.title,item.detail,item.terms].join(" ")); return !tokens.length || tokens.every(token=>haystack.includes(token)); });
+    const tokens = query.split(/\s+/).filter(Boolean);
+    const matches = actions.filter(item => {
+      const haystack = normalize([item.title, item.detail, item.terms].join(" "));
+      return !tokens.length || tokens.every(token => haystack.includes(token));
+    });
     results.replaceChildren();
     if (!matches.length) { const empty=document.createElement("p"); empty.className="quick-access-empty"; empty.textContent="لم نعثر على أداة مطابقة. جرّب كلمة أبسط مثل: نقد، بحث، معجم، إعراب، كتاب."; results.append(empty); return; }
     matches.forEach((item,index) => {
