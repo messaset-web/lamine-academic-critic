@@ -70,7 +70,7 @@ def _extract_text(payload):
                 value = item.get("text")
                 if isinstance(value, str) and value.strip():
                     blocks.append(value)
-    result = "\\n\\n".join(blocks).strip()
+    result = "\n\n".join(blocks).strip()
     fallback = payload.get("output_text")
     return result or (fallback.strip() if isinstance(fallback, str) else "")
 
