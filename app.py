@@ -461,7 +461,7 @@ def compare_literary_texts():
         return jsonify({"error": "بيانات النصين وعناوينهما يجب أن تكون نصوصاً."}), 400
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = os.getenv("GEMINI_COMPARE_MODEL", os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
+    model = os.getenv("GEMINI_COMPARE_MODEL", "").strip() or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     try:
         result = compare_texts(
             text_a, text_b, api_key, model,
