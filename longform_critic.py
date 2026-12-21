@@ -52,16 +52,27 @@ def split_text(text, target=None):
 
 
 def _extract_text(payload):
+    """Extract model text defensively from the Gemini Interactions response."""
+    if not isinstance(payload, dict):
+        return ""
     blocks = []
-    for step in payload.get("steps") or []:
-        if step.get("type") == "model_output":
-            blocks.extend(
-                item.get("text", "")
-                for item in (step.get("content") or [])
-                if item.get("type") == "text" and item.get("text")
-            )
-    result = "\n\n".join(blocks).strip()
-    return result or (payload.get("output_text") or "").strip()
+    steps = payload.get("steps")
+    if isinstance(steps, list):
+        for step in steps:
+            if not isinstance(step, dict) or step.get("type") != "model_output":
+                continue
+            content = step.get("content")
+            if not isinstance(content, list):
+                continue
+            for item in content:
+                if not isinstance(item, dict) or item.get("type") != "text":
+                    continue
+                value = item.get("text")
+                if isinstance(value, str) and value.strip():
+                    blocks.append(value)
+    result = "\\n\\n".join(blocks).strip()
+    fallback = payload.get("output_text")
+    return result or (fallback.strip() if isinstance(fallback, str) else "")
 
 
 def _call_gemini(api_key, model, system_prompt, user_prompt, max_tokens=3500):
@@ -108,9 +119,19 @@ def _call_gemini(api_key, model, system_prompt, user_prompt, max_tokens=3500):
         if last_response.status_code == 503:
             raise LongFormAnalysisError("خدمة Gemini مزدحمة حالياً. لم يُصدر تقرير ناقص؛ أعد المحاولة بعد قليل.")
         raise LongFormAnalysisError(f"تعذر تحليل أحد أجزاء العمل عبر Gemini: {detail[:400]}")
-    result = _extract_text(last_response.json())
+    try:
+        payload = last_response.json()
+    except ValueError as exc:
+        raise LongFormAnalysisError(
+            "أعادت Gemini استجابة غير صالحة بصيغة JSON. لم يُصدر تقرير ناقص؛ أعد المحاولة."
+        ) from exc
+    if not isinstance(payload, dict):
+        raise LongFormAnalysisError(
+            "أعادت Gemini بنية استجابة غير متوقعة. لم يُصدر تقرير ناقص؛ أعد المحاولة."
+        )
+    result = _extract_text(payload)
     if not result:
-        raise LongFormAnalysisError("وصل رد فارغ من Gemini أثناء تحليل العمل. لم يُصدر تقرير جزئي.")
+        raise LongFormAnalysisError("وصل رد فارغ أو غير مفهوم من Gemini أثناء تحليل العمل. لم يُصدر تقرير ناقص.")
     return result
 
 
