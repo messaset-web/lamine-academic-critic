@@ -57,5 +57,33 @@ class SlidingWindowRateLimiterTests(unittest.TestCase):
             rate_limit.rate_limiter = original_limiter
 
 
+    def test_real_application_enforces_expensive_api_limits(self):
+        from app import app as production_app
+
+        original_limiter = rate_limit.rate_limiter
+        rate_limit.rate_limiter = rate_limit.SlidingWindowRateLimiter({
+            "/api/literary-research": ((60, 2),),
+            "/api/extract-document": ((60, 1),),
+        })
+        try:
+            client = production_app.test_client()
+
+            research_headers = {"CF-Connecting-IP": "203.0.113.21"}
+            first = client.post("/api/literary-research", json={"query": ""}, headers=research_headers)
+            second = client.post("/api/literary-research", json={"query": ""}, headers=research_headers)
+            blocked_research = client.post("/api/literary-research", json={"query": ""}, headers=research_headers)
+            self.assertEqual(first.status_code, 400)
+            self.assertEqual(second.status_code, 400)
+            self.assertEqual(blocked_research.status_code, 429)
+            self.assertEqual(blocked_research.headers.get("Retry-After"), "60")
+
+            upload_headers = {"CF-Connecting-IP": "203.0.113.22"}
+            first_upload = client.post("/api/extract-document", data={}, headers=upload_headers)
+            blocked_upload = client.post("/api/extract-document", data={}, headers=upload_headers)
+            self.assertEqual(first_upload.status_code, 400)
+            self.assertEqual(blocked_upload.status_code, 429)
+        finally:
+            rate_limit.rate_limiter = original_limiter
+
 if __name__ == "__main__":
     unittest.main()
