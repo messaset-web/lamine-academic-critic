@@ -389,7 +389,9 @@ if (grammarButton) {
       const retrievedLabel = retrievedAt && !Number.isNaN(retrievedAt.getTime())
         ? retrievedAt.toLocaleString("ar-DZ", {dateStyle: "medium", timeStyle: "short"})
         : "وقت الجمع غير متاح";
-      metaBox.textContent = (data.cached ? "نتيجة محفوظة من بحث سابق" : "بحث مباشر جديد")
+      const profileLabel = data.research_profile && data.research_profile.label ? data.research_profile.label : "منهج البحث العام";
+      metaBox.textContent = "منهج المرصد: " + profileLabel
+        + " · " + (data.cached ? "نتيجة محفوظة من بحث سابق" : "بحث مباشر جديد")
         + " · جُمعت المصادر: " + retrievedLabel
         + " · حاول المرصد قراءة صفحات المصادر والعثور على نسخ بديلة عند تعذّر الأصل."
         + " · الوصول إلى الصفحة لا يعني التحقق المستقل من كل ادعاء أو إثبات التحكيم الأكاديمي.";
