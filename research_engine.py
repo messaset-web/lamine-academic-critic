@@ -282,14 +282,14 @@ def _extract_bibliographic_metadata(source):
     haystack = " ".join((title, content, url))
 
     doi_value = str(source.get("doi") or "").strip()
-    doi_match = re.search(r"10\\.\\d{4,9}/[-._;()/:A-Z0-9]+", doi_value or haystack, re.I)
+    doi_match = re.search(r"10\.\d{4,9}/[-._;()/:A-Z0-9]+", doi_value or haystack, re.I)
     doi = doi_match.group(0).rstrip(".,;:)]}") if doi_match else ""
     if doi and not doi.startswith("10."):
         doi = ""
 
     isbn_value = str(source.get("isbn") or "")
     isbn_candidates = re.findall(
-        r"(?:ISBN(?:-1[03])?\\s*[:：]?\\s*)([0-9Xx][0-9Xx\\s-]{8,20})",
+        r"(?:ISBN(?:-1[03])?\s*[:：]?\s*)([0-9Xx][0-9Xx\s-]{8,20})",
         isbn_value + " " + haystack, re.I,
     )
     isbn = next((_valid_isbn(candidate) for candidate in isbn_candidates if _valid_isbn(candidate)), "")
