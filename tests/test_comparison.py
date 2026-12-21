@@ -24,7 +24,7 @@ class LiteraryComparisonRouteTests(unittest.TestCase):
     def setUp(self):
         app.config["TESTING"] = True
         self.client = app.test_client()
-        self.headers = {"CF-Connecting-IP": "198.51.100.81"}
+        self.headers = {"CF-Connecting-IP": f"198.51.100.{(id(self) % 200) + 1}"}
         self.payload = {
             "text_a": "هذا نص أدبي أول يتضمن صوراً وبناءً دلالياً واضحاً للاختبار النقدي.",
             "text_b": "هذا نص أدبي ثانٍ يختلف في لغته وإيقاعه وبنائه عن النص الأول.",
@@ -88,7 +88,7 @@ class LiteraryComparisonRouteTests(unittest.TestCase):
         response = self.client.post(
             "/api/compare",
             json=self.payload,
-            headers={"CF-Connecting-IP": "198.51.100.82"},
+            headers=self.headers,
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["model"], "gemini-3.1-flash-lite")
