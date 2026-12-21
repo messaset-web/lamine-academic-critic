@@ -705,10 +705,10 @@ def _build_researcher_map(sources):
         author = str(source.get("author") or "").strip()
         if not author:
             continue
-        key = re.sub(r"\\s+", " ", author).casefold()
+        key = re.sub(r"\s+", " ", author).casefold()
         if not key:
             continue
-        entry = grouped.setdefault(key, {"name": re.sub(r"\\s+", " ", author), "works": []})
+        entry = grouped.setdefault(key, {"name": re.sub(r"\s+", " ", author), "works": []})
         title = str(source.get("title") or "").strip()
         url = _safe_https_url(source.get("url"))
         if title and url and not any(work["url"] == url for work in entry["works"]):
