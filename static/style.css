@@ -337,3 +337,79 @@ body::after{
 .water-touch-ripple{position:fixed;z-index:9998;width:14px;height:14px;border:1px solid rgba(159,231,219,.62);border-radius:50%;pointer-events:none;transform:translate(-50%,-50%) scale(.25);box-shadow:0 0 0 3px rgba(159,231,219,.08),inset 0 0 8px rgba(184,246,234,.2);animation:water-touch-expand .82s cubic-bezier(.12,.62,.28,1) forwards}
 @keyframes water-touch-expand{0%{opacity:.72;transform:translate(-50%,-50%) scale(.25)}55%{opacity:.38}100%{opacity:0;transform:translate(-50%,-50%) scale(5.4)}}
 @media(prefers-reduced-motion:reduce){.water-touch-ripple{display:none;animation:none}}
+
+
+/* Soft reflections between interface surfaces: visual atmosphere only. */
+:where(.panel,.language-tools,.research-lab,.critical-memory,.book-studio,
+.tool-card,.research-form,.book-stage,.memory-item)::after{
+  content:"";
+  position:absolute;
+  inset:1px;
+  z-index:0;
+  border-radius:inherit;
+  pointer-events:none;
+  opacity:.34;
+  background:
+    radial-gradient(ellipse 42% 24% at 12% 18%,rgba(151,235,220,.12),transparent 72%),
+    radial-gradient(ellipse 34% 20% at 88% 82%,rgba(113,205,196,.10),transparent 74%),
+    linear-gradient(112deg,transparent 28%,rgba(201,246,232,.045) 48%,transparent 65%);
+  background-size:150% 150%,145% 145%,220% 100%;
+  background-position:0% 0%,100% 100%,0% 50%;
+  animation:water-surface-glint 46s ease-in-out infinite alternate;
+}
+:where(.panel,.language-tools,.research-lab,.critical-memory,.book-studio,
+.tool-card,.research-form,.book-stage,.memory-item){
+  position:relative;
+  isolation:isolate;
+}
+:where(.panel,.language-tools,.research-lab,.critical-memory,.book-studio,
+.tool-card,.research-form,.book-stage,.memory-item)>*{
+  position:relative;
+  z-index:1;
+}
+@keyframes water-surface-glint{
+  0%{background-position:0% 0%,100% 100%,0% 50%;transform:translate3d(-.3%,0,0)}
+  100%{background-position:75% 65%,15% 30%,100% 50%;transform:translate3d(.3%,.2%,0)}
+}
+@media(max-width:600px){
+  :where(.panel,.language-tools,.research-lab,.critical-memory,.book-studio,
+  .tool-card,.research-form,.book-stage,.memory-item)::after{opacity:.22}
+}
+@media(prefers-reduced-motion:reduce){
+  :where(.panel,.language-tools,.research-lab,.critical-memory,.book-studio,
+  .tool-card,.research-form,.book-stage,.memory-item)::after{animation:none;transform:none}
+}
+
+
+/* Extend the water atmosphere across the open platform surface, not only cards. */
+.wrap{
+  position:relative;
+  isolation:isolate;
+}
+.wrap::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  border-radius:28px;
+  opacity:.42;
+  background:
+    radial-gradient(ellipse 58% 22% at 18% 22%,rgba(122,220,207,.10),transparent 74%),
+    radial-gradient(ellipse 48% 26% at 82% 62%,rgba(111,204,195,.085),transparent 76%),
+    radial-gradient(ellipse 36% 18% at 46% 90%,rgba(195,239,225,.07),transparent 78%),
+    linear-gradient(108deg,transparent 24%,rgba(198,242,230,.035) 49%,transparent 70%);
+  background-size:160% 150%,155% 160%,145% 150%,230% 100%;
+  background-position:0% 0%,100% 100%,40% 100%,0% 50%;
+  animation:platform-water-drift 58s ease-in-out infinite alternate;
+}
+@keyframes platform-water-drift{
+  0%{background-position:0% 0%,100% 100%,40% 100%,0% 50%}
+  100%{background-position:70% 45%,18% 38%,85% 10%,100% 50%}
+}
+@media(max-width:600px){
+  .wrap::before{opacity:.28;border-radius:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  .wrap::before{animation:none}
+}
