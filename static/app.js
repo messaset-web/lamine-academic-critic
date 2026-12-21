@@ -385,6 +385,8 @@ if (grammarButton) {
           else fields.push("الحالة: تعذر الوصول إلى محتوى المصدر");
           if (source.author) fields.push("المؤلف في فهرس البحث: " + source.author);
           if (source.domain) fields.push("النطاق: " + source.domain);
+          if (source.document_type) fields.push("نوع المادة: " + source.document_type);
+          if (source.document_type_basis) fields.push("أساس التصنيف: " + source.document_type_basis);
           fields.push("تاريخ النشر في نتيجة البحث: " + (source.published_date || "غير متاح"));
           details.textContent = fields.join(" · ");
           item.append(reference, link, details);
