@@ -96,6 +96,8 @@ function markdownLite(md) {
 button.addEventListener("click", async () => {
   errorBox.textContent = "";
   const text = textArea.value.trim();
+  const selectedKind = document.getElementById("kind").value;
+  const selectedDepth = document.getElementById("depth").value;
   if (text.length < 20) { errorBox.textContent = "أدخل نصاً لا يقل عن 20 حرفاً."; return; }
   const analysisId = ++activeAnalysisId;
   button.disabled = true;
@@ -105,7 +107,7 @@ button.addEventListener("click", async () => {
     const res = await fetch("/api/critique", {
       method: "POST",
       headers: {"Content-Type":"application/json"},
-      body: JSON.stringify({text,kind:document.getElementById("kind").value,depth:document.getElementById("depth").value})
+      body: JSON.stringify({text,kind:selectedKind,depth:selectedDepth})
     });
     const responseText = await res.text();
     let data;
@@ -122,8 +124,8 @@ button.addEventListener("click", async () => {
     if (!res.ok) throw new Error(data.error || `تعذر إكمال التحليل (HTTP ${res.status}).`);
     lastReport = updateTextCardPoetInMarkdown(data.report, null);
     lastAnalyzedText = text;
-    lastAnalysisKind = document.getElementById("kind").value;
-    lastAnalysisDepth = document.getElementById("depth").value;
+    lastAnalysisKind = selectedKind;
+    lastAnalysisDepth = selectedDepth;
     document.getElementById("saveReport")?.removeAttribute("disabled");
     report.innerHTML = markdownLite(lastReport);
     resultSection.classList.remove("hidden");
@@ -737,7 +739,7 @@ if (grammarButton) {
       status.textContent = "لا يوجد تقرير مكتمل لحفظه.";
       return;
     }
-    const firstLine = source.split(/\\r?\\n/).map(line => line.trim()).find(Boolean) || "";
+    const firstLine = source.split(/\r?\n/).map(line => line.trim()).find(Boolean) || "";
     const title = firstLine.slice(0, 72) || "قراءة نقدية";
     const entry = {
       id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
