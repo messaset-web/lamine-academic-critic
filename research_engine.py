@@ -677,6 +677,27 @@ def _validate_citations(answer, source_count):
         )
 
 
+def _source_evidence_summary(source):
+    """Describe what was actually verified; never turn completeness into a trust score."""
+    source = source if isinstance(source, dict) else {}
+    page_status = source.get("page_status")
+    if page_status == "accessible" and source.get("page_content"):
+        access_label = "قُرئت الصفحة الأصلية"
+    elif page_status == "recovered_alternative" and source.get("page_content"):
+        access_label = "قُرئت نسخة بديلة؛ الأصل غير متاح"
+    else:
+        access_label = "لم يُتحقق من محتوى الصفحة"
+    fields = ("author", "published_date", "publisher", "journal", "institution", "doi", "isbn")
+    present = [field for field in fields if str(source.get(field) or "").strip()]
+    return {
+        "access_label": access_label,
+        "metadata_present": present,
+        "metadata_count": len(present),
+        "relevance_score": max(0, min(100, int(source.get("_relevance_score") or 0))),
+        "interpretation_note": "درجة الملاءمة تقيس تقاطع العنوان والمحتوى مع كلمات السؤال فقط؛ لا تقيس موثوقية المصدر أو جودة البحث."
+    }
+
+
 def _utc_timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -849,6 +870,16 @@ def run_literary_research(query, api_key, model=None):
             "page_status": item.get("page_status", "unavailable"),
             "verification_note": item.get("verification_note", ""),
             "citation_number": item.get("citation_number"),
+            "doi": item.get("doi", ""),
+            "isbn": item.get("isbn", ""),
+            "publisher": item.get("publisher", ""),
+            "journal": item.get("journal", ""),
+            "volume": item.get("volume", ""),
+            "issue": item.get("issue", ""),
+            "pages": item.get("pages", ""),
+            "institution": item.get("institution", ""),
+            "bibliographic_basis": item.get("bibliographic_basis", ""),
+            "evidence_summary": _source_evidence_summary(item),
         }
         for item in ordered_sources
     ]
