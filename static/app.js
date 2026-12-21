@@ -1115,3 +1115,48 @@ if (grammarButton) {
   });
 })();
 
+
+// Unified quick access: jump directly to a tool or task without scanning the page.
+(() => {
+  const trigger = document.getElementById("quickAccessTrigger");
+  const panel = document.getElementById("quickAccessPanel");
+  const input = document.getElementById("quickAccessInput");
+  const results = document.getElementById("quickAccessResults");
+  if (!trigger || !panel || !input || !results) return;
+  const actions = [
+    {title:"نقد نص أو قصيدة",detail:"افتح مختبر القراءة والتحليل النقدي",target:"literaryText",section:"literaryText",terms:"نقد نقدي قصيدة شعر نص تحليل تشريح قراءة"},
+    {title:"البحث عن موضوع أو معلومة",detail:"ابحث في الأدب والفلسفة والفكر والثقافة",target:"researchQuery",section:"researchLab",terms:"بحث موضوع معلومة مرصد مصدر دراسة كتاب رواية شاعر فيلسوف"},
+    {title:"شرح كلمة أو مفردة",detail:"افتح المعجم العربي مع السياق",target:"dictionaryWord",section:"languageTools",terms:"معجم كلمة مفردة معنى شرح جذر مرادف"},
+    {title:"إعراب جملة أو نص",detail:"افتح المختبر النحوي",target:"grammarText",section:"languageTools",terms:"اعراب نحو جملة قواعد نحوية"},
+    {title:"استخراج مفردات النص الصعبة",detail:"حلّل مفردات النص الموجود في مختبر النقد",target:"dictionaryTextButton",section:"languageTools",terms:"مفردات صعبة كلمات النص شرح معاني"},
+    {title:"مقارنة نصين نقدياً",detail:"انتقل إلى ذاكرة النصوص والمقارنة",target:"compareFirst",section:"criticalMemory",terms:"مقارنة نصين قصيدتين شعر عملين"},
+    {title:"تنسيق كتاب وإخراجه للطباعة",detail:"افتح استوديو الكتب",target:"bookTitle",section:"bookStudio",terms:"كتاب تنسيق pdf طباعة مخطوط غلاف صفحات نشر"},
+    {title:"فتح ذاكرتي النقدية",detail:"اعرض النصوص والتقارير المحفوظة على جهازك",target:"memoryList",section:"criticalMemory",terms:"ذاكرة أرشيف محفوظات تقارير نصوص"},
+    {title:"استيراد ملف Word أو PDF للنقد",detail:"اختر ملفاً لاستخراج نصه في مختبر النقد",target:"chooseDocument",section:"literaryText",terms:"استيراد تحميل ملف وورد pdf وثيقة"},
+    {title:"استيراد مخطوط إلى استوديو الكتب",detail:"أضف ملف Word أو PDF إلى مشروع كتاب",target:"bookChooseFile",section:"bookStudio",terms:"استيراد مخطوط وورد pdf كتاب ملف"}
+  ];
+  const normalize = value => String(value || "").toLocaleLowerCase("ar").normalize("NFD").replace(/[\\u064B-\\u065F\\u0670\\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").trim();
+  const close = () => { panel.classList.add("hidden"); panel.setAttribute("aria-hidden","true"); trigger.setAttribute("aria-expanded","false"); };
+  const render = () => {
+    const query = normalize(input.value);
+    const matches = actions.filter(item => !query || normalize([item.title,item.detail,item.terms].join(" ")).includes(query));
+    results.replaceChildren();
+    if (!matches.length) { const empty=document.createElement("p"); empty.className="quick-access-empty"; empty.textContent="لم نعثر على أداة مطابقة. جرّب كلمة أبسط مثل: نقد، بحث، معجم، إعراب، كتاب."; results.append(empty); return; }
+    matches.forEach((item,index) => {
+      const button=document.createElement("button"); button.type="button"; button.className="quick-access-result"; button.setAttribute("role","option");
+      const number=document.createElement("span"); number.className="quick-access-index"; number.textContent=String(index+1).padStart(2,"0");
+      const copy=document.createElement("span"); copy.className="quick-access-copy";
+      const title=document.createElement("strong"); title.textContent=item.title;
+      const detail=document.createElement("small"); detail.textContent=item.detail; copy.append(title,detail);
+      const arrow=document.createElement("span"); arrow.className="quick-access-arrow"; arrow.setAttribute("aria-hidden","true"); arrow.textContent="←";
+      button.append(number,copy,arrow);
+      button.addEventListener("click",()=>{ close(); const section=document.getElementById(item.section); const target=document.getElementById(item.target); if(section) section.scrollIntoView({behavior:"smooth",block:"start"}); if(target&&target.focus) window.setTimeout(()=>target.focus({preventScroll:true}),180); });
+      results.append(button);
+    });
+  };
+  const open = () => { panel.classList.remove("hidden"); panel.setAttribute("aria-hidden","false"); trigger.setAttribute("aria-expanded","true"); input.value=""; render(); input.focus(); };
+  trigger.addEventListener("click",()=>panel.classList.contains("hidden")?open():close());
+  input.addEventListener("input",render);
+  document.addEventListener("keydown",event=>{ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();panel.classList.contains("hidden")?open():close();} else if(event.key==="Escape"&&!panel.classList.contains("hidden")){close();trigger.focus();} });
+  document.addEventListener("pointerdown",event=>{if(!panel.classList.contains("hidden")&&!panel.contains(event.target)&&!trigger.contains(event.target))close();});
+})();
