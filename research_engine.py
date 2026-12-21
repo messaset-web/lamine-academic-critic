@@ -742,6 +742,9 @@ def run_literary_research(query, api_key, model=None):
 
     for source in sources:
         source.update(_classify_literary_document(source))
+        # Re-run identifier extraction after page recovery so the full readable
+        # source text, not only the search snippet, can contribute identifiers.
+        source.update(_extract_bibliographic_metadata(source))
 
     # لا نعتمد في التقرير على مقتطفات نتائج البحث وحدها؛ يجب أن نقرأ محتوى صفحة
     # الناشر أو نسخة بديلة مطابقة أمكن استخراج محتواها.
