@@ -595,6 +595,8 @@ if (grammarButton) {
   const list = document.getElementById("memoryList");
   const status = document.getElementById("memoryStatus");
   const exportButton = document.getElementById("exportMemory");
+  const importButton = document.getElementById("importMemory");
+  const importFile = document.getElementById("importMemoryFile");
   const clearButton = document.getElementById("clearMemory");
   const compareFirst = document.getElementById("compareFirst");
   const compareSecond = document.getElementById("compareSecond");
@@ -663,6 +665,23 @@ if (grammarButton) {
 
   async function deleteAllReviews() {
     await runStoreRequest("readwrite", store => store.clear());
+  }
+
+  async function importReviews(entries) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      const store = transaction.objectStore(STORE_NAME);
+      let imported = 0;
+      entries.forEach(entry => {
+        const request = store.put(entry);
+        request.onsuccess = () => { imported += 1; };
+        request.onerror = () => reject(request.error || new Error("تعذر استيراد أحد السجلات."));
+      });
+      transaction.oncomplete = () => resolve(imported);
+      transaction.onerror = () => reject(transaction.error || new Error("تعذر إتمام استيراد الأرشيف."));
+      transaction.onabort = () => reject(transaction.error || new Error("أُلغِي استيراد الأرشيف."));
+    });
   }
 
   function makeButton(label, action) {
@@ -823,6 +842,51 @@ if (grammarButton) {
         status.textContent = "تم تجهيز نسخة JSON من الأرشيف على جهازك.";
       } catch (error) {
         status.textContent = error.message || "تعذر تصدير الأرشيف.";
+      }
+    });
+  }
+
+  if (importButton && importFile) {
+    importButton.addEventListener("click", () => importFile.click());
+    importFile.addEventListener("change", async () => {
+      const file = importFile.files && importFile.files[0];
+      if (!file) return;
+      importButton.disabled = true;
+      status.textContent = "يجري فحص ملف النسخة الاحتياطية...";
+      try {
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error("حجم النسخة الاحتياطية يتجاوز 10 ميغابايت.");
+        }
+        const parsed = JSON.parse(await file.text());
+        if (!Array.isArray(parsed) || parsed.length > 250) {
+          throw new Error("صيغة الأرشيف غير صحيحة أو تحتوي على أكثر من 250 سجلاً.");
+        }
+        const valid = parsed.filter(entry =>
+          entry && typeof entry === "object" &&
+          typeof entry.id === "string" && entry.id.length > 0 && entry.id.length <= 120 &&
+          typeof entry.report === "string" && entry.report.length > 0 && entry.report.length <= 200000 &&
+          typeof entry.source === "string" && entry.source.length <= 450000 &&
+          typeof entry.savedAt === "string" && Number.isFinite(Date.parse(entry.savedAt))
+        ).map(entry => ({
+          id: entry.id,
+          title: typeof entry.title === "string" ? entry.title.slice(0, 160) : "قراءة نقدية محفوظة",
+          source: entry.source,
+          report: entry.report,
+          kind: typeof entry.kind === "string" ? entry.kind.slice(0, 80) : "",
+          depth: typeof entry.depth === "string" ? entry.depth.slice(0, 80) : "",
+          savedAt: new Date(entry.savedAt).toISOString()
+        }));
+        if (!valid.length) {
+          throw new Error("لم يعثر الملف على سجلات نقدية صالحة للاستيراد.");
+        }
+        const imported = await importReviews(valid);
+        status.textContent = `تم استيراد ${imported.toLocaleString("ar")} سجلاً إلى ذاكرة هذا الجهاز. السجلات المتطابقة تم تحديثها.`;
+        await renderReviews();
+      } catch (error) {
+        status.textContent = error.message || "تعذر استيراد النسخة الاحتياطية.";
+      } finally {
+        importButton.disabled = false;
+        importFile.value = "";
       }
     });
   }
