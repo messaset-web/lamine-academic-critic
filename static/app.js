@@ -702,33 +702,7 @@ if (grammarButton) {
   }
 
   function updateCompareButton() {
-    if (compareSaveButton) {
-    compareSaveButton.addEventListener("click", async () => {
-      if (!lastComparison || !lastComparison.report) return;
-      compareSaveButton.disabled = true;
-      try {
-        const {first, second, report: comparisonReport, model} = lastComparison;
-        await saveReview({
-          id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `mxx9zzaa-${Math.random().toString(36).slice(2, 10)}`,
-          recordType: "comparison",
-          title: `مقارنة: ${first.title || "النص الأول"} × ${second.title || "النص الثاني"}`.slice(0, 160),
-          source: first.source,
-          secondSource: second.source,
-          report: comparisonReport,
-          kind: "مقارنة أدبية",
-          depth: model ? `Gemini · ${model}` : "مقارنة نقدية",
-          savedAt: new Date().toISOString()
-        });
-        status.textContent = "حُفظ تقرير المقارنة والنصان الأصليان في الأرشيف المحلي.";
-        await renderReviews();
-      } catch (error) {
-        compareSaveButton.disabled = false;
-        status.textContent = error.message || "تعذر حفظ تقرير المقارنة.";
-      }
-    });
-  }
-
-  if (compareButton) {
+    if (compareButton) {
       compareButton.disabled = !compareFirst || !compareSecond ||
         !compareFirst.value || !compareSecond.value ||
         compareFirst.value === compareSecond.value;
@@ -956,6 +930,32 @@ if (grammarButton) {
 
   if (compareFirst) compareFirst.addEventListener("change", updateCompareButton);
   if (compareSecond) compareSecond.addEventListener("change", updateCompareButton);
+
+  if (compareSaveButton) {
+    compareSaveButton.addEventListener("click", async () => {
+      if (!lastComparison || !lastComparison.report) return;
+      compareSaveButton.disabled = true;
+      try {
+        const {first, second, report: comparisonReport, model} = lastComparison;
+        await saveReview({
+          id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          recordType: "comparison",
+          title: `مقارنة: ${first.title || "النص الأول"} × ${second.title || "النص الثاني"}`.slice(0, 160),
+          source: first.source,
+          secondSource: second.source,
+          report: comparisonReport,
+          kind: "مقارنة أدبية",
+          depth: model ? `Gemini · ${model}` : "مقارنة نقدية",
+          savedAt: new Date().toISOString()
+        });
+        status.textContent = "حُفظ تقرير المقارنة والنصان الأصليان في الأرشيف المحلي.";
+        await renderReviews();
+      } catch (error) {
+        compareSaveButton.disabled = false;
+        status.textContent = error.message || "تعذر حفظ تقرير المقارنة.";
+      }
+    });
+  }
 
   if (compareButton) {
     compareButton.addEventListener("click", async () => {
