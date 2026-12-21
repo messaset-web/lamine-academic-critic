@@ -463,6 +463,43 @@ if (grammarButton) {
           list.append(item);
         });
         sourcesBox.append(list);
+      }
+
+      const researcherMap = Array.isArray(data.researcher_map) ? data.researcher_map : [];
+      if (researcherMap.length) {
+        const mapHeading = document.createElement("h3");
+        mapHeading.textContent = "خريطة الأسماء البحثية المرتبطة بالمصادر";
+        const mapNote = document.createElement("p");
+        mapNote.className = "research-source-meta";
+        mapNote.textContent = "خريطة أولية لأسماء ظهرت في فهرس البحث؛ لا تثبت وحدها هوية الباحث أو نسبة العمل إليه.";
+        const mapList = document.createElement("ul");
+        mapList.className = "researcher-map-list";
+        researcherMap.forEach(researcher => {
+          const entry = document.createElement("li");
+          const name = document.createElement("strong");
+          name.textContent = String(researcher.name || "اسم غير متاح");
+          entry.append(name);
+          const works = Array.isArray(researcher.works) ? researcher.works : [];
+          if (works.length) {
+            const workList = document.createElement("ul");
+            works.forEach(work => {
+              const workItem = document.createElement("li");
+              const workUrl = safeResearchUrl(work.url);
+              if (workUrl) {
+                const workLink = document.createElement("a");
+                workLink.href = workUrl;
+                workLink.target = "_self";
+                workLink.rel = "noopener";
+                workLink.textContent = String(work.title || workUrl);
+                workItem.append(workLink);
+              } else workItem.textContent = String(work.title || "");
+              workList.append(workItem);
+            });
+            entry.append(workList);
+          }
+          mapList.append(entry);
+        });
+        sourcesBox.append(mapHeading, mapNote, mapList);
       } else {
         const note = document.createElement("p");
         note.className = "source-note";
