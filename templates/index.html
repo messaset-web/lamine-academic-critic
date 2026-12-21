@@ -12,6 +12,9 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='app-icon.svg') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='app-icon.svg') }}">
   <title>LAMINE ACADEMIC CRITIC | لمين مساسط</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=22">
 </head>
 <body>
@@ -174,7 +177,17 @@
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
+      window.addEventListener("load", async () => {
+        try {
+          const hadController = Boolean(navigator.serviceWorker.controller);
+          let refreshing = false;
+          navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (hadController && !refreshing) { refreshing = true; window.location.reload(); }
+          });
+          const registration = await navigator.serviceWorker.register("/service-worker.js", {updateViaCache:"none"});
+          registration.update().catch(() => {});
+        } catch (_) {}
+      });
     }
     let installPrompt;
     const installButton = document.getElementById("installApp");
