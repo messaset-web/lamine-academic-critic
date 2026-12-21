@@ -1137,6 +1137,17 @@ if (grammarButton) {
   ];
   const normalize = value => String(value || "").toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").trim();
   const close = () => { panel.classList.add("hidden"); panel.setAttribute("aria-hidden","true"); trigger.setAttribute("aria-expanded","false"); };
+  const searchTopic = () => {
+    const query = input.value.trim();
+    if (query.length < 2) return;
+    const field = document.getElementById("researchQuery");
+    const form = document.getElementById("researchForm");
+    const section = document.getElementById("researchLab");
+    close();
+    if (field) field.value = query;
+    if (section) section.scrollIntoView({behavior:"smooth",block:"start"});
+    if (form) window.setTimeout(() => { if (typeof form.requestSubmit === "function") form.requestSubmit(); }, 220);
+  };
   const render = () => {
     const query = normalize(input.value);
     const tokens = query.split(/\s+/).filter(Boolean);
@@ -1145,7 +1156,25 @@ if (grammarButton) {
       return !tokens.length || tokens.every(token => haystack.includes(token));
     });
     results.replaceChildren();
-    if (!matches.length) { const empty=document.createElement("p"); empty.className="quick-access-empty"; empty.textContent="لم نعثر على أداة مطابقة. جرّب كلمة أبسط مثل: نقد، بحث، معجم، إعراب، كتاب."; results.append(empty); return; }
+    if (query.length >= 2) {
+      const topic = document.createElement("button");
+      topic.type = "button";
+      topic.className = "quick-access-result quick-access-topic";
+      topic.setAttribute("role","option");
+      const number = document.createElement("span"); number.className = "quick-access-index"; number.textContent = "⌕";
+      const copy = document.createElement("span"); copy.className = "quick-access-copy";
+      const title = document.createElement("strong"); title.textContent = `ابحث عن «${input.value.trim()}» في المرصد`;
+      const detail = document.createElement("small"); detail.textContent = "بحث مباشر في الأدب والفلسفة والفكر والثقافة مع إحالات للمصادر";
+      copy.append(title,detail);
+      const arrow = document.createElement("span"); arrow.className = "quick-access-arrow"; arrow.setAttribute("aria-hidden","true"); arrow.textContent = "←";
+      topic.append(number,copy,arrow);
+      topic.addEventListener("click",searchTopic);
+      results.append(topic);
+    }
+    if (!matches.length && query.length < 2) {
+      const empty=document.createElement("p"); empty.className="quick-access-empty";
+      empty.textContent="لم نعثر على أداة مطابقة. اكتب موضوعك للبحث عنه في المرصد."; results.append(empty); return;
+    }
     matches.forEach((item,index) => {
       const button=document.createElement("button"); button.type="button"; button.className="quick-access-result"; button.setAttribute("role","option");
       const number=document.createElement("span"); number.className="quick-access-index"; number.textContent=String(index+1).padStart(2,"0");
@@ -1161,6 +1190,17 @@ if (grammarButton) {
   const open = () => { panel.classList.remove("hidden"); panel.setAttribute("aria-hidden","false"); trigger.setAttribute("aria-expanded","true"); input.value=""; render(); input.focus(); };
   trigger.addEventListener("click",()=>panel.classList.contains("hidden")?open():close());
   input.addEventListener("input",render);
+  input.addEventListener("keydown",event=>{
+    if(event.key==="ArrowDown"){const first=results.querySelector("button");if(first){event.preventDefault();first.focus();}}
+    else if(event.key==="Enter"&&!event.shiftKey&&input.value.trim().length>=2){event.preventDefault();searchTopic();}
+  });
+  results.addEventListener("keydown",event=>{
+    if(event.key!=="ArrowDown"&&event.key!=="ArrowUp") return;
+    const items=[...results.querySelectorAll("button")];
+    const index=items.indexOf(document.activeElement);
+    const next=event.key==="ArrowDown"?Math.min(items.length-1,index+1):Math.max(0,index-1);
+    if(items[next]){event.preventDefault();items[next].focus();}
+  });
   document.addEventListener("keydown",event=>{ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();panel.classList.contains("hidden")?open():close();} else if(event.key==="Escape"&&!panel.classList.contains("hidden")){close();trigger.focus();} });
   document.addEventListener("pointerdown",event=>{if(!panel.classList.contains("hidden")&&!panel.contains(event.target)&&!trigger.contains(event.target))close();});
 })();
