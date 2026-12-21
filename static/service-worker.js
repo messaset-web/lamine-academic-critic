@@ -1,5 +1,5 @@
-const CACHE_NAME = "lamine-critic-shell-v22";
-const SHELL = ["/","/static/style.css?v=16","/static/app.js?v=21","/static/lamine-portrait.jpg?v=2","/static/app-icon.svg","/static/manifest.webmanifest"];
+const CACHE_NAME = "lamine-critic-shell-v23";
+const SHELL = ["/","/static/style.css?v=17","/static/app.js?v=22","/static/lamine-portrait.jpg?v=2","/static/app-icon.svg","/static/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
