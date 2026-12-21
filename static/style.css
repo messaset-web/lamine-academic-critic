@@ -262,3 +262,9 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
     transition-duration:.01ms!important;
   }
 }
+
+/* Book Studio: clear, touch-friendly step navigation and direct edit returns */
+.book-steps .book-step{font:inherit;cursor:pointer;border:0;background:transparent;color:inherit}
+.book-steps .book-step:disabled{cursor:default;opacity:.58}
+.book-preview-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;justify-content:center}
+.book-preview-actions button{min-height:42px;padding:8px 14px}
