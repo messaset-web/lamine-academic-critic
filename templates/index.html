@@ -121,7 +121,14 @@
           <label for="dictionaryContext">السياق (اختياري)</label>
           <textarea id="dictionaryContext" class="tool-context" maxlength="2000" placeholder="ضع الجملة أو البيت الذي وردت فيه الكلمة..."></textarea>
           <button id="dictionaryButton" type="button">اشرح الكلمة</button>
+          <p class="tool-note">يمكنك إدخال أي مفردة عربية تريد فهمها، مع وضع جملتها لشرح معناها بحسب السياق.</p>
           <div id="dictionaryResult" class="tool-result" aria-live="polite"></div>
+          <div class="dictionary-text-tools">
+            <h4>معجم مفردات النص المقدَّم</h4>
+            <p class="tool-note">يفحص النص الموجود في خانة «النص المراد نقده»، ويستخرج الكلمات الأصعب ويشرحها وفق مواضعها الفعلية.</p>
+            <button id="dictionaryTextButton" class="secondary" type="button">استخرج المفردات الصعبة واشرحها</button>
+            <div id="dictionaryTextResult" class="tool-result" aria-live="polite"></div>
+          </div>
         </section>
         <section class="tool-card">
           <span class="tool-kicker">المُعرِب النحوي الذكي</span>
