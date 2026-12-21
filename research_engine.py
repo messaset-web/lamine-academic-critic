@@ -258,6 +258,63 @@ def _classify_literary_document(source):
     }
 
 
+
+def _valid_isbn(value):
+    """Return a normalized ISBN only when its checksum is valid."""
+    compact = re.sub(r"[^0-9Xx]", "", str(value or "")).upper()
+    if len(compact) == 10:
+        total = sum((10 - index) * (10 if char == "X" else int(char))
+                    for index, char in enumerate(compact) if char.isdigit() or char == "X")
+        return compact if total % 11 == 0 else ""
+    if len(compact) == 13 and compact.isdigit():
+        total = sum(int(char) * (1 if index % 2 == 0 else 3)
+                    for index, char in enumerate(compact))
+        return compact if total % 10 == 0 else ""
+    return ""
+
+
+def _extract_bibliographic_metadata(source):
+    """Extract identifiers conservatively; other fields require explicit provider metadata."""
+    source = source if isinstance(source, dict) else {}
+    title = str(source.get("title") or "")
+    content = str(source.get("page_content") or source.get("content") or "")
+    url = str(source.get("url") or "")
+    haystack = " ".join((title, content, url))
+
+    doi_value = str(source.get("doi") or "").strip()
+    doi_match = re.search(r"10\.\d{4,9}/[-._;()/:A-Z0-9]+", doi_value or haystack, re.I)
+    doi = doi_match.group(0).rstrip(".,;:)]}") if doi_match else ""
+    if doi and not doi.startswith("10."):
+        doi = ""
+
+    isbn_value = str(source.get("isbn") or "")
+    isbn_candidates = re.findall(
+        r"(?:ISBN(?:-1[03])?\s*[:：]?\s*)([0-9Xx][0-9Xx\s-]{8,20})",
+        isbn_value + " " + haystack, re.I,
+    )
+    isbn = _valid_isbn(isbn_value) or next((_valid_isbn(candidate) for candidate in isbn_candidates if _valid_isbn(candidate)), "")
+
+    def explicit(name, limit=240):
+        value = source.get(name)
+        return str(value).strip()[:limit] if isinstance(value, (str, int, float)) and str(value).strip() else ""
+
+    fields = {
+        "doi": doi,
+        "isbn": isbn,
+        "publisher": explicit("publisher"),
+        "journal": explicit("journal"),
+        "volume": explicit("volume", 80),
+        "issue": explicit("issue", 80),
+        "pages": explicit("pages", 80),
+        "institution": explicit("institution"),
+    }
+    fields["bibliographic_basis"] = (
+        "المعرّفات استُخرجت من نص ظاهر واجتازت صيغة التحقق؛ بيانات الناشر والدورية والمؤسسة "
+        "تُنقل فقط إذا قدمها مصدر البحث صراحة. الحقول الغائبة غير متاحة ولم تُستنتج."
+    )
+    return fields
+
+
 def _normalize_tavily_sources(payload):
     """Keep only usable HTTPS results and preserve metadata actually supplied by Tavily."""
 
@@ -288,7 +345,7 @@ def _normalize_tavily_sources(payload):
         author = str(author_value or "").strip()[:240]
         source_type = _classify_source_domain(domain)
         published_date = str(item.get("published_date") or "").strip()[:80]
-        sources.append({
+        source = {
             "title": str(item.get("title") or domain).strip()[:240],
             "url": url,
             "domain": domain[:180],
@@ -296,7 +353,17 @@ def _normalize_tavily_sources(payload):
             "source_type": source_type,
             "content": content[:5000],
             "published_date": published_date,
-        })
+            "doi": str(item.get("doi") or "").strip()[:240],
+            "isbn": str(item.get("isbn") or "").strip()[:80],
+            "publisher": item.get("publisher"),
+            "journal": item.get("journal"),
+            "volume": item.get("volume"),
+            "issue": item.get("issue"),
+            "pages": item.get("pages"),
+            "institution": item.get("institution"),
+        }
+        source.update(_extract_bibliographic_metadata(source))
+        sources.append(source)
     return sources
 
 
@@ -675,6 +742,9 @@ def run_literary_research(query, api_key, model=None):
 
     for source in sources:
         source.update(_classify_literary_document(source))
+        # Re-run identifier extraction after page recovery so the full readable
+        # source text, not only the search snippet, can contribute identifiers.
+        source.update(_extract_bibliographic_metadata(source))
 
     # لا نعتمد في التقرير على مقتطفات نتائج البحث وحدها؛ يجب أن نقرأ محتوى صفحة
     # الناشر أو نسخة بديلة مطابقة أمكن استخراج محتواها.

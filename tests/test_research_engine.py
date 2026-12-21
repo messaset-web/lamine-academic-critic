@@ -65,6 +65,49 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(result[0]["author"], "")
         self.assertEqual(result[0]["source_type"], "موقع ويب؛ لم تُتحقق صفته الأكاديمية")
 
+    def test_extracts_valid_doi_and_isbn_without_inventing_missing_fields(self):
+        from research_engine import _extract_bibliographic_metadata
+
+        metadata = _extract_bibliographic_metadata({
+            "title": "بحث في السرد",
+            "url": "https://doi.org/10.1234/example.2026",
+            "content": "ISBN 978-0-306-40615-7",
+        })
+        self.assertEqual(metadata["doi"], "10.1234/example.2026")
+        self.assertEqual(metadata["isbn"], "9780306406157")
+        self.assertEqual(metadata["publisher"], "")
+        self.assertEqual(metadata["journal"], "")
+        self.assertIn("لم تُستنتج", metadata["bibliographic_basis"])
+
+    def test_rejects_invalid_doi_and_isbn_identifiers(self):
+        from research_engine import _extract_bibliographic_metadata
+
+        metadata = _extract_bibliographic_metadata({
+            "url": "https://example.org/item",
+            "content": "DOI 10.12/weak ISBN 978-0-306-40615-8",
+        })
+        self.assertEqual(metadata["doi"], "")
+        self.assertEqual(metadata["isbn"], "")
+
+    def test_preserves_explicit_bibliographic_fields_only(self):
+        from research_engine import _extract_bibliographic_metadata
+
+        metadata = _extract_bibliographic_metadata({
+            "title": "مقالة",
+            "content": "مجلة الآداب، المجلد 2، العدد 1",
+            "journal": "مجلة الدراسات الأدبية",
+            "volume": "12",
+            "issue": "3",
+            "pages": "44-61",
+            "institution": "جامعة الجزائر",
+        })
+        self.assertEqual(metadata["journal"], "مجلة الدراسات الأدبية")
+        self.assertEqual(metadata["volume"], "12")
+        self.assertEqual(metadata["issue"], "3")
+        self.assertEqual(metadata["pages"], "44-61")
+        self.assertEqual(metadata["institution"], "جامعة الجزائر")
+        self.assertEqual(metadata["publisher"], "")
+
     def test_literary_document_classifier_identifies_thesis_from_explicit_text(self):
         from research_engine import _classify_literary_document
 

@@ -388,6 +388,15 @@ if (grammarButton) {
           if (source.document_type) fields.push("نوع المادة: " + source.document_type);
           if (source.document_type_basis) fields.push("أساس التصنيف: " + source.document_type_basis);
           fields.push("تاريخ النشر في نتيجة البحث: " + (source.published_date || "غير متاح"));
+          if (source.doi) fields.push("DOI: " + source.doi);
+          if (source.isbn) fields.push("ISBN: " + source.isbn);
+          if (source.publisher) fields.push("الناشر: " + source.publisher);
+          if (source.journal) fields.push("الدورية: " + source.journal);
+          if (source.volume) fields.push("المجلد: " + source.volume);
+          if (source.issue) fields.push("العدد: " + source.issue);
+          if (source.pages) fields.push("الصفحات: " + source.pages);
+          if (source.institution) fields.push("المؤسسة: " + source.institution);
+          if (source.bibliographic_basis) fields.push("حدود البيانات الببليوغرافية: " + source.bibliographic_basis);
           details.textContent = fields.join(" · ");
           item.append(reference, link, details);
           if (alternateUrl) {
