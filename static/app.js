@@ -1247,6 +1247,9 @@ document.addEventListener("pointerdown", (event) => {
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "custom-select-trigger";
+    trigger.id = "custom-select-" + (select.id || Math.random().toString(36).slice(2));
+    const sourceLabel = select.id ? document.querySelector('label[for="' + select.id + '"]') : null;
+    if (sourceLabel) { trigger.setAttribute("aria-label",sourceLabel.textContent.trim()); sourceLabel.htmlFor = trigger.id; }
     trigger.setAttribute("role","combobox");
     trigger.setAttribute("aria-haspopup","listbox");
     trigger.setAttribute("aria-expanded","false");
