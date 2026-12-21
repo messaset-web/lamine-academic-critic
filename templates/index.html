@@ -29,14 +29,14 @@
     <div class="quick-access-inner">
       <label for="quickAccessInput">ابحث عن أداة أو مهمة أو موضوع</label>
       <input id="quickAccessInput" type="search" autocomplete="off" placeholder="مثال: نقد قصيدة، بحث عن رواية، إعراب، تنسيق كتاب...">
-      <p class="quick-access-hint">اكتب كلمة أو جزءاً من المهمة، أو استخدم Ctrl + K للفتح وEsc للإغلاق.</p>
+      
       <div id="quickAccessResults" class="quick-access-results" role="listbox" aria-label="نتائج الوصول السريع"></div>
     </div>
   </section>
   <main class="wrap">
     <section class="hero">
       <div class="portrait-frame voice-trigger" id="voicePortrait" role="button" tabindex="0" aria-label="اضغط لتشغيل قراءة النتائج أو إيقافها" aria-pressed="false"><div class="portrait-inner"><img src="{{ url_for('static', filename='lamine-portrait.jpg') }}?v=2" alt="صورة لمين مساسط"></div></div>
-      <p class="voice-hint" id="voiceHint" aria-live="polite">اضغط على الصورة للاستماع إلى النتيجة</p>
+      
       <p class="eyebrow">مختبر القراءة والتحليل · الجزائر</p>
       <h1>النصّ أمام محاكمة<br><em>المعنى والصنعة.</em></h1>
       <p class="intro">قراءة أكاديمية صارمة، وتأويل إبداعي منضبط، واعتراض نقدي لا يجامل ولا يتعسّف.</p>
@@ -51,7 +51,7 @@
       <label for="literaryText">النص المراد نقده</label>
       <textarea id="literaryText" placeholder="ألصق النص هنا كما كتبه صاحبه. لا حاجة إلى شرح مسبق أو تبرير..."></textarea>
       <div class="file-upload-row"><input id="documentFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="chooseDocument" class="secondary" type="button">اختر كتاباً (DOCX أو PDF)</button><span id="fileStatus" class="hint" aria-live="polite">Word أو PDF · حتى 20 ميغابايت · لا يقرأ النص داخل الصور</span></div>
-      <div class="actions"><span class="hint">لا يُعاد تحرير النص أو تصحيحه قبل نقده.</span><button id="analyze">ابدأ التشريح النقدي <b>←</b></button></div>
+      <div class="actions"><button id="analyze">ابدأ التشريح النقدي <b>←</b></button></div>
       <div id="error" class="error" role="alert"></div>
     </section>
     <section id="loading" class="loading hidden"><div class="spinner"></div><div><strong>تُفحص طبقات النص...</strong><p>تُبنى القراءات الثلاث ثم تُوازن قبل الحكم.</p></div></section>
@@ -103,7 +103,7 @@
       <label for="researchQuery">ما الذي تريد البحث عنه؟</label>
       <textarea id="researchQuery" rows="3" maxlength="1200" placeholder="مثال: أحدث الروايات الجزائرية الصادرة هذا العام، مع أسماء دور النشر وتواريخ الإصدار..."></textarea>
       <div class="research-actions">
-        <span class="hint">اختصاصه حصراً الأدب والفلسفة والفكر والثقافة الإنسانية.</span>
+        
         <button id="researchButton" type="submit">ابدأ البحث المعرفي <b>←</b></button>
       </div>
     </form>
@@ -133,11 +133,11 @@
           <label for="dictionaryContext">السياق (اختياري)</label>
           <textarea id="dictionaryContext" class="tool-context" maxlength="2000" placeholder="ضع الجملة أو البيت الذي وردت فيه الكلمة..."></textarea>
           <button id="dictionaryButton" type="button">اشرح الكلمة</button>
-          <p class="tool-note">يمكنك إدخال أي مفردة عربية تريد فهمها، مع وضع جملتها لشرح معناها بحسب السياق.</p>
+          
           <div id="dictionaryResult" class="tool-result" aria-live="polite"></div>
           <div class="dictionary-text-tools">
             <h4>معجم مفردات النص المقدَّم</h4>
-            <p class="tool-note">يفحص النص الموجود في خانة «النص المراد نقده»، ويستخرج الكلمات الأصعب ويشرحها وفق مواضعها الفعلية.</p>
+            
             <button id="dictionaryTextButton" class="secondary" type="button">استخرج المفردات الصعبة واشرحها</button>
             <div id="dictionaryTextResult" class="tool-result" aria-live="polite"></div>
           </div>
@@ -156,7 +156,7 @@
 <section class="book-studio" id="bookStudio">
  <div class="book-studio-heading"><span class="number">06 / صناعة الكتب</span><h2>استوديو تنسيق الكتب</h2><p>حوّل مخطوطك إلى كتاب منسق، وعاين صفحاته قبل حفظه PDF أو طباعته.</p></div>
  <div class="book-steps"><button type="button" class="book-step active" data-book-step="1" aria-label="العودة إلى المخطوط">١ · المخطوط</button><button type="button" class="book-step" data-book-step="2" aria-label="العودة إلى بيانات الكتاب">٢ · بيانات الكتاب</button><button type="button" class="book-step" data-book-step="3" aria-label="العودة إلى التصميم">٣ · التصميم</button><span class="book-step" data-book-step="4">٤ · المعاينة والإخراج</span></div>
- <section class="book-stage" data-book-panel="1"><h3>أولاً: أضف العمل الكتابي</h3><p class="book-help">الصق النص كما هو، أو استورده من Word أو PDF. لا يُرسل المخطوط إلى خدمة نقدية ولا يُعاد تحريره.</p><div class="book-quick-title"><label for="bookTitle">عنوان الكتاب *</label><input id="bookTitle" maxlength="180" placeholder="اكتب عنوان الكتاب هنا"></div><label for="bookManuscript">نص الكتاب</label><textarea id="bookManuscript" class="book-manuscript" placeholder="ضع هنا نص الكتاب كاملاً...&#10;&#10;ضع # قبل عنوان الفصل لتمييزه."></textarea><div class="book-upload-row"><input id="bookFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="bookChooseFile" class="secondary" type="button">استيراد Word أو PDF</button><span id="bookFileStatus" class="book-help">حتى 20 ميغابايت. ملفات PDF المصورة لاستخراج النص تحتاج OCR.</span><div class="book-count-row"><span id="bookCharCount" class="book-count">0 حرف</span><span id="bookWordCount" class="book-word-count">٠ كلمة</span></div></div><button id="bookQuickPreview" class="book-quick-button" type="button">معاينة سريعة بالإعدادات الجاهزة ←</button><p class="book-help book-quick-hint">إذا أردت كتاباً منسقاً مباشرة، لا تحتاج إلى ملء بقية الخيارات. يمكنك تعديلها لاحقاً.</p></section>
+ <section class="book-stage" data-book-panel="1"><h3>أولاً: أضف العمل الكتابي</h3><div class="book-quick-title"><label for="bookTitle">عنوان الكتاب *</label><input id="bookTitle" maxlength="180" placeholder="اكتب عنوان الكتاب هنا"></div><label for="bookManuscript">نص الكتاب</label><textarea id="bookManuscript" class="book-manuscript" placeholder="ضع هنا نص الكتاب كاملاً...&#10;&#10;ضع # قبل عنوان الفصل لتمييزه."></textarea><div class="book-upload-row"><input id="bookFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="bookChooseFile" class="secondary" type="button">استيراد Word أو PDF</button><span id="bookFileStatus" class="book-help">حتى 20 ميغابايت. ملفات PDF المصورة لاستخراج النص تحتاج OCR.</span><div class="book-count-row"><span id="bookCharCount" class="book-count">0 حرف</span><span id="bookWordCount" class="book-word-count">٠ كلمة</span></div></div><button id="bookQuickPreview" class="book-quick-button" type="button">معاينة سريعة بالإعدادات الجاهزة ←</button><p class="book-help book-quick-hint">إذا أردت كتاباً منسقاً مباشرة، لا تحتاج إلى ملء بقية الخيارات. يمكنك تعديلها لاحقاً.</p></section>
  <section class="book-stage hidden" data-book-panel="2"><h3>ثانياً: بيانات الكتاب</h3><div class="book-fields">
  <div><label for="bookAuthor">اسم المؤلف</label><input id="bookAuthor" maxlength="120" placeholder="اسم المؤلف"></div>
  <div><label for="bookSubtitle">عنوان فرعي</label><input id="bookSubtitle" maxlength="180" placeholder="اختياري"></div><div><label for="bookPublisher">دار النشر</label><input id="bookPublisher" maxlength="120" placeholder="اختياري"></div>
