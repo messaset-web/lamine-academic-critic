@@ -861,24 +861,33 @@ if (grammarButton) {
         if (!Array.isArray(parsed) || parsed.length > 250) {
           throw new Error("صيغة الأرشيف غير صحيحة أو تحتوي على أكثر من 250 سجلاً.");
         }
-        const valid = parsed.filter(entry =>
-          entry && typeof entry === "object" &&
-          typeof entry.id === "string" && entry.id.length > 0 && entry.id.length <= 120 &&
-          typeof entry.report === "string" && entry.report.length > 0 && entry.report.length <= 200000 &&
-          typeof entry.source === "string" && entry.source.length <= 450000 &&
-          typeof entry.savedAt === "string" && Number.isFinite(Date.parse(entry.savedAt))
-        ).map(entry => ({
-          id: entry.id,
-          title: typeof entry.title === "string" ? entry.title.slice(0, 160) : "قراءة نقدية محفوظة",
-          source: entry.source,
-          report: entry.report,
-          kind: typeof entry.kind === "string" ? entry.kind.slice(0, 80) : "",
-          depth: typeof entry.depth === "string" ? entry.depth.slice(0, 80) : "",
-          savedAt: new Date(entry.savedAt).toISOString()
-        }));
-        if (!valid.length) {
-          throw new Error("لم يعثر الملف على سجلات نقدية صالحة للاستيراد.");
+        if (!parsed.length) {
+          throw new Error("ملف النسخة الاحتياطية فارغ.");
         }
+        const seenIds = new Set();
+        const valid = parsed.map((entry, index) => {
+          const validEntry = entry && typeof entry === "object" && !Array.isArray(entry) &&
+            typeof entry.id === "string" && entry.id.trim().length > 0 && entry.id.length <= 120 &&
+            typeof entry.report === "string" && entry.report.length > 0 && entry.report.length <= 200000 &&
+            typeof entry.source === "string" && entry.source.length <= 450000 &&
+            typeof entry.savedAt === "string" && Number.isFinite(Date.parse(entry.savedAt));
+          if (!validEntry) {
+            throw new Error(`السجل رقم ${index + 1} غير صالح؛ لم يُستورد أي سجل. تحقق من سلامة النسخة الاحتياطية.`);
+          }
+          if (seenIds.has(entry.id)) {
+            throw new Error(`معرّف السجل رقم ${index + 1} مكرر؛ لم يُستورد أي سجل.`);
+          }
+          seenIds.add(entry.id);
+          return {
+            id: entry.id,
+            title: typeof entry.title === "string" ? entry.title.slice(0, 160) : "قراءة نقدية محفوظة",
+            source: entry.source,
+            report: entry.report,
+            kind: typeof entry.kind === "string" ? entry.kind.slice(0, 80) : "",
+            depth: typeof entry.depth === "string" ? entry.depth.slice(0, 80) : "",
+            savedAt: new Date(entry.savedAt).toISOString()
+          };
+        });
         const imported = await importReviews(valid);
         status.textContent = `تم استيراد ${imported.toLocaleString("ar")} سجلاً إلى ذاكرة هذا الجهاز. السجلات المتطابقة تم تحديثها.`;
         await renderReviews();
