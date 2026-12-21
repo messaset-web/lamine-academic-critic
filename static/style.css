@@ -469,3 +469,48 @@ body::after{
 .custom-select-option:active{transform:translateY(2px);box-shadow:0 1px 0 #032425}
 @media(max-width:600px){.custom-select-trigger{min-height:50px;padding:10px 13px;border-radius:12px}.custom-select-menu{max-height:44vh;padding:8px;border-radius:15px}.custom-select-option{min-height:46px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){.custom-select-trigger,.custom-select-trigger::after{transition:none}}
+
+
+/* Algerian national panorama integrated into the existing hero without replacing its live content. */
+.hero{
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid #d8b76e88;
+  border-radius:24px;
+  padding:30px 18px 42px;
+  margin:0 0 26px;
+  box-shadow:inset 0 1px 0 #fff0bd33,0 12px 28px #001b1a55;
+}
+.hero::before{
+  content:"";
+  position:absolute;
+  z-index:-2;
+  inset:0;
+  background-image:url("/static/algeria-hero-scene.svg?v=1");
+  background-size:cover;
+  background-position:center 48%;
+  opacity:.92;
+  pointer-events:none;
+}
+.hero::after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  background:
+    radial-gradient(ellipse at 50% 44%,#063b36a8 0%,#063b36a0 34%,#052c2a35 72%),
+    linear-gradient(180deg,#032b2b30 0%,#032b2b18 55%,#032b2bd9 100%);
+  pointer-events:none;
+}
+.hero .portrait-frame{position:relative;z-index:1}
+.hero .eyebrow,.hero h1,.hero .intro,.hero .principles{position:relative;z-index:1}
+.hero h1{text-shadow:0 3px 5px #001b19,0 7px 22px #001b19}
+@media(max-width:600px){
+  .hero{padding:24px 10px 34px;border-radius:19px;background-position:center}
+  .hero::before{background-position:center 50%;opacity:.86}
+  .hero::after{background:radial-gradient(ellipse at 50% 43%,#043b36d9 0%,#043b36a8 48%,#03292770 100%),linear-gradient(180deg,#032b2b22,#032b2bd9)}
+  .hero .portrait-frame{width:148px;height:148px}
+}
+@media(prefers-reduced-motion:reduce){
+  .hero::before{animation:none!important}
+}
