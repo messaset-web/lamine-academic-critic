@@ -351,6 +351,50 @@ def _cache_key(query):
     return " ".join(normalized.split())
 
 
+def _expand_literary_search_query(query):
+    """Broaden one provider query with domain-specific Arabic/English vocabulary.
+
+    Keep the user's original question intact for ranking and analysis while
+    helping the web index discover adjacent scholarly wording. One provider
+    request is used so expansion does not multiply search cost.
+    """
+    normalized = _cache_key(query)
+    expansions = (
+        (("شعر", "قصيدة", "ديوان", "شاعر", "poetry", "poem"),
+         "قصائد دواوين شعراء دراسات شعرية poetry poems verse"),
+        (("رواية", "روائي", "سرد", "novel", "fiction", "narrative"),
+         "رواية سرد روائي دراسات سردية novel fiction narrative studies"),
+        (("قصة", "قصصي", "short story", "القصة"),
+         "قصة قصيرة مجموعة قصصية short story short fiction"),
+        (("مسرح", "مسرحية", "دراما", "theatre", "theater", "drama"),
+         "مسرح مسرحية دراما نص مسرحي theatre theater drama playwriting"),
+        (("نقد", "نقدي", "بلاغة", "شعرية", "criticism", "poetics"),
+         "نقد أدبي نظرية نقدية بلاغة شعرية literary criticism poetics"),
+        (("أدب مقارن", "comparative literature"),
+         "أدب مقارن دراسات مقارنة comparative literature"),
+        (("تراث", "مخطوط", "مخطوطات", "تحقيق", "heritage", "manuscript"),
+         "تراث أدبي مخطوطات تحقيق النصوص literary heritage manuscripts textual editing"),
+        (("كتاب", "كتب", "ناشر", "نشر", "إصدار", "publisher", "publishing", "book"),
+         "كتب مؤلفات ببليوغرافيا ناشر دار نشر إصدارات books bibliography publisher publishing"),
+        (("فلسفة", "فيلسوف", "جماليات", "aesthetics", "philosophy"),
+         "فلسفة جمالية فلسفة الفن aesthetics philosophy literary theory"),
+        (("باحث", "دراسة", "دراسات", "بحث", "أطروحة", "رسالة", "research", "thesis"),
+         "دراسة أكاديمية مقال علمي مجلة أدبية رسالة جامعية scholarly article academic journal thesis"),
+    )
+    selected = []
+    for triggers, vocabulary in expansions:
+        if any(_cache_key(trigger) in normalized for trigger in triggers):
+            for term in vocabulary.split():
+                if term not in selected:
+                    selected.append(term)
+    if not selected:
+        selected = [
+            "أدب", "أدبي", "دراسة", "بحث", "نقد", "literature",
+            "literary studies", "scholarly research",
+        ]
+    return query + " " + " ".join(selected[:32])
+
+
 def _get_cached_result(key):
     with _CACHE_LOCK:
         item = _CACHE.get(key)
@@ -484,12 +528,14 @@ def run_literary_research(query, api_key, model=None):
         if scope != "IN_SCOPE":
             raise LiteraryResearchError("تعذر التحقق من انتماء السؤال إلى اختصاص المرصد. أعد صياغته بصورة أوضح.", 503)
 
+    search_query = _expand_literary_search_query(query)
+
     try:
         search_response = reject_redirect(requests.post(
             TAVILY_SEARCH_URL,
             headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
             json={
-                "query": query,
+                "query": search_query,
                 "search_depth": "basic",
                 "topic": "general",
                 "max_results": 6,
@@ -597,7 +643,7 @@ def run_literary_research(query, api_key, model=None):
     result = {
         "answer": answer,
         "sources": public_sources,
-        "search_queries": [query],
+        "search_queries": [search_query],
         "retrieved_at": _utc_timestamp(),
         "searched": True,
         "cached": False,
