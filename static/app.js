@@ -1221,3 +1221,107 @@ document.addEventListener("pointerdown", (event) => {
   ring.addEventListener("animationend", () => ring.remove(), {once:true});
   window.setTimeout(() => ring.remove(), 950);
 }, {passive:true});
+
+
+/* Accessible 3D select presentation for touch devices and desktop. */
+(() => {
+  const selectNodes = document.querySelectorAll("select");
+  const closeAll = (except) => {
+    document.querySelectorAll(".custom-select-wrap.is-open").forEach((wrap) => {
+      if (wrap === except) return;
+      wrap.classList.remove("is-open");
+      const trigger = wrap.querySelector(".custom-select-trigger");
+      const menu = wrap.querySelector(".custom-select-menu");
+      trigger?.setAttribute("aria-expanded","false");
+      if (menu) menu.hidden = true;
+    });
+  };
+  const enhance = (select) => {
+    if (select.dataset.customSelectReady === "true") return;
+    select.dataset.customSelectReady = "true";
+    const wrap = document.createElement("div");
+    wrap.className = "custom-select-wrap";
+    select.parentNode.insertBefore(wrap,select);
+    wrap.appendChild(select);
+    select.classList.add("custom-select-source");
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "custom-select-trigger";
+    trigger.id = "custom-select-" + (select.id || "field");
+    const sourceLabel = select.id ? document.querySelector('label[for="' + select.id + '"]') : null;
+    if (sourceLabel) { trigger.setAttribute("aria-label",sourceLabel.textContent.trim()); sourceLabel.htmlFor = trigger.id; }
+    trigger.setAttribute("role","combobox");
+    trigger.setAttribute("aria-haspopup","listbox");
+    trigger.setAttribute("aria-expanded","false");
+    const menu = document.createElement("div");
+    menu.className = "custom-select-menu";
+    menu.setAttribute("role","listbox");
+    menu.hidden = true;
+    wrap.append(trigger,menu);
+    const selectedText = () => {
+      const option = select.options[select.selectedIndex];
+      return option ? option.textContent.trim() : "اختر قيمة";
+    };
+    const rebuild = () => {
+      trigger.textContent = selectedText();
+      menu.replaceChildren();
+      Array.from(select.options).forEach((option,index) => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "custom-select-option";
+        item.setAttribute("role","option");
+        item.setAttribute("aria-selected",String(index === select.selectedIndex));
+        item.textContent = option.textContent.trim();
+        item.disabled = option.disabled;
+        item.addEventListener("click",() => {
+          select.selectedIndex = index;
+          select.dispatchEvent(new Event("change",{bubbles:true}));
+          rebuild();
+          closeAll();
+          trigger.focus();
+        });
+        menu.appendChild(item);
+      });
+    };
+    const open = () => {
+      closeAll(wrap);
+      rebuild();
+      wrap.classList.add("is-open");
+      menu.hidden = false;
+      trigger.setAttribute("aria-expanded","true");
+      const active = menu.querySelector('[aria-selected="true"]');
+      active?.scrollIntoView({block:"nearest"});
+    };
+    trigger.addEventListener("click",() => {
+      if (wrap.classList.contains("is-open")) closeAll();
+      else open();
+    });
+    trigger.addEventListener("keydown",(event) => {
+      if (event.key === "Escape") {closeAll();return;}
+      if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+        event.preventDefault();open();
+        menu.querySelector('[aria-selected="true"]')?.focus();
+      }
+    });
+    menu.addEventListener("keydown",(event) => {
+      const items = Array.from(menu.querySelectorAll(".custom-select-option:not(:disabled)"));
+      const current = items.indexOf(document.activeElement);
+      if (event.key === "Escape") {closeAll();trigger.focus();return;}
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const next = event.key === "ArrowDown" ? Math.min(items.length-1,current+1) : Math.max(0,current-1);
+        items[next]?.focus();
+      }
+    });
+    select.addEventListener("change",rebuild);
+    new MutationObserver(rebuild).observe(select,{childList:true,subtree:true,characterData:true});
+    rebuild();
+  };
+  selectNodes.forEach(enhance);
+  document.addEventListener("pointerdown",(event) => {
+    if (!event.target.closest(".custom-select-wrap")) closeAll();
+  });
+  document.addEventListener("keydown",(event) => {
+    if (event.key === "Escape") closeAll();
+  });
+})();
