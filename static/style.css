@@ -160,3 +160,45 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 
 /* Simplified Book Studio quick path */
 .book-quick-title{margin:0 0 14px;padding:12px;border:1px solid #d4a95688;border-radius:11px;background:#092f30}.book-quick-title label{display:block;margin:0 0 7px;color:#fff0cf;font-weight:700}.book-quick-title input{width:100%;min-height:48px;padding:10px 13px;border:1px solid #b98b4c;border-radius:9px;background:#f7f0e2;color:#26352e;font:inherit}.book-quick-button{width:100%;margin-top:16px;padding:14px 16px;border:1px solid #f1d99e;border-radius:10px;background:#f0d28f;color:#173c37;font:inherit;font-weight:800;cursor:pointer}.book-quick-hint{text-align:center;margin:7px 0 0}.book-advanced-options{margin-top:14px;border:1px solid #d4a95666;border-radius:10px;padding:10px 12px}.book-advanced-options summary{color:#f3dfb9;font-size:13px;font-weight:700;cursor:pointer;padding:5px}.book-advanced-options[open] summary{margin-bottom:10px}
+
+/* Unified raised 3D controls across every Book Studio stage */
+.book-studio .book-stage{
+  background:linear-gradient(145deg,#0a3b3b 0%,#062d30 58%,#052629 100%);
+  box-shadow:inset 0 2px 8px #001a1a88,inset 0 1px 0 #ffffff18,0 3px 0 #031f20;
+}
+.book-studio input:not([type="checkbox"]):not([type="file"]),
+.book-studio select,
+.book-studio textarea{
+  appearance:none;
+  -webkit-appearance:none;
+  width:100%;
+  min-width:0;
+  color:#fff4dc;
+  background:linear-gradient(180deg,#062d2e 0%,#0a3939 52%,#062b2d 100%);
+  border:1px solid #b98b4c;
+  border-radius:11px;
+  box-shadow:inset 0 3px 9px #001a1a99,inset 0 1px 0 #ffffff12,0 2px 0 #b78a4b,0 5px 10px #001a1a55;
+  outline:none;
+  transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease,filter .18s ease;
+}
+.book-studio input:not([type="checkbox"]):not([type="file"]),
+.book-studio select{min-height:46px;padding:10px 13px;font:inherit}
+.book-studio textarea{padding:12px 14px;font:inherit;line-height:1.9}
+.book-studio .book-quick-title input{background:linear-gradient(180deg,#062d2e 0%,#0a3939 52%,#062b2d 100%);color:#fff4dc}
+.book-studio select:focus,
+.book-studio textarea:focus,
+.book-studio input:not([type="checkbox"]):not([type="file"]):focus{
+  border-color:#f5d58b;
+  box-shadow:0 0 0 3px #e7bd6830,inset 0 3px 9px #001a1a99,0 2px 0 #e0b65e,0 5px 13px #001a1a66;
+}
+.book-studio select:active,
+.book-studio input:not([type="checkbox"]):not([type="file"]):active,
+.book-studio textarea:active{filter:brightness(1.05)}
+.book-studio select option{background:#073b3b;color:#fff4dc}
+.book-studio input::placeholder,
+.book-studio textarea::placeholder{color:#c4c4b2;opacity:.82}
+.book-studio .book-option-check input{appearance:auto;-webkit-appearance:auto;width:18px;height:18px;min-height:0;padding:0;border:0;border-radius:3px;box-shadow:none;background:transparent}
+.book-studio input[type="file"]{max-width:100%}
+@media(prefers-reduced-motion:reduce){
+  .book-studio input,.book-studio select,.book-studio textarea{transition:none}
+}
