@@ -604,6 +604,8 @@ if (grammarButton) {
   const compareLoading = document.getElementById("compareLoading");
   const compareError = document.getElementById("compareError");
   const compareReport = document.getElementById("compareReport");
+  const compareSaveButton = document.getElementById("saveComparison");
+  let lastComparison = null;
   if (!saveButton || !list || !status) return;
 
   const DB_NAME = "lamine-academic-critic";
@@ -720,13 +722,13 @@ if (grammarButton) {
       empty.textContent = placeholder;
       select.append(empty);
       records.forEach(entry => {
-        if (!entry.source) return;
+        if (!entry.source || entry.recordType === "comparison") return;
         const option = document.createElement("option");
         option.value = entry.id;
         option.textContent = entry.title || "نص محفوظ";
         select.append(option);
       });
-      if (records.some(entry => entry.id === previous && entry.source)) select.value = previous;
+      if (records.some(entry => entry.id === previous && entry.source && entry.recordType !== "comparison")) select.value = previous;
     }
     updateCompareButton();
   }
@@ -756,7 +758,21 @@ if (grammarButton) {
 
       const excerpt = document.createElement("p");
       excerpt.className = "memory-excerpt";
-      excerpt.textContent = String(entry.source || "").slice(0, 220) || "حُفظ التقرير دون النص الأصلي.";
+      excerpt.textContent = entry.recordType === "comparison"
+        ? `النص الأول: ${String(entry.source || "").slice(0, 100)} · النص الثاني: ${String(entry.secondSource || "").slice(0, 100)}`
+        : String(entry.source || "").slice(0, 220) || "حُفظ التقرير دون النص الأصلي.";
+
+      let originalTexts = null;
+      if (entry.recordType === "comparison") {
+        originalTexts = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "عرض النصين الأصليين";
+        const firstText = document.createElement("p");
+        firstText.textContent = `النص الأول: ${entry.source || ""}`;
+        const secondText = document.createElement("p");
+        secondText.textContent = `النص الثاني: ${entry.secondSource || ""}`;
+        originalTexts.append(summary, firstText, secondText);
+      }
 
       const actions = document.createElement("div");
       actions.className = "memory-item-actions";
@@ -771,10 +787,12 @@ if (grammarButton) {
           lastAnalysisKind = entry.kind || lastAnalysisKind;
           lastAnalysisDepth = entry.depth || lastAnalysisDepth;
           report.innerHTML = markdownLite(lastReport);
-          saveButton.disabled = !lastReport;
+          saveButton.disabled = entry.recordType === "comparison" || !lastReport;
           resultSection.classList.remove("hidden");
           resultSection.scrollIntoView({behavior: "smooth", block: "start"});
-          status.textContent = "عُرض التقرير المحفوظ دون إعادة إرساله إلى Gemini.";
+          status.textContent = entry.recordType === "comparison"
+            ? "عُرض تقرير المقارنة المحفوظ؛ النصان الأصليان محفوظان معه في الأرشيف."
+            : "عُرض التقرير المحفوظ دون إعادة إرساله إلى Gemini.";
         }),
         makeButton("حذف", async () => {
           try {
@@ -787,7 +805,8 @@ if (grammarButton) {
         })
       );
 
-      card.append(heading, meta, excerpt, actions);
+      if (originalTexts) card.append(heading, meta, excerpt, originalTexts, actions);
+      else card.append(heading, meta, excerpt, actions);
       list.append(card);
     });
   }
@@ -870,6 +889,8 @@ if (grammarButton) {
             typeof entry.id === "string" && entry.id.trim().length > 0 && entry.id.length <= 120 &&
             typeof entry.report === "string" && entry.report.length > 0 && entry.report.length <= 200000 &&
             typeof entry.source === "string" && entry.source.length <= 450000 &&
+            (entry.recordType === undefined || entry.recordType === "critique" || entry.recordType === "comparison") &&
+            (entry.recordType !== "comparison" || (typeof entry.secondSource === "string" && entry.secondSource.length > 0 && entry.secondSource.length <= 450000)) &&
             typeof entry.savedAt === "string" && Number.isFinite(Date.parse(entry.savedAt));
           if (!validEntry) {
             throw new Error(`السجل رقم ${index + 1} غير صالح؛ لم يُستورد أي سجل. تحقق من سلامة النسخة الاحتياطية.`);
@@ -880,6 +901,8 @@ if (grammarButton) {
           seenIds.add(entry.id);
           return {
             id: entry.id,
+            recordType: entry.recordType === "comparison" ? "comparison" : "critique",
+            secondSource: entry.recordType === "comparison" ? entry.secondSource : "",
             title: typeof entry.title === "string" ? entry.title.slice(0, 160) : "قراءة نقدية محفوظة",
             source: entry.source,
             report: entry.report,
@@ -921,10 +944,38 @@ if (grammarButton) {
   if (compareFirst) compareFirst.addEventListener("change", updateCompareButton);
   if (compareSecond) compareSecond.addEventListener("change", updateCompareButton);
 
+  if (compareSaveButton) {
+    compareSaveButton.addEventListener("click", async () => {
+      if (!lastComparison || !lastComparison.report) return;
+      compareSaveButton.disabled = true;
+      try {
+        const {first, second, report: comparisonReport, model} = lastComparison;
+        await saveReview({
+          id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          recordType: "comparison",
+          title: `مقارنة: ${first.title || "النص الأول"} × ${second.title || "النص الثاني"}`.slice(0, 160),
+          source: first.source,
+          secondSource: second.source,
+          report: comparisonReport,
+          kind: "مقارنة أدبية",
+          depth: model ? `Gemini · ${model}` : "مقارنة نقدية",
+          savedAt: new Date().toISOString()
+        });
+        status.textContent = "حُفظ تقرير المقارنة والنصان الأصليان في الأرشيف المحلي.";
+        await renderReviews();
+      } catch (error) {
+        compareSaveButton.disabled = false;
+        status.textContent = error.message || "تعذر حفظ تقرير المقارنة.";
+      }
+    });
+  }
+
   if (compareButton) {
     compareButton.addEventListener("click", async () => {
       if (!compareFirst.value || !compareSecond.value || compareFirst.value === compareSecond.value) return;
       compareError.textContent = "";
+      lastComparison = null;
+      if (compareSaveButton) compareSaveButton.disabled = true;
       compareReport.classList.add("hidden");
       compareLoading.classList.remove("hidden");
       compareButton.disabled = true;
@@ -953,6 +1004,8 @@ if (grammarButton) {
         catch { throw new Error("تعذر قراءة رد خدمة المقارنة."); }
         if (!response.ok) throw new Error(data.error || `تعذرت المقارنة (HTTP ${response.status}).`);
         compareReport.innerHTML = markdownLite(data.comparison || "");
+        lastComparison = {first, second, report: String(data.comparison || ""), model: String(data.model || "")};
+        if (compareSaveButton) compareSaveButton.disabled = !lastComparison.report;
         compareReport.classList.remove("hidden");
         compareReport.scrollIntoView({behavior: "smooth", block: "start"});
         status.textContent = "اكتملت المقارنة. لم تُحفظ نتيجتها تلقائياً.";
