@@ -762,6 +762,18 @@ if (grammarButton) {
         ? `النص الأول: ${String(entry.source || "").slice(0, 100)} · النص الثاني: ${String(entry.secondSource || "").slice(0, 100)}`
         : String(entry.source || "").slice(0, 220) || "حُفظ التقرير دون النص الأصلي.";
 
+      let originalTexts = null;
+      if (entry.recordType === "comparison") {
+        originalTexts = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "عرض النصين الأصليين";
+        const firstText = document.createElement("p");
+        firstText.textContent = `النص الأول: ${entry.source || ""}`;
+        const secondText = document.createElement("p");
+        secondText.textContent = `النص الثاني: ${entry.secondSource || ""}`;
+        originalTexts.append(summary, firstText, secondText);
+      }
+
       const actions = document.createElement("div");
       actions.className = "memory-item-actions";
       actions.append(
@@ -775,7 +787,7 @@ if (grammarButton) {
           lastAnalysisKind = entry.kind || lastAnalysisKind;
           lastAnalysisDepth = entry.depth || lastAnalysisDepth;
           report.innerHTML = markdownLite(lastReport);
-          saveButton.disabled = !lastReport;
+          saveButton.disabled = entry.recordType === "comparison" || !lastReport;
           resultSection.classList.remove("hidden");
           resultSection.scrollIntoView({behavior: "smooth", block: "start"});
           status.textContent = entry.recordType === "comparison"
@@ -793,7 +805,8 @@ if (grammarButton) {
         })
       );
 
-      card.append(heading, meta, excerpt, actions);
+      if (originalTexts) card.append(heading, meta, excerpt, originalTexts, actions);
+      else card.append(heading, meta, excerpt, actions);
       list.append(card);
     });
   }
