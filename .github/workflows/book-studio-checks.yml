@@ -33,11 +33,12 @@ jobs:
           html = Path("templates/index.html").read_text(encoding="utf-8")
           sw = Path("static/service-worker.js").read_text(encoding="utf-8")
           js = Path("static/book-studio.js").read_text(encoding="utf-8")
-          required = ["bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount"]
+          required = ["bookTitle", "bookQuickPreview", "bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount"]
           missing = [item for item in required if f'id="{item}"' not in html]
           assert not missing, f"Missing Book Studio controls: {missing}"
-          assert "book-studio.js" in html and "?v=2" in html, "Book Studio module is not loaded"
-          assert "/static/book-studio.js?v=2" in sw, "Book Studio module is not precached"
+          assert "book-studio.js" in html and "?v=3" in html, "Book Studio module is not loaded"
+          assert "/static/book-studio.js?v=3" in sw, "Book Studio module is not precached"
           assert "function compose()" in js, "Pagination composer is missing"
+          assert "bookQuickPreview" in js, "Quick preview action is missing"
           print("Book Studio assets are wired.")
           PY
