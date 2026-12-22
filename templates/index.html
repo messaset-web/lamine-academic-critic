@@ -162,33 +162,13 @@
  <div><label for="bookSubtitle">عنوان فرعي</label><input id="bookSubtitle" maxlength="180" placeholder="اختياري"></div><div><label for="bookPublisher">دار النشر</label><input id="bookPublisher" maxlength="120" placeholder="اختياري"></div>
  <div><label for="bookYear">سنة الإصدار</label><input id="bookYear" inputmode="numeric" maxlength="4" placeholder="اختياري"></div><div><label for="bookGenre">طبيعة العمل</label><select id="bookGenre"><option>كتاب أدبي</option><option>مجموعة شعرية</option><option>رواية</option><option>مجموعة قصصية</option><option>دراسة نقدية</option><option>كتاب فكري أو فلسفي</option><option>مقالات</option><option>مذكرات</option><option>أخرى</option></select></div></div>
  <label for="bookDedication">الإهداء (اختياري)</label><textarea id="bookDedication" class="book-short-text"></textarea><label for="bookIntro">مقدمة أو كلمة افتتاحية (اختياري)</label><textarea id="bookIntro" class="book-short-text"></textarea><label for="bookBackBlurb">نبذة الغلاف الخلفي (اختياري · من كتابة المؤلف)</label><textarea id="bookBackBlurb" class="book-short-text" maxlength="1800" placeholder="قدّم كتابك للقارئ في فقرة موجزة دون كشف أحداثه أو خاتمته."></textarea></section>
- <section class="book-stage hidden" data-book-panel="3"><h3>ثالثاً: مواصفات الإخراج الطباعي</h3><div class="book-cover-lab">
-  <div class="book-ai-cover-lab">
-   <strong>مختبر الغلاف الفني · توليد الصورة عبر ChatGPT</strong>
-   <p>لا تكتب ملخصاً ولا تعِد إدخال النص. يحلل الاستوديو المخطوطة التي أضفتها، ويستخرج منها الفكرة المركزية والتوتر والرمز المقترح تلقائياً. اختر أحد التصورات الثلاثة ثم اختر اللغة البصرية؛ لا تُرسل المخطوطة إلى ChatGPT، بل يقتصر الوصف المنسوخ على الخلاصة الفنية المستخرجة.</p>
-   <label for="bookArtBrief">جوهر الكتاب المستخرج تلقائياً من المخطوطة</label>
-   <textarea id="bookArtBrief" maxlength="1200" rows="3" readonly placeholder="سيظهر هنا التصور المستخلص بعد تحليل المخطوطة واختيار أحد الاتجاهات الثلاثة."></textarea>
-   <label for="bookArtDirection">الاتجاه الفني</label>
-   <select id="bookArtDirection"><option value="conceptual">مفاهيمي وسريالي · استعارة بصرية غير مباشرة</option><option value="cinematic">تصوير سينمائي فني · مشهد ذو دلالة</option><option value="engraving">حفر وطباعة تشكيلية · أثر يدوي معاصر</option></select>
-   <div class="book-ai-actions">
-    <button id="bookArtCopyPrompt" class="secondary" type="button">نسخ الوصف الفني</button>
-    <button id="bookArtOpenChatGPT" class="secondary" type="button">فتح ChatGPT</button>
-    <input id="bookArtImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-    <button id="bookArtImport" type="button">استيراد الصورة الناتجة</button>
-   </div>
-   <textarea id="bookArtPrompt" class="book-art-prompt" rows="8" readonly hidden aria-label="الوصف الفني الجاهز للنسخ"></textarea>
-   <p id="bookArtStatus" class="book-help" role="status" aria-live="polite">أضف المخطوطة أولاً، ثم اضغط «حلّل المخطوطة واستخرج التصورات». لن تحتاج إلى كتابة ملخص.</p>
-  </div>
-  <div class="book-local-cover">
-   <strong>بديل رمزي محلي</strong><p>تكوين متجهي بسيط يعمل دون اتصال بخدمة صور؛ استخدمه كبديل سريع لا كبديل عن العمل الفني المولّد.</p><button id="bookGenerateCover" class="secondary" type="button">حلّل المخطوطة واستخرج التصورات</button><p id="bookCoverStatus" class="book-help" role="status" aria-live="polite">الرسم بلا نص؛ يضيف الاستوديو العنوان واسم المؤلف بطباعة عربية واضحة.</p><div id="bookCoverChoices" class="book-cover-choices hidden" aria-label="التصورات الفنية المقترحة"></div><div id="bookCoverResult" class="book-cover-result hidden"><img id="bookCoverImage" alt="التصور الفني المختار لغلاف الكتاب"><p id="bookCoverConcept" class="book-help"></p><button id="bookCoverRemove" class="secondary" type="button">إزالة الرسم والعودة إلى الغلاف النصي</button></div></div>
-</div>
-<div class="book-fields">
+ <section class="book-stage hidden" data-book-panel="3"><h3>ثالثاً: مواصفات الإخراج الطباعي</h3><div class="book-fields">
  <div><label for="bookSize">حجم الصفحة</label><select id="bookSize"><option value="A5">A5 · كتاب ورقي</option><option value="A4">A4 · دراسة أو مخطوط</option><option value="B5">B5 · كتاب موسع</option></select></div>
  <div><label for="bookFont">الخط</label><select id="bookFont"><option value="Amiri">أميري كلاسيكي</option><option value="Noto Naskh Arabic">نسخ عربي</option><option value="serif">سيريف طباعي</option></select></div>
  <div><label for="bookFontSize">حجم خط المتن</label><select id="bookFontSize"><option>12</option><option>13</option><option selected>14</option><option>15</option><option>16</option><option>17</option><option>18</option></select></div>
  <div><label for="bookLeading">تباعد الأسطر</label><select id="bookLeading"><option value="1.3">طباعي مدمج</option><option value="1.4">طباعي قياسي</option><option value="1.5" selected>مريح للقراءة</option><option value="1.7">واسع</option><option value="1.9">واسع جداً</option></select></div>
  <div><label for="bookPaper">لون الورق</label><select id="bookPaper"><option value="#f3ead7">عاجي كلاسيكي</option><option value="#fffdf7">أبيض طباعي</option><option value="#eee3cd">كريمي معتّق</option></select></div>
- <div><label for="bookCover">الغلاف</label><select id="bookCover"><option value="classic">كلاسيكي مزخرف</option><option value="minimal">هادئ وبسيط</option><option value="literary">أدبي بإطار زخرفي</option></select></div></div>
+ </div>
  <details class="book-advanced-options"><summary>خيارات التنسيق المتقدمة (اختيارية)</summary><div class="book-design-advanced">
 <div><label for="bookMargins">هوامش الكتاب والتجليد</label><select id="bookMargins"><option value="standard">قياسية · هامش داخلي موسّع</option><option value="wide">مريحة للقراءة</option><option value="research">بحثية · هوامش واسعة</option></select></div>
 <div><label for="bookTextAlign">محاذاة المتن</label><select id="bookTextAlign"><option value="justify">ضبط من الجانبين</option><option value="right">محاذاة يمين</option><option value="center">توسيط</option></select></div>
@@ -202,7 +182,7 @@
 </section>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
   <script src="{{ url_for('static', filename='app.js') }}?v=34"></script>
-  <script src="{{ url_for('static', filename='book-studio.js') }}?v=15"></script>
+  <script src="{{ url_for('static', filename='book-studio.js') }}?v=16"></script>
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>
     if ("serviceWorker" in navigator) {
