@@ -39,19 +39,50 @@ jobs:
           sw = Path("static/service-worker.js").read_text(encoding="utf-8")
           js = Path("static/book-studio.js").read_text(encoding="utf-8")
           sound_js = Path("static/ui-sounds.js").read_text(encoding="utf-8")
-          required = ["bookTitle", "bookQuickPreview", "bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount"]
+          import re
+          html_ids = re.findall('id="([^"]+)"', html)
+          duplicate_ids = sorted({item for item in html_ids if html_ids.count(item) > 1})
+          assert not duplicate_ids, f"Duplicate HTML IDs can break control wiring: {duplicate_ids}"
+          js_ids = set(re.findall(chr(92) + "$" + chr(92) + "(" + '"([^"]+)"' + chr(92) + ")", js))
+          missing_ids = sorted(js_ids - set(html_ids))
+          assert not missing_ids, f"Book Studio JavaScript references missing HTML IDs: {missing_ids}"
+          required = ["bookTitle", "bookQuickPreview", "bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount", "bookBackBlurb"]
           missing = [item for item in required if f'id="{item}"' not in html]
           assert not missing, f"Missing Book Studio controls: {missing}"
-          import re
           book_match = re.search(r"filename=\x27book-studio.js\x27\)\s*}}\?v=(\d+)", html)
           assert book_match, "Book Studio module is not loaded"
           book_version = book_match.group(1)
           assert f"/static/book-studio.js?v={book_version}" in sw, "Book Studio module is not precached at the same version as the page"
           assert "function compose()" in js, "Pagination composer is missing"
+          assert 'makePage("book-back-cover"' in js and "book-back-blurb" in js, "Author-written back cover is not rendered"
+          assert '"bookBackBlurb"].forEach(id=>' in js, "Back-cover edits must invalidate and refresh the print preview"
+          assert "front.concat(toc,body,back)" in js and ".book-back-cover{" in js, "Back cover must be included in overflow checks and print styling"
+          assert 'if(c.nums==="all")f.textContent=i.toLocaleString("ar")' in js and 'frontCount?roman(i):' in js, "Unnumbered front cover must not shift visible page numbering"
           assert "bookQuickPreview" in js, "Quick preview action is missing"
           assert "filename='ui-sounds.js') }}?v=1" in html, "UI sound module is not loaded"
           assert "/static/ui-sounds.js?v=1" in sw, "UI sound module is not precached"
           assert 'id="soundToggle"' in html, "UI sound toggle is missing"
           assert "AudioContext" in sound_js and "lamine-ui-sounds" in sound_js, "UI sound engine or preference persistence is missing"
-          print("Book Studio and UI sound assets are wired.")
+          cover_controls = ["bookArtBrief", "bookArtDirection", "bookArtCopyPrompt", "bookArtOpenChatGPT", "bookArtImport", "bookArtImageFile", "bookArtStatus"]
+          missing_cover_controls = [item for item in cover_controls if f'id="{item}"' not in html]
+          assert not missing_cover_controls, f"Missing ChatGPT cover controls: {missing_cover_controls}"
+          prompt_start = js.index("function buildArtPrompt()")
+          prompt_end = js.index("function copyArtPrompt()", prompt_start)
+          prompt_builder = js[prompt_start:prompt_end]
+          assert 'val("bookArtBrief")' in prompt_builder and "THE BOOK'S CORE:" in prompt_builder, "Cover prompt must use the explicit creative brief"
+          assert "txt()" not in prompt_builder and "manuscript" not in prompt_builder, "The manuscript must not enter the ChatGPT prompt builder"
+          assert 'coverSource==="imported"' in js, "Imported artwork must be preserved when manuscript text changes"
+          assert "file.size>15*1024*1024" in js, "Imported artwork size guard is missing"
+          assert "probe.naturalWidth<900||probe.naturalHeight<1350" in js, "Imported artwork resolution guard is missing"
+          assert "ratio<0.62||ratio>0.78" in js, "Imported artwork aspect-ratio guard is missing"
+          assert "probe.naturalWidth*probe.naturalHeight>12000000" in js, "Imported artwork pixel-count guard is missing"
+          assert "Promise.all(images.map" in js and "if(img.decode)return img.decode()" in js, "Print export must wait for cover image decoding"
+          assert "book-cover-art-type.book-cover-type-top" in js and "book-cover-art-type.book-cover-type-bottom" in js, "Print cover title placement styles are missing"
+          style_match = re.search(r"filename=\x27style.css\x27\)\s*}}\?v=(\d+)", html)
+          assert style_match, "Main stylesheet is not loaded"
+          assert f"/static/style.css?v={style_match.group(1)}" in sw, "Main stylesheet is not precached at the same version as the page"
+          app_match = re.search(r"filename=\x27app.js\x27\)\s*}}\?v=(\d+)", html)
+          assert app_match, "Main application module is not loaded"
+          assert f"/static/app.js?v={app_match.group(1)}" in sw, "Main application module is not precached at the same version as the page"
+          print("Book Studio, ChatGPT cover workflow, print safeguards, and UI sound assets are wired.")
           PY
