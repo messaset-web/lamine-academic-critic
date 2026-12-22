@@ -48,7 +48,6 @@ jobs:
           required = ["bookTitle", "bookQuickPreview", "bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount"]
           missing = [item for item in required if f'id="{item}"' not in html]
           assert not missing, f"Missing Book Studio controls: {missing}"
-          import re
           book_match = re.search(r"filename=\x27book-studio.js\x27\)\s*}}\?v=(\d+)", html)
           assert book_match, "Book Studio module is not loaded"
           book_version = book_match.group(1)
