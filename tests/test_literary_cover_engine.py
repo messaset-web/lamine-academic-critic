@@ -23,3 +23,12 @@ def test_short_manuscript_is_rejected():
     except ValueError:
         return
     raise AssertionError("short manuscript should be rejected")
+
+
+def test_cover_options_are_three_distinct_motifs():
+    from literary_cover_engine import create_literary_cover_options
+    manuscript = ("تتكرر النافذة والذاكرة والجذور والمرآة في هذا النص عن الهوية والاغتراب. " * 12)
+    options = create_literary_cover_options(manuscript, title="اختبار")
+    assert len(options) == 3
+    assert len({item["motif"] for item in options}) == 3
+    assert all(item["data_uri"].startswith("data:image/svg+xml;base64,") for item in options)
