@@ -679,3 +679,17 @@ body::after{
     isolation:isolate;
   }
 }
+
+
+/* Book Studio: keep native OS select popup to avoid clipped/overlapping custom menus. */
+.book-studio select{
+  appearance:auto!important;
+  -webkit-appearance:menulist!important;
+  background-color:#062d2e!important;
+  color:#fff4dc!important;
+  padding-inline-end:12px;
+}
+.book-studio select option{
+  background:#073b3b;
+  color:#fff4dc;
+}
