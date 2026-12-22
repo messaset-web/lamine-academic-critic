@@ -223,3 +223,25 @@ def test_depth_layer_is_deterministic_and_uses_only_fixed_svg_geometry():
     assert "M555 175 C735 250" in svg
     assert "https://" not in svg
     assert "<script" not in svg
+
+
+def test_reading_lens_focal_geometry_adapts_to_the_selected_motif():
+    from literary_cover_engine import create_literary_cover
+    manuscript = ("يتكرر السؤال عن الحقيقة والوهم والذاكرة والغياب في هذا النص. " * 12)
+    results = {
+        role: create_literary_cover(manuscript, motif_id="window", reading_role=role)
+        for role in ("core", "tension", "counter")
+    }
+    svgs = {
+        role: base64.b64decode(result["data_uri"].split(",", 1)[1]).decode("utf-8")
+        for role, result in results.items()
+    }
+    for svg in svgs.values():
+        ET.fromstring(svg)
+        assert "cx=\"610\" cy=\"610\"" in svg
+        assert "https://" not in svg
+        assert "<script" not in svg
+    assert "rx=\"82\" ry=\"112\"" in svgs["core"]
+    assert "M505 532 L715 688" in svgs["tension"]
+    assert "M638 492 C760 555 755 705 630 740" in svgs["counter"]
+    assert len(set(svgs.values())) == 3
