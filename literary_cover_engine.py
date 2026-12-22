@@ -137,11 +137,11 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
         ("lower", 22, 68, "M170 300 C340 360 660 360 830 300"),
     )
     layout_id, offset_x, offset_y, contour_path = layouts[layout_index]
-    composition_marks = f\'''<g fill="none" stroke="#766b59" stroke-width="1.05" opacity=".32">
+    composition_marks = f'''<g fill="none" stroke="#766b59" stroke-width="1.05" opacity=".32">
       <path d="{contour_path}"/>
       <path d="M210 1210 C360 1165 640 1165 790 1210" stroke-dasharray="2 9"/>
       <path d="M245 190 V{300 + layout_index * 24} M755 190 V{300 + layout_index * 24}" opacity=".42"/>
-    </g>\'''
+    </g>'''
     # Distinct engraved treatments are selected by motif family.
     engraving = {
         "window": """
@@ -207,6 +207,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
         "motif": motif["label"],
         "concept": motif["concept"],
         "sampled": len(manuscript) > 40000,
+        "composition": layout_id,
     }
 
 
