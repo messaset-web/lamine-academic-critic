@@ -101,7 +101,7 @@ const artCopyButton=$("bookArtCopyPrompt"),artOpenButton=$("bookArtOpenChatGPT")
 if(artCopyButton)artCopyButton.addEventListener("click",copyArtPrompt);
 if(artOpenButton)artOpenButton.addEventListener("click",()=>{
  if(!artPromptField.value)copyArtPrompt();
- const opened=window.open("https://chatgpt.com/","_blank","noopener,noreferrer");
+ const opened=window.open("https://chatgpt.com/","_blank");if(opened)opened.opener=null;
  if(!opened)$("bookArtStatus").textContent="تعذر فتح نافذة جديدة. افتح chatgpt.com يدوياً والصق الوصف المنسوخ.";
  else $("bookArtStatus").textContent="فُتحت صفحة ChatGPT. الصق الوصف في المحادثة واطلب توليد الصورة، ثم ارجع لاستيرادها هنا.";
 });
