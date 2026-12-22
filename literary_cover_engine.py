@@ -184,10 +184,10 @@ def _semantic_trace(sections: tuple[str, str, str]) -> tuple[str, str]:
 
 
 def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None, reading_role: str | None = None) -> dict:
-    sections = _sample_sections(manuscript)
-    semantic_trace, visual_tension = _semantic_trace(sections)
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
+    sections = _sample_sections(manuscript)
+    semantic_trace, visual_tension = _semantic_trace(sections)
     motif = next((item for item in _MOTIFS if item["id"] == motif_id), None) if motif_id else None
     motif = motif or _choose_motif(manuscript, title, genre)
     digest = hashlib.sha256((manuscript[:3000] + title).encode("utf-8")).digest()
