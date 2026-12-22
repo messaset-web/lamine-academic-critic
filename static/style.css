@@ -681,3 +681,48 @@ body::after{
 }
 
 
+
+
+/* Philosophical ink-cover studio — locally rendered SVG artwork */
+.book-cover-lab{margin:0 0 18px;padding:16px;border:1px solid #c5a56d88;border-radius:14px;background:linear-gradient(145deg,#0b4140,#062a2d);box-shadow:inset 0 1px 0 #fff2,0 3px 0 #031f20}
+.book-cover-lab strong{display:block;color:#f6e5c3;font-family:Amiri,serif;font-size:19px}
+.book-cover-lab p{margin:5px 0 12px;color:#d9cfb8;font-size:12px;line-height:1.9}
+.book-cover-lab button{width:100%;min-height:46px}
+.book-cover-result{margin-top:12px;display:grid;gap:10px;justify-items:center}
+.book-cover-result img{display:block;width:min(100%,280px);aspect-ratio:2/3;object-fit:contain;border:1px solid #d7bd8a;border-radius:4px;box-shadow:0 10px 28px #0007}
+.book-cover-result.hidden{display:none}
+.book-cover-art{background:#f2eadb!important;padding:0!important;overflow:hidden}
+.book-cover-art .book-sheet-inner{padding:0!important}
+.book-cover-art .book-content{position:relative;width:100%;height:100%;overflow:hidden;padding:0!important}
+.book-cover-art-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.book-cover-art-type{position:absolute;inset:0 0 auto;min-height:29%;padding:13% 10% 4%;text-align:center;background:linear-gradient(180deg,#f3eadbdc 0%,#f3eadb9c 58%,transparent 100%);color:#241f1a}
+.book-cover-art-type h1{margin:0 auto 2mm;max-width:90%;font-family:Amiri,serif;font-size:30pt;line-height:1.45;color:#201d19;text-shadow:0 1px 0 #fff8}
+.book-cover-art-type .subtitle{font-size:13pt;color:#514638;margin:1mm 0}
+.book-cover-art-type .author{font-size:13pt;color:#332a20;margin:2mm 0 0}
+.book-preview-sheet.book-cover-art .book-cover-art-type h1{font-size:clamp(10px,2.5vw,17px)!important}.book-preview-sheet.book-cover-art .book-cover-art-type.book-cover-size-compact h1{font-size:clamp(12px,2.9vw,19px)!important}.book-preview-sheet.book-cover-art .book-cover-art-type.book-cover-size-medium h1{font-size:clamp(11px,2.55vw,16px)!important}.book-preview-sheet.book-cover-art .book-cover-art-type.book-cover-size-long h1{font-size:clamp(10px,2.2vw,14px)!important}
+@media(max-width:620px){.book-cover-lab{padding:13px}.book-cover-art-type h1{font-size:23pt}}
+
+
+/* Three-choice literary art direction */
+.book-cover-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.book-cover-choice{min-width:0;padding:9px;border:1px solid rgba(116,101,75,.28);border-radius:14px;background:#f4efe4;color:#29251e;text-align:right;display:flex;flex-direction:column;gap:7px;cursor:pointer}
+.book-cover-choice img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px;background:#eee6d6}
+.book-cover-choice strong{font-size:.9rem}
+.book-cover-choice span{font-size:.76rem;line-height:1.55}
+.book-cover-choice.selected{outline:2px solid #8d7957;outline-offset:2px;background:#fffaf0}
+@media(max-width:560px){.book-cover-choices{gap:7px}.book-cover-choice{padding:5px;border-radius:10px}.book-cover-choice strong{font-size:.75rem}.book-cover-choice span{font-size:.68rem}}
+
+
+/* Clear visual hierarchy for the three interpretive cover readings */
+.book-cover-choice .book-cover-reading-role{
+  display:inline-flex;
+  align-self:flex-start;
+  padding:3px 8px;
+  border:1px solid #b79b6b;
+  border-radius:999px;
+  background:linear-gradient(180deg,#fff8e9,#e9dcc1);
+  color:#55452f;
+  font-size:.72rem;
+  font-weight:750;
+  line-height:1.5;
+}
