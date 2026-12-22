@@ -72,7 +72,7 @@ def _extract_pdf(data):
         for index, page in enumerate(reader.pages, 1):
             page_text = (page.extract_text() or "").strip()
             if page_text:
-                pages.append(f"[الصفحة {index}]\n{page_text}")
+                pages.append(page_text)
     except DocumentExtractionError:
         raise
     except Exception as exc:
