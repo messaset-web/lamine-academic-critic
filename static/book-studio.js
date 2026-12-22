@@ -76,7 +76,7 @@ const artDirections={
  engraving:"Contemporary fine-art printmaking: combine expressive hand-engraved linework, layered etching, drypoint textures and selective pigment fields. Use asymmetry, irregular organic marks and deliberate empty space; avoid decorative clip-art."
 };
 function buildArtPrompt(){
- const brief=generatedArtBrief;
+ const brief=val("bookArtBrief");
  if(brief.length<24)throw Error("حلّل المخطوطة أولاً عبر زر «حلّل المخطوطة واستخرج التصورات» حتى يستخلص الاستوديو جوهرها تلقائياً.");
  const direction=val("bookArtDirection")||"conceptual";
  return [
