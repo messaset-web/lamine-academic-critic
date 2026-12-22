@@ -183,6 +183,40 @@ def _semantic_trace(sections: tuple[str, str, str]) -> tuple[str, str]:
     return trace, label
 
 
+
+def _structural_deformation(sections: tuple[str, str, str]) -> tuple[float, float, float, int, int, str]:
+    """Derive bounded geometry changes from recurring textual tensions.
+
+    This is deliberately a transparent lexical signal, not a claim to understand
+    the manuscript. The returned values alter the central motif itself.
+    """
+    joined = " ".join(sections)
+    signals = (
+        ("انشطار", ("حقيقة", "وهم"), ("حضور", "غياب"), ("اصل", "قطيعة")),
+        ("انفتاح", ("حرية", "قيد"), ("داخل", "خارج"), ("باب", "عبور")),
+        ("امتداد", ("ذاكرة", "نسيان"), ("ماض", "مستقبل"), ("جذر", "اصل")),
+        ("انضغاط", ("صمت", "كلام"), ("حياة", "موت"), ("قلب", "هش")),
+    )
+    ranked = []
+    for label, *pairs in signals:
+        score = 0
+        for left, right in pairs:
+            score += min(joined.count(_normalise(left)), 6) + min(joined.count(_normalise(right)), 6)
+        ranked.append((score, label))
+    ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    score, label = ranked[0]
+    if score < 2:
+        return 1.0, 1.0, 0.0, 0, 0, "توازن"
+    strength = min(score, 12) / 12.0
+    if label == "انشطار":
+        return 1.0 + .10 * strength, 1.0 - .06 * strength, 2.8 * strength, int(22 * strength), 0, label
+    if label == "انفتاح":
+        return 1.0 + .12 * strength, 1.0 + .04 * strength, -1.8 * strength, int(-18 * strength), int(-8 * strength), label
+    if label == "امتداد":
+        return 1.0 - .04 * strength, 1.0 + .12 * strength, .8 * strength, 0, int(-18 * strength), label
+    return 1.0 - .12 * strength, 1.0 + .02 * strength, 0.0, 0, int(12 * strength), label
+
+
 def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None, reading_role: str | None = None) -> dict:
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
@@ -193,6 +227,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
     digest = hashlib.sha256((manuscript[:3000] + title).encode("utf-8")).digest()
     rotation = (int.from_bytes(digest[3:5], "big") % 9) - 4
     scale = 0.91 + (digest[5] % 13) / 100
+    deform_x, deform_y, deform_skew, deform_dx, deform_dy, structural_treatment = _structural_deformation(sections)
     # A restrained layout system changes the visual centre and negative space
     # without moving the symbolic drawing outside the printable cover area.
     layouts = (
@@ -249,7 +284,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 <rect width="1000" height="1500" fill="#f1eadb"/>
 <rect width="1000" height="1500" filter="url(#paper)" opacity=".5"/>
 <rect width="1000" height="1500" fill="url(#grain)" opacity=".34"/>
-<g transform="translate({500 + offset_x} {750 + offset_y}) rotate({rotation}) scale({scale}) translate(-500 -750)" fill="none" stroke="#24221e" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate({500 + offset_x + deform_dx} {750 + offset_y + deform_dy}) rotate({rotation}) skewX({deform_skew}) scale({scale * deform_x} {scale * deform_y}) translate(-500 -750)" fill="none" stroke="#24221e" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round">
 {motif["paths"]}
 </g>
 {engraving}
@@ -277,6 +312,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
         "composition": layout_id,
         "reading_role": reading_role or "",
         "visual_tension": visual_tension,
+        "structural_treatment": structural_treatment,
     }
 
 
