@@ -129,6 +129,39 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
     digest = hashlib.sha256((manuscript[:3000] + title).encode("utf-8")).digest()
     rotation = (int.from_bytes(digest[3:5], "big") % 9) - 4
     scale = 0.94 + (digest[5] % 10) / 100
+    # Distinct engraved treatments are selected by motif family.
+    engraving = {
+        "window": """
+          <g stroke="#3a342b" stroke-width="1.15" opacity=".62">
+            <path d="M585 600 l72 58 M575 615 l78 58 M565 630 l64 52 M555 645 l55 45 M545 660 l46 37"/>
+            <path d="M260 960 C370 920 430 975 500 950 S650 930 740 965"/>
+          </g>""",
+        "roots": """
+          <g stroke="#3a342b" stroke-width="1.2" opacity=".62">
+            <path d="M470 650 l-65 80 M480 670 l-65 80 M490 690 l-65 80 M510 650 l65 80 M520 670 l65 80 M530 690 l65 80"/>
+            <path d="M270 250 l-42 -35 M290 270 l-42 -35 M710 245 l42 -35 M690 265 l42 -35"/>
+          </g>""",
+        "vessel": """
+          <g stroke="#3a342b" stroke-width="1.2" opacity=".62">
+            <path d="M375 500 l-32 12 M380 520 l-40 15 M385 540 l-42 16 M615 500 l32 12 M610 520 l40 15 M605 540 l42 16"/>
+            <path d="M410 790 l-35 35 M430 810 l-35 35 M570 810 l35 35 M590 790 l35 35"/>
+          </g>""",
+        "threshold": """
+          <g stroke="#3a342b" stroke-width="1.15" opacity=".62">
+            <path d="M320 880 l-38 38 M350 880 l-38 38 M380 880 l-38 38 M620 880 l38 38 M650 880 l38 38 M680 880 l38 38"/>
+            <path d="M420 410 l-24 24 M440 390 l-24 24 M560 390 l24 24 M580 410 l24 24"/>
+          </g>""",
+        "mirror": """
+          <g stroke="#3a342b" stroke-width="1.15" opacity=".62">
+            <path d="M300 470 l65 -28 M295 490 l65 -28 M290 510 l65 -28 M700 470 l-65 -28 M705 490 l-65 -28 M710 510 l-65 -28"/>
+            <path d="M420 820 l-28 35 M440 835 l-28 35 M580 835 l28 35 M600 820 l28 35"/>
+          </g>""",
+        "seed": """
+          <g stroke="#3a342b" stroke-width="1.15" opacity=".62">
+            <path d="M440 570 l-45 38 M450 580 l-45 38 M460 590 l-45 38 M560 570 l45 38 M550 580 l45 38 M540 590 l45 38"/>
+            <path d="M300 900 l-45 25 M320 915 l-45 25 M700 900 l45 25 M680 915 l45 25"/>
+          </g>""",
+    }.get(motif["id"], "")
     # All SVG markup is authored here. User text is intentionally excluded.
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800" viewBox="0 0 1000 1500" role="img" aria-label="رسم فني رمزي">
 <defs>
@@ -145,6 +178,11 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
  <path d="M155 1040 C280 1000 370 1055 500 1030 S720 1000 845 1045"/>
  <path d="M185 1060 C320 1025 405 1080 500 1055 S700 1030 815 1065"/>
  <path d="M220 1082 C350 1055 420 1100 500 1080 S665 1055 780 1088"/>
+</g>
+<g fill="none" stroke="#9d8d70" opacity=".42">
+ <path d="M105 110 H895 M105 1390 H895" stroke-width="1"/>
+ <path d="M125 130 V1370 M875 130 V1370" stroke-width=".65"/>
+ <path d="M135 145 H865 M135 1355 H865" stroke-width=".35" stroke-dasharray="2 8"/>
 </g>
 <rect x="0" y="0" width="1000" height="1500" fill="none" stroke="#9d8d70" stroke-width="1" opacity=".25"/>
 </svg>'''
