@@ -195,3 +195,31 @@ def test_engraving_is_deterministic_and_changes_with_structural_treatment():
     b = create_literary_cover(manuscript_b, motif_id="mirror")
     assert a1["data_uri"] == a2["data_uri"]
     assert a1["data_uri"] != b["data_uri"]
+
+
+def test_depth_layer_adds_subtle_motif_shadow_and_composition_specific_space():
+    from literary_cover_engine import create_literary_cover
+    manuscript = ("تتكرر النافذة والظل والعبور والذاكرة في هذا النص التأملي. " * 12)
+    centred = create_literary_cover(manuscript, motif_id="window", composition_id="centred")
+    upper = create_literary_cover(manuscript, motif_id="window", composition_id="upper")
+    centred_svg = base64.b64decode(centred["data_uri"].split(",", 1)[1]).decode("utf-8")
+    upper_svg = base64.b64decode(upper["data_uri"].split(",", 1)[1]).decode("utf-8")
+    assert 'stroke-width="8"' in centred_svg
+    assert 'opacity="0.045"' in centred_svg or 'opacity="0.053"' in centred_svg or 'opacity="0.061"' in centred_svg
+    assert "M575 245 C735 330" in centred_svg
+    assert "M250 1120 C390 1080" in centred_svg
+    assert "M250 1010 C390 970" in upper_svg
+    assert centred_svg != upper_svg
+
+
+def test_depth_layer_is_deterministic_and_uses_only_fixed_svg_geometry():
+    from literary_cover_engine import create_literary_cover
+    manuscript = ("تتنازع الحقيقة والوهم في الذاكرة والوعي. " * 12)
+    first = create_literary_cover(manuscript, motif_id="mirror", composition_id="lower")
+    second = create_literary_cover(manuscript, motif_id="mirror", composition_id="lower")
+    svg = base64.b64decode(first["data_uri"].split(",", 1)[1]).decode("utf-8")
+    ET.fromstring(svg)
+    assert first["data_uri"] == second["data_uri"]
+    assert "M555 175 C735 250" in svg
+    assert "https://" not in svg
+    assert "<script" not in svg
