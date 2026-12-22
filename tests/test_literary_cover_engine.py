@@ -34,6 +34,7 @@ def test_cover_options_are_three_distinct_motifs():
     options = create_literary_cover_options(manuscript, title="اختبار")
     assert len(options) == 3
     assert len({item["motif"] for item in options}) == 3
+    assert len({item["data_uri"] for item in options}) == 3
     assert all(item["data_uri"].startswith("data:image/svg+xml;base64,") for item in options)
 
 
@@ -46,3 +47,18 @@ def test_generated_cover_svg_is_well_formed_and_contains_engraving():
     assert root.tag.endswith("svg")
     assert "M585 600" in svg
     assert "M105 110 H895" in svg
+
+
+def test_cover_svg_has_no_external_resources_or_executable_markup():
+    manuscript = ("تتشابك الذاكرة والهوية والمرآة في هذا النص الفلسفي. " * 12)
+    result = create_literary_cover(manuscript, motif_id="mirror")
+    svg = base64.b64decode(result["data_uri"].split(",", 1)[1]).decode("utf-8")
+    root = ET.fromstring(svg)
+    forbidden = {"script", "foreignObject", "image", "iframe"}
+    for element in root.iter():
+        assert element.tag.rsplit("}", 1)[-1] not in forbidden
+        for name, value in element.attrib.items():
+            assert not name.lower().startswith("on")
+            assert "http://" not in value or name == "xmlns"
+            assert "https://" not in value
+    assert "translate(500 750) rotate(" in svg
