@@ -116,9 +116,9 @@ if(artFileInput)artFileInput.addEventListener("change",()=>{
   const probe=new Image();
   probe.onload=()=>{
    const ratio=probe.naturalWidth/probe.naturalHeight;
-   if(probe.naturalWidth<600||probe.naturalHeight<900){$("bookArtStatus").textContent="دقة الصورة منخفضة لغلاف كتاب. اختر صورة لا يقل عرضها عن ٦٠٠ بكسل وارتفاعها عن ٩٠٠ بكسل.";return}
+   if(probe.naturalWidth<900||probe.naturalHeight<1350){$("bookArtStatus").textContent="دقة الصورة منخفضة للطباعة. اختر صورة لا يقل عرضها عن ٩٠٠ بكسل وارتفاعها عن ١٣٥٠ بكسل؛ وتكون الدقة الأعلى أفضل عند اختيار A4.";return}
    if(ratio<0.58||ratio>0.85){$("bookArtStatus").textContent="نسبة الصورة بعيدة عن شكل غلاف الكتاب العمودي؛ اختر صورة أقرب إلى النسبة ٢:٣ حتى لا يُقصّ جزء مهم منها.";return}
-   if(probe.naturalWidth*probe.naturalHeight>24000000){$("bookArtStatus").textContent="دقة الصورة تتجاوز الحد الآمن للهاتف (٢٤ ميغابكسل). أعد تصديرها بدقة أقل مع الحفاظ على جودة الطباعة.";return}
+   if(probe.naturalWidth*probe.naturalHeight>12000000){$("bookArtStatus").textContent="حجم أبعاد الصورة يتجاوز الحد الآمن للهاتف (١٢ ميغابكسل). أعد تصديرها بدقة أقل مع الحفاظ على جودة الطباعة.";return}
    generatedCover=data;selectedCoverOption={composition:"centred"};coverOptions=[];doc=null;
    $("bookCoverImage").src=data;$("bookCoverConcept").textContent="صورة فنية مستوردة. سيضيف الاستوديو العنوان واسم المؤلف بخط عربي مستقل، دون تعديل الصورة الأصلية.";
    $("bookCoverChoices").classList.add("hidden");$("bookCoverResult").classList.remove("hidden");
