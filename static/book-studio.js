@@ -76,8 +76,8 @@ const artDirections={
  engraving:"Contemporary fine-art printmaking: combine expressive hand-engraved linework, layered etching, drypoint textures and selective pigment fields. Use asymmetry, irregular organic marks and deliberate empty space; avoid decorative clip-art."
 };
 function buildArtPrompt(){
- const brief=val("bookArtBrief");
- if(brief.length<24)throw Error("اكتب خلاصة فكرية موجزة لا تقل عن ٢٤ حرفاً حتى نبني وصفاً فنياً دقيقاً.");
+ const brief=generatedArtBrief;
+ if(brief.length<24)throw Error("حلّل المخطوطة أولاً عبر زر «حلّل المخطوطة واستخرج التصورات» حتى يستخلص الاستوديو جوهرها تلقائياً.");
  const direction=val("bookArtDirection")||"conceptual";
  return [
   "Create ONE exceptional, original, publication-quality artwork for a literary book cover. Generate the image itself now; do not respond with an explanation or a list of ideas.",
