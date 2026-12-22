@@ -693,3 +693,35 @@ body::after{
   background:#073b3b;
   color:#fff4dc;
 }
+
+
+/* Hard fail-safe: Book Studio always displays real native selects, even if an older
+   cached script has already wrapped one in the custom-select widget. */
+.book-studio .custom-select-wrap{display:block!important;position:relative!important;z-index:auto!important;margin:0!important}
+.book-studio .custom-select-wrap>.custom-select-trigger,
+.book-studio .custom-select-wrap>.custom-select-menu{display:none!important}
+.book-studio select,
+.book-studio select.custom-select-source,
+.book-studio .custom-select-wrap>select{
+  display:block!important;
+  position:static!important;
+  width:100%!important;
+  height:auto!important;
+  min-height:50px!important;
+  clip:auto!important;
+  clip-path:none!important;
+  overflow:visible!important;
+  opacity:1!important;
+  visibility:visible!important;
+  pointer-events:auto!important;
+  margin:0!important;
+  padding:10px 12px!important;
+  border:1px solid #c69b55!important;
+  border-radius:10px!important;
+  background:#062d2e!important;
+  color:#fff4dc!important;
+  font:inherit!important;
+  appearance:auto!important;
+  -webkit-appearance:menulist!important;
+}
+.book-studio .book-fields>.custom-select-wrap{min-width:0;width:100%}
