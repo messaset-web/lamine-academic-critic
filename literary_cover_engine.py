@@ -1,0 +1,156 @@
+"""Local philosophical literary-cover renderer.
+
+The renderer deliberately uses a small, curated visual vocabulary and emits
+only fixed, self-contained SVG primitives. Manuscript text is never inserted
+into SVG markup, so user content cannot inject markup or external resources.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import html
+import re
+import unicodedata
+
+
+_MOTIFS = [
+    {
+        "id": "window",
+        "label": "نافذة وظلّ",
+        "terms": ("نافذة", "زجاج", "انعكاس", "عزلة", "اغتراب", "رؤية", "خارج", "داخل", "حدود", "انتظار"),
+        "concept": "حدّ يفصل بين الرؤية والعبور؛ ظلّ لا يطابق مصدره",
+        "paths": """
+          <path d="M245 170 L755 170 L755 900 L245 900 Z"/>
+          <path d="M500 170 V900 M245 535 H755"/>
+          <path d="M290 215 L710 215 L710 855 L290 855 Z" opacity=".42"/>
+          <path d="M560 570 C650 500 690 610 650 690 C620 755 560 805 500 860"/>
+          <path d="M555 585 C470 620 470 710 520 760"/>
+          <path d="M250 930 C390 880 570 960 760 875"/>
+        """,
+    },
+    {
+        "id": "roots",
+        "label": "جذر وانقسام",
+        "terms": ("جذر", "أصل", "وراثة", "ذاكرة", "ماض", "هوية", "شجرة", "أب", "جد", "انتماء", "وعي"),
+        "concept": "أصل واحد تتشعب عنه مسارات متعارضة",
+        "paths": """
+          <path d="M500 220 C470 360 525 490 500 625"/>
+          <path d="M500 430 C390 350 330 300 270 235 M500 430 C610 330 660 280 735 225"/>
+          <path d="M500 620 C390 700 365 805 250 930 M500 620 C610 700 635 810 760 930"/>
+          <path d="M500 620 C480 740 510 825 490 960 M500 620 C560 735 555 830 650 900"/>
+          <path d="M465 320 C410 275 375 260 340 250 M545 350 C590 300 625 270 680 250"/>
+          <path d="M470 225 C450 190 455 155 500 130 C545 155 550 190 530 225"/>
+        """,
+    },
+    {
+        "id": "vessel",
+        "label": "وعاء متصدّع",
+        "terms": ("قلب", "مشاعر", "هش", "كسر", "جرح", "فقد", "حزن", "ذاكرة", "صمت", "روح", "انكسار"),
+        "concept": "وعاء يحفظ أثر ما لم يعد قابلاً للاحتواء",
+        "paths": """
+          <path d="M350 280 C330 410 350 650 410 790 C450 875 550 875 590 790 C650 650 670 410 650 280 Z"/>
+          <path d="M350 280 C430 315 570 315 650 280"/>
+          <path d="M500 305 L465 430 L525 520 L470 650 L520 760"/>
+          <path d="M465 430 L390 475 M525 520 L610 570 M470 650 L390 710"/>
+          <path d="M280 835 C370 800 420 820 500 860 C580 900 650 870 720 820"/>
+          <path d="M430 240 C460 215 540 215 570 240"/>
+        """,
+    },
+    {
+        "id": "threshold",
+        "label": "عتبة وسُلّم",
+        "terms": ("طريق", "عبور", "باب", "رحلة", "مصير", "اختيار", "سؤال", "بحث", "خلاص", "سجن", "حرية"),
+        "concept": "عتبة مفتوحة لا تكشف إن كان العبور ممكناً",
+        "paths": """
+          <path d="M300 900 V330 L500 170 L700 330 V900"/>
+          <path d="M390 900 V390 L500 300 L610 390 V900"/>
+          <path d="M500 300 V900"/>
+          <path d="M240 900 H760 M330 780 H670 M365 660 H635 M390 550 H610"/>
+          <path d="M500 170 C560 250 600 310 610 390"/>
+          <path d="M300 330 C240 430 235 600 260 740"/>
+        """,
+    },
+    {
+        "id": "mirror",
+        "label": "مرآة وانشطار",
+        "terms": ("ذات", "وعي", "حقيقة", "وهم", "مرآة", "شك", "تناقض", "ازدواج", "أنا", "آخر", "معرفة"),
+        "concept": "سطح يعيد الصورة مع اختلاف لا يمكن تفسيره",
+        "paths": """
+          <path d="M500 150 C690 150 760 330 735 555 C710 790 620 900 500 900 C380 900 290 790 265 555 C240 330 310 150 500 150 Z"/>
+          <path d="M500 170 C455 330 545 450 490 590 C445 700 485 810 500 880"/>
+          <path d="M355 330 C405 270 445 250 480 250 M645 330 C595 270 555 250 520 250"/>
+          <path d="M330 600 C400 650 430 710 440 780 M670 600 C600 650 570 710 560 780"/>
+          <path d="M500 150 V900" opacity=".22"/>
+        """,
+    },
+    {
+        "id": "seed",
+        "label": "بذرة وفراغ",
+        "terms": ("بداية", "ولادة", "احتمال", "أمل", "نهاية", "زمن", "حياة", "موت", "تحول", "نمو", "صمت"),
+        "concept": "بذرة صغيرة معلّقة بين التشكل والاختفاء",
+        "paths": """
+          <path d="M500 260 C630 340 640 510 500 600 C360 510 370 340 500 260 Z"/>
+          <path d="M500 600 C470 710 400 790 300 900 M500 600 C530 710 600 790 700 900"/>
+          <path d="M500 600 C500 720 500 820 500 940"/>
+          <path d="M500 400 C450 470 430 520 420 565 M500 400 C550 470 570 520 580 565"/>
+          <path d="M270 300 C350 250 405 240 455 270 M730 300 C650 250 595 240 545 270"/>
+        """,
+    },
+]
+
+
+def _normalise(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text or "").lower()
+    return re.sub(r"\s+", " ", text)
+
+
+def _choose_motif(manuscript: str, title: str, genre: str) -> dict:
+    sample = _normalise(manuscript[:22000] + " " + manuscript[len(manuscript)//2:len(manuscript)//2+9000] + " " + manuscript[-9000:])
+    scored = []
+    for item in _MOTIFS:
+        score = sum(sample.count(_normalise(term)) for term in item["terms"])
+        scored.append((score, item["id"], item))
+    best_score = max(row[0] for row in scored)
+    candidates = [row[2] for row in scored if row[0] == best_score]
+    digest = hashlib.sha256((title + sample[:1800] + genre).encode("utf-8")).digest()
+    chosen = candidates[int.from_bytes(digest[:2], "big") % len(candidates)]
+    if best_score == 0:
+        # A restrained fallback chosen deterministically from the manuscript,
+        # not from the title alone.
+        chosen = _MOTIFS[digest[2] % len(_MOTIFS)]
+    return chosen
+
+
+def create_literary_cover(manuscript: str, title: str = "", genre: str = "") -> dict:
+    if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
+        raise ValueError("insufficient manuscript")
+    motif = _choose_motif(manuscript, title, genre)
+    digest = hashlib.sha256((manuscript[:3000] + title).encode("utf-8")).digest()
+    rotation = (int.from_bytes(digest[3:5], "big") % 9) - 4
+    scale = 0.94 + (digest[5] % 10) / 100
+    # All SVG markup is authored here. User text is intentionally excluded.
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800" viewBox="0 0 1000 1500" role="img" aria-label="رسم فني رمزي">
+<defs>
+ <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".72" numOctaves="2" seed="{digest[6] % 20}" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .055"/></feComponentTransfer></filter>
+ <pattern id="grain" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r=".65" fill="#655c4d" opacity=".16"/><circle cx="7" cy="8" r=".45" fill="#655c4d" opacity=".12"/></pattern>
+</defs>
+<rect width="1000" height="1500" fill="#f1eadb"/>
+<rect width="1000" height="1500" filter="url(#paper)" opacity=".5"/>
+<rect width="1000" height="1500" fill="url(#grain)" opacity=".34"/>
+<g transform="translate(0 0) rotate({rotation} 500 720) scale({scale})" fill="none" stroke="#24221e" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round">
+{motif["paths"]}
+</g>
+<g fill="none" stroke="#39342c" stroke-width="1.15" opacity=".48">
+ <path d="M155 1040 C280 1000 370 1055 500 1030 S720 1000 845 1045"/>
+ <path d="M185 1060 C320 1025 405 1080 500 1055 S700 1030 815 1065"/>
+ <path d="M220 1082 C350 1055 420 1100 500 1080 S665 1055 780 1088"/>
+</g>
+<rect x="0" y="0" width="1000" height="1500" fill="none" stroke="#9d8d70" stroke-width="1" opacity=".25"/>
+</svg>'''
+    encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return {
+        "data_uri": "data:image/svg+xml;base64," + encoded,
+        "motif": motif["label"],
+        "concept": motif["concept"],
+        "sampled": len(manuscript) > 40000,
+    }
