@@ -476,6 +476,73 @@ def compare_literary_texts():
         return jsonify({"error": str(exc)}), exc.status_code
 
 
+
+
+@app.post("/api/generate-literary-cover")
+def generate_literary_cover():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "صيغة الطلب غير صحيحة."}), 400
+    manuscript = data.get("manuscript", "")
+    if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
+        return jsonify({"error": "أدخل نصاً كافياً من المخطوطة حتى نستخرج منه تصوراً بصرياً."}), 400
+    if len(manuscript) > 180000:
+        return jsonify({"error": "المخطوطة طويلة جداً لهذه العملية. أرسل نصاً لا يتجاوز 180 ألف حرف."}), 413
+    if os.getenv("GEMINI_IMAGE_ENABLED", "").strip().lower() not in {"1", "true", "yes"}:
+        return jsonify({"error": "توليد الصور غير مفعّل حالياً. يتطلب نموذج الصور Gemini 3.1 Flash Image، وقد يتطلب تفعيل الفوترة لدى Google. لم يُرسل أي طلب ولم تُحتسب أي تكلفة."}), 503
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return jsonify({"error": "مفتاح Gemini غير مضبوط على الخادم."}), 503
+    title = str(data.get("title", ""))[:180].strip()
+    genre = str(data.get("genre", ""))[:80].strip()
+    author = str(data.get("author", ""))[:120].strip()
+    subtitle = str(data.get("subtitle", ""))[:180].strip()
+    limit = 42000
+    if len(manuscript) <= limit:
+        sample = manuscript
+    else:
+        third = limit // 3
+        middle = len(manuscript) // 2
+        sample = manuscript[:third] + "\n\n[مقطع من وسط المخطوطة]\n\n" + manuscript[middle-third//2:middle+third//2] + "\n\n[مقطع من نهاية المخطوطة]\n\n" + manuscript[-third:]
+    prompt = f"""أنت مخرج فني أدبي وفيلسوف بصري. اقرأ المقاطع الأدبية التالية واستخلص منها توتراً أو سؤالاً أو مفارقة أو رمزاً خفياً، ثم حوّل ذلك إلى صورة غلاف أصلية.
+بيانات الكتاب للسياق فقط: العنوان {title or "غير محدد"}؛ النوع {genre or "غير محدد"}؛ المؤلف {author or "غير محدد"}؛ العنوان الفرعي {subtitle or "لا يوجد"}.
+المخطوطة:
+{sample}
+المطلوب: لا تشرح الموضوع ولا تصوّر الأحداث حرفياً. اختر استعارة بصرية واحدة ذكية وغير متوقعة، تلمّح إلى جوهر العمل وتترك مساحة للتأويل. ارسم بالحبر الأسود والفحم والرصاص بخطوط دقيقة وتظليل محفور على ورق عاجي دافئ. لوحة أحادية اللون تقريباً، ولمسة ذهبية رفيعة جداً فقط إن خدمت الرمز. سريالية فلسفية مقتصدة: عنصر مركزي واحد أو علاقة رمزية واحدة، بلا كولاج أو ازدحام أو مؤثرات سينمائية. تجنب الوجوه الواضحة والكتب المفتوحة والمصابيح والرموز المستهلكة ما لم يكن تحويرها ضرورياً ومبتكراً. تكوين عمودي 2:3، تفاصيل دقيقة، ومساحة سالبة هادئة في الربع العلوي للعنوان لاحقاً. لا حروف أو كلمات أو أرقام أو شعارات أو توقيعات أو باركود. لا إطار كتاب ولا نموذج ثلاثي الأبعاد؛ المطلوب الرسم المسطح للغلاف الأمامي فقط. اجعل الرمز نابعاً من المخطوطة لا من العنوان وحده. أنتج الصورة فقط."""
+    model = os.getenv("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
+    try:
+        response = requests.post("https://generativelanguage.googleapis.com/v1beta/interactions",
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            json={"model": model, "input": prompt, "response_format": {"type": "image", "mime_type": "image/png", "aspect_ratio": "2:3", "image_size": "1K"}},
+            timeout=(15, 180))
+        if response.status_code == 429:
+            return jsonify({"error": "بلغ نموذج الصور حد الاستخدام المتاح حالياً. لم نكرر الطلب؛ حاول لاحقاً."}), 429
+        if response.status_code in (401, 403):
+            return jsonify({"error": "مفتاح Gemini أو صلاحية نموذج الصور غير متاحة لهذا المشروع. تحقق من صلاحية النموذج والفوترة في Google AI Studio."}), 503
+        if response.status_code >= 400:
+            try: detail = response.json().get("error", {}).get("message", "")
+            except (ValueError, AttributeError): detail = ""
+            return jsonify({"error": "تعذر توليد الغلاف من خدمة الصور." + (f" تفاصيل الخدمة: {detail[:500]}" if detail else "")}), 502
+        payload = response.json()
+        output_image = payload.get("output_image") or {}
+        image_data, mime_type = output_image.get("data"), output_image.get("mime_type") or "image/png"
+        if not image_data:
+            for step_item in payload.get("steps", []):
+                for block in step_item.get("content", []):
+                    if block.get("type") == "image" and block.get("data"):
+                        image_data, mime_type = block["data"], block.get("mime_type") or mime_type
+                        break
+                if image_data: break
+        if not image_data or not str(mime_type).startswith("image/"):
+            return jsonify({"error": "انتهى الطلب دون صورة قابلة للاستخدام. لم نعتمد أي غلاف."}), 502
+        return jsonify({"image": "data:" + mime_type + ";base64," + image_data, "model": model, "sampled": len(manuscript) > limit})
+    except requests.Timeout:
+        return jsonify({"error": "استغرق توليد الصورة وقتاً أطول من المتوقع. لم نكرر الطلب تلقائياً."}), 504
+    except requests.RequestException:
+        return jsonify({"error": "تعذر الاتصال بخدمة توليد الصور. حاول لاحقاً."}), 502
+    except (ValueError, TypeError):
+        return jsonify({"error": "أعادت خدمة الصور استجابة غير مفهومة؛ لم نعتمد الغلاف."}), 502
+
 @app.post("/api/extract-document")
 def extract_uploaded_document():
     uploaded = request.files.get("file")
