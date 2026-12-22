@@ -1231,9 +1231,13 @@ document.addEventListener("pointerdown", (event) => {
       if (wrap === except) return;
       wrap.classList.remove("is-open","is-above");
       const trigger = wrap.querySelector(".custom-select-trigger");
-      const menu = wrap.querySelector(".custom-select-menu");
+      const menu = wrap.__customSelectMenu;
       trigger?.setAttribute("aria-expanded","false");
-      if (menu) menu.hidden = true;
+      if (menu) {
+        menu.hidden = true;
+        menu.removeAttribute("style");
+        wrap.appendChild(menu);
+      }
     });
   };
   const enhance = (select) => {
@@ -1257,7 +1261,7 @@ document.addEventListener("pointerdown", (event) => {
     menu.className = "custom-select-menu";
     menu.setAttribute("role","listbox");
     menu.hidden = true;
-    wrap.append(trigger,menu);
+    wrap.append(trigger,menu);\n    wrap.__customSelectMenu = menu;
     const selectedText = () => {
       const option = select.options[select.selectedIndex];
       return option ? option.textContent.trim() : "اختر قيمة";
@@ -1291,12 +1295,18 @@ document.addEventListener("pointerdown", (event) => {
       wrap.classList.remove("is-above");
       trigger.setAttribute("aria-expanded","true");
       const rect = trigger.getBoundingClientRect();
-      const roomBelow = window.innerHeight - rect.bottom;
-      const roomAbove = rect.top;
-      const menuHeight = Math.min(menu.scrollHeight, Math.round(window.innerHeight * 0.52));
-      if (roomBelow < menuHeight + 24 && roomAbove > roomBelow) {
-        wrap.classList.add("is-above");
-      }
+      const gap = 8;
+      const roomBelow = Math.max(0, window.innerHeight - rect.bottom - gap - 8);
+      const roomAbove = Math.max(0, rect.top - gap - 8);
+      const placeAbove = roomBelow < Math.min(menu.scrollHeight, 260) && roomAbove > roomBelow;
+      const available = Math.max(120, placeAbove ? roomAbove : roomBelow);
+      menu.style.position = "fixed";
+      menu.style.left = Math.max(8, rect.left) + "px";
+      menu.style.width = Math.min(rect.width, window.innerWidth - 16) + "px";
+      menu.style.maxHeight = Math.min(available, 360) + "px";
+      menu.style.top = (placeAbove ? Math.max(8, rect.top - Math.min(menu.scrollHeight, available) - gap) : rect.bottom + gap) + "px";
+      menu.style.bottom = "auto";
+      document.body.appendChild(menu);
       const active = menu.querySelector('[aria-selected="true"]');
       active?.scrollIntoView({block:"nearest"});
     };
