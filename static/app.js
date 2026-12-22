@@ -1241,6 +1241,7 @@ document.addEventListener("pointerdown", (event) => {
     });
   };
   const enhance = (select) => {
+    if (select.closest(".book-studio")) return;
     if (select.dataset.customSelectReady === "true") return;
     select.dataset.customSelectReady = "true";
     const wrap = document.createElement("div");
