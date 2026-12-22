@@ -35,7 +35,7 @@ function selectCoverOption(index){
  generatedCover=option.image;doc=null;
  $("bookCoverImage").src=generatedCover;
  const layoutNames={centred:"تكوين متمركز",upper:"تكوين مرتفع",lower:"تكوين منخفض"};
- $("bookCoverConcept").textContent=option.concept+" · الرمز: "+option.motif+(layoutNames[option.composition]?" · "+layoutNames[option.composition]:"");
+ $("bookCoverConcept").textContent=(option.reading_label?option.reading_label+" — ":"")+option.reading_description+" الرمز: "+option.motif+"؛ "+option.concept+(layoutNames[option.composition]?" · "+layoutNames[option.composition]:"");
  $("bookCoverResult").classList.remove("hidden");
  $("bookCoverChoices").querySelectorAll("[data-cover-choice]").forEach((button,i)=>button.classList.toggle("selected",i===index));
  $("bookCoverStatus").textContent="اخترت التصور "+(index+1).toLocaleString("ar")+"؛ يمكنك اختيار تصور آخر قبل الطباعة.";
@@ -56,8 +56,8 @@ if(coverButton)coverButton.addEventListener("click",async()=>{
    const button=document.createElement("button");button.type="button";button.className="book-cover-choice";button.dataset.coverChoice=String(index);
    const image=document.createElement("img");image.src=option.image;image.alt="التصور الفني "+(index+1).toLocaleString("ar");
    const title=document.createElement("strong");title.textContent=option.motif;
-   const note=document.createElement("span");note.textContent=option.concept;
-   button.append(image,title,note);button.addEventListener("click",()=>selectCoverOption(index));choices.append(button);
+   const role=document.createElement("span");role.className="book-cover-reading-role";role.textContent=option.reading_label||"قراءة فنية";const note=document.createElement("span");note.textContent=(option.reading_description?option.reading_description+" ":"")+option.concept;
+   button.append(image,role,title,note);button.addEventListener("click",()=>selectCoverOption(index));choices.append(button);
   });
   choices.classList.remove("hidden");selectCoverOption(0);
  }catch(e){$("bookCoverStatus").textContent=e.message}
