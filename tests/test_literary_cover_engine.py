@@ -1,4 +1,7 @@
-import base64\nimport xml.etree.ElementTree as ET\n\nfrom literary_cover_engine import create_literary_cover
+import base64
+import xml.etree.ElementTree as ET
+
+from literary_cover_engine import create_literary_cover
 
 
 def test_cover_is_self_contained_svg_and_excludes_manuscript_text():
