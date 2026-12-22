@@ -168,3 +168,30 @@ def test_structural_treatment_is_bounded_and_deterministic():
     assert -20 <= dx <= 25
     assert -20 <= dy <= 15
     assert label in {"انشطار", "انفتاح", "امتداد", "انضغاط", "توازن"}
+
+
+
+def test_motif_specific_engraving_adds_distinct_fine_hatching():
+    from literary_cover_engine import create_literary_cover
+    manuscript = ("تتكرر النافذة والظل والجذر والمرآة في قراءة الوعي والذاكرة. " * 10)
+    outputs = {}
+    for motif in ("window", "roots", "vessel", "threshold", "mirror", "seed"):
+        result = create_literary_cover(manuscript, motif_id=motif)
+        svg = base64.b64decode(result["data_uri"].split(",", 1)[1]).decode("utf-8")
+        root = ET.fromstring(svg)
+        outputs[motif] = svg
+        assert 'stroke-width=".72"' in svg
+        assert len(list(root.iter())) > 20
+        assert "تتكرر" not in svg
+    assert len(set(outputs.values())) == 6
+
+
+def test_engraving_is_deterministic_and_changes_with_structural_treatment():
+    from literary_cover_engine import create_literary_cover
+    manuscript_a = ("تتنازع الحقيقة والوهم والحضور والغياب في كل فصل. " * 10)
+    manuscript_b = ("يتكرر الصمت والكلام والحياة والموت في كل فصل. " * 10)
+    a1 = create_literary_cover(manuscript_a, motif_id="mirror")
+    a2 = create_literary_cover(manuscript_a, motif_id="mirror")
+    b = create_literary_cover(manuscript_b, motif_id="mirror")
+    assert a1["data_uri"] == a2["data_uri"]
+    assert a1["data_uri"] != b["data_uri"]
