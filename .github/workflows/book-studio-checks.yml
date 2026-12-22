@@ -66,7 +66,7 @@ jobs:
           assert "probe.naturalWidth<900||probe.naturalHeight<1350" in js, "Imported artwork resolution guard is missing"
           assert "ratio<0.62||ratio>0.78" in js, "Imported artwork aspect-ratio guard is missing"
           assert "probe.naturalWidth*probe.naturalHeight>12000000" in js, "Imported artwork pixel-count guard is missing"
-          assert "await img.decode()" in js, "Print export must wait for cover image decoding"
+          assert "Promise.all(images.map" in js and "if(img.decode)return img.decode()" in js, "Print export must wait for cover image decoding"
           assert "book-cover-art-type.book-cover-type-top" in js and "book-cover-art-type.book-cover-type-bottom" in js, "Print cover title placement styles are missing"
           style_match = re.search(r"filename=\x27style.css\x27\)\s*}}\?v=(\d+)", html)
           assert style_match, "Main stylesheet is not loaded"
