@@ -242,6 +242,31 @@ def _engraved_hatching(motif_id: str, digest: bytes, treatment: str) -> str:
             + "".join(f'<path d="{path}"/>' for path in paths) + '</g>')
 
 
+
+def _depth_and_negative_space(motif_id: str, composition_id: str, treatment: str, digest: bytes) -> str:
+    """Add restrained engraved shadow and optical balance without filling the page."""
+    shadows = {
+        "window": '<path d="M575 245 C735 330 745 650 625 815 C590 860 555 885 520 900" />',
+        "roots": '<path d="M515 245 C625 340 650 470 525 620 C650 700 690 805 785 900" />',
+        "vessel": '<path d="M665 300 C690 500 665 690 605 805 C560 885 475 900 430 850" />',
+        "threshold": '<path d="M710 345 C770 520 745 730 700 900 L620 900" />',
+        "mirror": '<path d="M555 175 C735 250 785 475 720 675 C680 805 610 875 555 900" />',
+        "seed": '<path d="M520 275 C655 390 650 515 520 610 C585 730 655 815 735 900" />',
+    }
+    shadow = shadows.get(motif_id, '')
+    shift = {"انشطار": 13, "انفتاح": -10, "امتداد": 7, "انضغاط": -5, "توازن": 0}.get(treatment, 0)
+    if composition_id == 'upper':
+        guide = '<path d="M250 1010 C390 970 610 970 750 1010" stroke-dasharray="1 9"/>'
+        guide_y = 1030
+    elif composition_id == 'lower':
+        guide = '<path d="M250 405 C390 445 610 445 750 405" stroke-dasharray="1 9"/>'
+        guide_y = 425
+    else:
+        guide = '<path d="M250 1120 C390 1080 610 1080 750 1120" stroke-dasharray="1 9"/>'
+        guide_y = 1140
+    density = .045 + (digest[9] % 3) * .008
+    return '<g fill="none" stroke="#51483b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="{:.3f}" transform="translate({} 0)">{}{}</g>'.format(density, shift, shadow, '') + '<g fill="none" stroke="#766b59" stroke-width=".8" opacity=".24">{}<path d="M500 {} v18" /></g>'.format(guide, guide_y)
+
 def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None, reading_role: str | None = None) -> dict:
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
@@ -313,6 +338,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 <g transform="translate({500 + offset_x + deform_dx} {750 + offset_y + deform_dy}) rotate({rotation}) skewX({deform_skew}) scale({scale * deform_x} {scale * deform_y}) translate(-500 -750)" fill="none" stroke="#24221e" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round">
 {motif["paths"]}
 </g>
+{_depth_and_negative_space(motif["id"], layout_id, structural_treatment, digest)}
 {engraving}
 {composition_marks}
 {_reading_visual_layer(reading_role or "")}
