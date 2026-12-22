@@ -64,6 +64,66 @@ if(coverButton)coverButton.addEventListener("click",async()=>{
  }catch(e){$("bookCoverStatus").textContent=e.message}
  finally{coverButton.disabled=false}
 });
+
+/* ChatGPT-assisted original cover artwork: the manuscript stays in this browser. */
+const artBriefInput=$("bookArtBrief"),artDirectionInput=$("bookArtDirection"),artPromptField=$("bookArtPrompt");
+const artDirections={
+ conceptual:"Conceptual surreal fine art: build one intellectually charged visual metaphor through an impossible but coherent spatial relationship, restrained forms, tactile materials and meaningful negative space. Avoid literal illustration and familiar stock symbols.",
+ cinematic:"Fine-art cinematic photography: create a singular atmospheric scene with sophisticated lensing, natural material detail, controlled chiaroscuro, subtle film grain and an unexpected visual metaphor. It must feel like an authored art photograph, never a stock image.",
+ engraving:"Contemporary fine-art printmaking: combine expressive hand-engraved linework, layered etching, drypoint textures and selective pigment fields. Use asymmetry, irregular organic marks and deliberate empty space; avoid decorative clip-art."
+};
+function buildArtPrompt(){
+ const brief=val("bookArtBrief");
+ if(brief.length<24)throw Error("اكتب خلاصة فكرية موجزة لا تقل عن ٢٤ حرفاً حتى نبني وصفاً فنياً دقيقاً.");
+ const direction=val("bookArtDirection")||"conceptual";
+ const title=val("bookTitle"),genre=val("bookGenre")||"كتاب أدبي";
+ return [
+  "Create ONE exceptional, original, publication-quality artwork for a literary book cover. Generate the image itself now; do not respond with an explanation or a list of ideas.",
+  "ART DIRECTION: "+(artDirections[direction]||artDirections.conceptual),
+  "BOOK CONTEXT (for interpretation only; never render these words): title: "+title+"; genre: "+genre+".",
+  "THE BOOK'S CORE: "+brief,
+  "Interpret the core as an indirect philosophical symbol. Do not depict the subject, plot, argument, or objects literally. Find a surprising visual analogy with emotional restraint, conceptual depth and room for the reader's interpretation. Avoid clichés, obvious metaphors, generic book-cover templates, repeated symmetry, decorative geometry and predictable split-image compositions.",
+  "COMPOSITION: vertical 2:3 portrait artwork, full bleed, carefully balanced asymmetry, sophisticated depth and material presence, a deliberate calm negative-space zone near the upper or lower edge for Arabic title typography to be added later by the publishing studio. The image must remain visually complete without any typography.",
+  "STRICT EXCLUSIONS: absolutely no letters, words, numbers, Arabic calligraphy, typography, logos, signatures, watermarks, frames, mockups, book objects or readable marks. Do not invent or write the book title or author's name.",
+  "QUALITY: museum-grade art direction, original visual idea, nuanced lighting, rich but disciplined palette, refined details, print-friendly clarity, no cheap effects, no stock-photo feeling. Produce one finished image, not a contact sheet."
+ ].join("\n\n");
+}
+function copyArtPrompt(){
+ try{
+  const prompt=buildArtPrompt();
+  artPromptField.value=prompt;artPromptField.hidden=false;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+   navigator.clipboard.writeText(prompt).then(()=>{$("bookArtStatus").textContent="نُسخ الوصف الفني. افتح ChatGPT والصقه لتوليد الصورة؛ لم تُرسل المخطوطة أو الخلاصة تلقائياً."}).catch(()=>{artPromptField.focus();artPromptField.select();$("bookArtStatus").textContent="حدّد الوصف الظاهر وانسخه يدوياً، ثم الصقه في ChatGPT."});
+  }else{artPromptField.focus();artPromptField.select();$("bookArtStatus").textContent="حدّد الوصف الظاهر وانسخه يدوياً، ثم الصقه في ChatGPT."}
+ }catch(e){$("bookArtStatus").textContent=e.message}
+}
+const artCopyButton=$("bookArtCopyPrompt"),artOpenButton=$("bookArtOpenChatGPT"),artImportButton=$("bookArtImport"),artFileInput=$("bookArtImageFile");
+if(artCopyButton)artCopyButton.addEventListener("click",copyArtPrompt);
+if(artOpenButton)artOpenButton.addEventListener("click",()=>{
+ if(!artPromptField.value)copyArtPrompt();
+ const opened=window.open("https://chatgpt.com/","_blank","noopener,noreferrer");
+ if(!opened)$("bookArtStatus").textContent="تعذر فتح نافذة جديدة. افتح chatgpt.com يدوياً والصق الوصف المنسوخ.";
+ else $("bookArtStatus").textContent="فُتحت صفحة ChatGPT. الصق الوصف في المحادثة واطلب توليد الصورة، ثم ارجع لاستيرادها هنا.";
+});
+if(artImportButton&&artFileInput)artImportButton.addEventListener("click",()=>artFileInput.click());
+if(artFileInput)artFileInput.addEventListener("change",()=>{
+ const file=artFileInput.files&&artFileInput.files[0];if(!file)return;
+ if(!/^image\/(png|jpeg|webp)$/i.test(file.type)){$("bookArtStatus").textContent="الصيغ المدعومة: PNG وJPG وWebP.";artFileInput.value="";return}
+ if(file.size>15*1024*1024){$("bookArtStatus").textContent="حجم الصورة يتجاوز ١٥ ميغابايت. اختر صورة أصغر.";artFileInput.value="";return}
+ const reader=new FileReader();
+ reader.onload=()=>{
+  const data=String(reader.result||"");
+  if(!/^data:image\/(png|jpeg|webp);base64,/i.test(data)){$("bookArtStatus").textContent="تعذر قراءة الصورة. جرّب ملف PNG أو JPG أو WebP آخر.";return}
+  generatedCover=data;selectedCoverOption={composition:"centred"};coverOptions=[];doc=null;
+  $("bookCoverImage").src=data;$("bookCoverConcept").textContent="صورة فنية مستوردة. سيضيف الاستوديو العنوان واسم المؤلف بخط عربي مستقل، دون تعديل الصورة الأصلية.";
+  $("bookCoverChoices").classList.add("hidden");$("bookCoverResult").classList.remove("hidden");
+  $("bookArtStatus").textContent="تم استيراد الصورة إلى استوديو الكتاب. راجع موضع العنوان في المعاينة قبل الإخراج.";
+  $("bookCoverStatus").textContent="الصورة الفنية المختارة جاهزة للتركيب الطباعي.";
+ };
+ reader.onerror=()=>$("bookArtStatus").textContent="تعذرت قراءة الملف على هذا الجهاز.";
+ reader.readAsDataURL(file);artFileInput.value="";
+});
+
 const removeCover=$("bookCoverRemove");
 if(removeCover)removeCover.addEventListener("click",()=>{generatedCover="";coverOptions=[];doc=null;$("bookCoverImage").removeAttribute("src");$("bookCoverResult").classList.add("hidden");$("bookCoverChoices").classList.add("hidden");$("bookCoverStatus").textContent="أُزيل الرسم الفني؛ سيستخدم الاستوديو الغلاف الطباعي البسيط."});
 
