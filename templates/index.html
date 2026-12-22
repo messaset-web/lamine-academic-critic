@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=42">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=43">
 </head>
 <body>
   <header class="topbar">
@@ -162,7 +162,25 @@
  <div><label for="bookSubtitle">عنوان فرعي</label><input id="bookSubtitle" maxlength="180" placeholder="اختياري"></div><div><label for="bookPublisher">دار النشر</label><input id="bookPublisher" maxlength="120" placeholder="اختياري"></div>
  <div><label for="bookYear">سنة الإصدار</label><input id="bookYear" inputmode="numeric" maxlength="4" placeholder="اختياري"></div><div><label for="bookGenre">طبيعة العمل</label><select id="bookGenre"><option>كتاب أدبي</option><option>مجموعة شعرية</option><option>رواية</option><option>مجموعة قصصية</option><option>دراسة نقدية</option><option>كتاب فكري أو فلسفي</option><option>مقالات</option><option>مذكرات</option><option>أخرى</option></select></div></div>
  <label for="bookDedication">الإهداء (اختياري)</label><textarea id="bookDedication" class="book-short-text"></textarea><label for="bookIntro">مقدمة أو كلمة افتتاحية (اختياري)</label><textarea id="bookIntro" class="book-short-text"></textarea></section>
- <section class="book-stage hidden" data-book-panel="3"><h3>ثالثاً: مواصفات الإخراج الطباعي</h3><div class="book-cover-lab"><strong>المخرج الفني الذكي للكتاب</strong><p>يفحص مفردات المخطوطة وإشاراتها، ثم يرسم تصوراً رمزياً أصلياً بالحبر والفحم محلياً، دون خدمة صور خارجية.</p><button id="bookGenerateCover" class="secondary" type="button">ابتكر رسماً فلسفياً للمخطوطة</button><p id="bookCoverStatus" class="book-help" role="status" aria-live="polite">الرسم بلا نص؛ يضيف الاستوديو العنوان واسم المؤلف بطباعة عربية واضحة.</p><div id="bookCoverChoices" class="book-cover-choices hidden" aria-label="التصورات الفنية المقترحة"></div><div id="bookCoverResult" class="book-cover-result hidden"><img id="bookCoverImage" alt="التصور الفني المختار لغلاف الكتاب"><p id="bookCoverConcept" class="book-help"></p><button id="bookCoverRemove" class="secondary" type="button">إزالة الرسم والعودة إلى الغلاف النصي</button></div></div>
+ <section class="book-stage hidden" data-book-panel="3"><h3>ثالثاً: مواصفات الإخراج الطباعي</h3><div class="book-cover-lab">
+  <div class="book-ai-cover-lab">
+   <strong>مختبر الغلاف الفني · توليد الصورة عبر ChatGPT</strong>
+   <p>اكتب خلاصة فكرية قصيرة، واختر لغة بصرية. يجهّز الاستوديو وصفاً فنياً خاصاً دون إرسال المخطوطة إلى أي خدمة. ولّد الصورة في ChatGPT ثم استوردها هنا؛ تبقى الطباعة وتركيب الغلاف داخل الاستوديو.</p>
+   <label for="bookArtBrief">جوهر الكتاب في سطور قليلة</label>
+   <textarea id="bookArtBrief" maxlength="1200" rows="3" placeholder="ما السؤال أو المفارقة أو التوتر الفكري الذي يقوم عليه الكتاب؟ لا تنسخ المخطوطة كاملة."></textarea>
+   <label for="bookArtDirection">الاتجاه الفني</label>
+   <select id="bookArtDirection"><option value="conceptual">مفاهيمي وسريالي · استعارة بصرية غير مباشرة</option><option value="cinematic">تصوير سينمائي فني · مشهد ذو دلالة</option><option value="engraving">حفر وطباعة تشكيلية · أثر يدوي معاصر</option></select>
+   <div class="book-ai-actions">
+    <button id="bookArtCopyPrompt" class="secondary" type="button">نسخ الوصف الفني</button>
+    <button id="bookArtOpenChatGPT" class="secondary" type="button">فتح ChatGPT</button>
+    <input id="bookArtImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    <button id="bookArtImport" type="button">استيراد الصورة الناتجة</button>
+   </div>
+   <textarea id="bookArtPrompt" class="book-art-prompt" rows="8" readonly hidden aria-label="الوصف الفني الجاهز للنسخ"></textarea>
+   <p id="bookArtStatus" class="book-help" role="status" aria-live="polite">لا يُرسل النص أو الملخص تلقائياً. أنت من يقرر ما تلصقه في ChatGPT.</p>
+  </div>
+  <div class="book-local-cover">
+   <strong>بديل رمزي محلي</strong><p>تكوين متجهي بسيط يعمل دون اتصال بخدمة صور؛ استخدمه كبديل سريع لا كبديل عن العمل الفني المولّد.</p><button id="bookGenerateCover" class="secondary" type="button">أنشئ تصوراً رمزياً محلياً</button><p id="bookCoverStatus" class="book-help" role="status" aria-live="polite">الرسم بلا نص؛ يضيف الاستوديو العنوان واسم المؤلف بطباعة عربية واضحة.</p><div id="bookCoverChoices" class="book-cover-choices hidden" aria-label="التصورات الفنية المقترحة"></div><div id="bookCoverResult" class="book-cover-result hidden"><img id="bookCoverImage" alt="التصور الفني المختار لغلاف الكتاب"><p id="bookCoverConcept" class="book-help"></p><button id="bookCoverRemove" class="secondary" type="button">إزالة الرسم والعودة إلى الغلاف النصي</button></div></div>
 <div class="book-fields">
  <div><label for="bookSize">حجم الصفحة</label><select id="bookSize"><option value="A5">A5 · كتاب ورقي</option><option value="A4">A4 · دراسة أو مخطوط</option><option value="B5">B5 · كتاب موسع</option></select></div>
  <div><label for="bookFont">الخط</label><select id="bookFont"><option value="Amiri">أميري كلاسيكي</option><option value="Noto Naskh Arabic">نسخ عربي</option><option value="serif">سيريف طباعي</option></select></div>
@@ -183,7 +201,7 @@
 </section>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
   <script src="{{ url_for('static', filename='app.js') }}?v=34"></script>
-  <script src="{{ url_for('static', filename='book-studio.js') }}?v=11"></script>
+  <script src="{{ url_for('static', filename='book-studio.js') }}?v=12"></script>
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>
     if ("serviceWorker" in navigator) {
