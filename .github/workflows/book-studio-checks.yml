@@ -46,8 +46,6 @@ jobs:
           js_ids = set(re.findall(chr(92) + '$' + chr(92) + '("([^"]+)"' + chr(92) + ')', js))
           missing_ids = sorted(js_ids - set(html_ids))
           assert not missing_ids, f"Book Studio JavaScript references missing HTML IDs: {missing_ids}"
-          missing_ids = sorted(js_ids - set(html_ids))
-          assert not missing_ids, f"Book Studio JavaScript references missing HTML IDs: {missing_ids}"
           required = ["bookTitle", "bookQuickPreview", "bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount"]
           missing = [item for item in required if f'id="{item}"' not in html]
           assert not missing, f"Missing Book Studio controls: {missing}"
