@@ -711,3 +711,18 @@ body::after{
 .book-cover-choice span{font-size:.76rem;line-height:1.55}
 .book-cover-choice.selected{outline:2px solid #8d7957;outline-offset:2px;background:#fffaf0}
 @media(max-width:560px){.book-cover-choices{gap:7px}.book-cover-choice{padding:5px;border-radius:10px}.book-cover-choice strong{font-size:.75rem}.book-cover-choice span{font-size:.68rem}}
+
+
+/* Clear visual hierarchy for the three interpretive cover readings */
+.book-cover-choice .book-cover-reading-role{
+  display:inline-flex;
+  align-self:flex-start;
+  padding:3px 8px;
+  border:1px solid #b79b6b;
+  border-radius:999px;
+  background:linear-gradient(180deg,#fff8e9,#e9dcc1);
+  color:#55452f;
+  font-size:.72rem;
+  font-weight:750;
+  line-height:1.5;
+}
