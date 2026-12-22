@@ -495,7 +495,7 @@ def generate_literary_cover():
     try:
         options = create_literary_cover_options(manuscript, title=title, genre=genre, limit=3)
         return jsonify({
-            "options": [{"image": item["data_uri"], "concept": item["concept"], "motif": item["motif"], "composition": item["composition"], "reading_role": item["reading_role"], "reading_label": item["reading_label"], "reading_description": item["reading_description"]} for item in options],
+            "options": [{"image": item["data_uri"], "concept": item["concept"], "motif": item["motif"], "composition": item["composition"], "reading_role": item["reading_role"], "reading_label": item["reading_label"], "reading_description": item["reading_description"], "visual_tension": item["visual_tension"]} for item in options],
             "engine": "local-vector",
             "sampled": len(manuscript) > 40000,
         })
