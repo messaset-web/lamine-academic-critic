@@ -121,6 +121,7 @@ if(artOpenButton)artOpenButton.addEventListener("click",()=>{
 if(artImportButton&&artFileInput)artImportButton.addEventListener("click",()=>artFileInput.click());
 if(artFileInput)artFileInput.addEventListener("change",()=>{
  const file=artFileInput.files&&artFileInput.files[0];if(!file)return;
+ artFileInput.value="";
  if(!/^image\/(png|jpeg|webp)$/i.test(file.type)){$("bookArtStatus").textContent="الصيغ المدعومة: PNG وJPG وWebP.";artFileInput.value="";return}
  if(file.size>15*1024*1024){$("bookArtStatus").textContent="حجم الصورة يتجاوز ١٥ ميغابايت. اختر صورة أصغر.";artFileInput.value="";return}
  const reader=new FileReader();
@@ -131,7 +132,7 @@ if(artFileInput)artFileInput.addEventListener("change",()=>{
   probe.onload=()=>{
    const ratio=probe.naturalWidth/probe.naturalHeight;
    if(probe.naturalWidth<900||probe.naturalHeight<1350){$("bookArtStatus").textContent="دقة الصورة منخفضة للطباعة. اختر صورة لا يقل عرضها عن ٩٠٠ بكسل وارتفاعها عن ١٣٥٠ بكسل؛ وتكون الدقة الأعلى أفضل عند اختيار A4.";return}
-   if(ratio<0.58||ratio>0.85){$("bookArtStatus").textContent="نسبة الصورة بعيدة عن شكل غلاف الكتاب العمودي؛ اختر صورة أقرب إلى النسبة ٢:٣ حتى لا يُقصّ جزء مهم منها.";return}
+   if(ratio<0.62||ratio>0.78){$("bookArtStatus").textContent="نسبة الصورة بعيدة عن مقاس الغلاف؛ اختر صورة عمودية أقرب إلى ٢:٣ لتقليل القص عند تركيبها على صفحة الكتاب.";return}
    if(probe.naturalWidth*probe.naturalHeight>12000000){$("bookArtStatus").textContent="حجم أبعاد الصورة يتجاوز الحد الآمن للهاتف (١٢ ميغابكسل). أعد تصديرها بدقة أقل مع الحفاظ على جودة الطباعة.";return}
    generatedCover=data;selectedCoverOption={composition:"centred"};coverOptions=[];doc=null;
    $("bookCoverImage").src=data;$("bookCoverConcept").textContent="صورة فنية مستوردة. سيضيف الاستوديو العنوان واسم المؤلف بخط عربي مستقل، دون تعديل الصورة الأصلية.";
@@ -143,7 +144,7 @@ if(artFileInput)artFileInput.addEventListener("change",()=>{
   probe.src=data;
  };
  reader.onerror=()=>$("bookArtStatus").textContent="تعذرت قراءة الملف على هذا الجهاز.";
- reader.readAsDataURL(file);artFileInput.value="";
+ reader.readAsDataURL(file);
 });
 
 const removeCover=$("bookCoverRemove");
