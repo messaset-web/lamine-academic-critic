@@ -743,3 +743,10 @@ body::after{
 .book-local-cover>strong{font-size:16px;color:#f2dfb9}
 .book-local-cover>p{font-size:11px;color:#d4c6a9}
 @media(max-width:560px){.book-ai-cover-lab{padding:12px}.book-ai-actions{grid-template-columns:1fr}.book-ai-actions button:last-of-type{grid-column:auto}.book-ai-cover-lab>strong{font-size:18px}}
+
+/* Automatic AI-generated literary cover artwork and legible Arabic typography. */
+.book-cover-art .book-cover-art-type{z-index:2;left:0;right:0;min-height:0;padding:10% 8% 5%;border:0}
+.book-cover-art .book-cover-art-type.book-cover-type-top{top:0;bottom:auto}
+.book-cover-art .book-cover-art-type.book-cover-type-bottom{top:auto;bottom:0;padding:5% 8% 10%}
+.book-cover-art .book-cover-art-type h1{max-width:92%;font-family:Amiri,serif;font-weight:700}
+.book-cover-art .book-cover-art-image{z-index:0}
