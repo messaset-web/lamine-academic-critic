@@ -39,10 +39,13 @@ jobs:
           sw = Path("static/service-worker.js").read_text(encoding="utf-8")
           js = Path("static/book-studio.js").read_text(encoding="utf-8")
           sound_js = Path("static/ui-sounds.js").read_text(encoding="utf-8")
-          html_ids = re.findall(r'\\bid="([^"]+)"', html)
+          import re
+          html_ids = re.findall('id="([^"]+)"', html)
           duplicate_ids = sorted({item for item in html_ids if html_ids.count(item) > 1})
           assert not duplicate_ids, f"Duplicate HTML IDs can break control wiring: {duplicate_ids}"
-          js_ids = set(re.findall(r'\\$\\("([^"]+)"\\)', js))
+          js_ids = set(re.findall(chr(92) + '$' + chr(92) + '("([^"]+)"' + chr(92) + ')', js))
+          missing_ids = sorted(js_ids - set(html_ids))
+          assert not missing_ids, f"Book Studio JavaScript references missing HTML IDs: {missing_ids}"
           missing_ids = sorted(js_ids - set(html_ids))
           assert not missing_ids, f"Book Studio JavaScript references missing HTML IDs: {missing_ids}"
           required = ["bookTitle", "bookQuickPreview", "bookToc", "bookRunningHeader", "bookMargins", "bookTextAlign", "bookIndent", "bookNumbering", "bookWordCount"]
