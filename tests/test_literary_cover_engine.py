@@ -61,4 +61,14 @@ def test_cover_svg_has_no_external_resources_or_executable_markup():
             assert not name.lower().startswith("on")
             assert "http://" not in value or name == "xmlns"
             assert "https://" not in value
-    assert "translate(500 750) rotate(" in svg
+    assert "translate(" in svg and "rotate(" in svg
+    assert result["composition"] in {"centred", "upper", "lower"}
+
+
+def test_composition_layout_is_deterministic_and_reported():
+    manuscript = ("تتكرر العزلة والنافذة والظل في صفحات هذا العمل الأدبي. " * 14)
+    first = create_literary_cover(manuscript, title="العبور", motif_id="window")
+    second = create_literary_cover(manuscript, title="العبور", motif_id="window")
+    assert first["composition"] in {"centred", "upper", "lower"}
+    assert first["composition"] == second["composition"]
+    assert first["data_uri"] == second["data_uri"]
