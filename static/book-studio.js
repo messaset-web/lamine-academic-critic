@@ -37,7 +37,7 @@ if(coverButton)coverButton.addEventListener("click",async()=>{
  try{
   const response=await fetch("/api/generate-literary-cover",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({manuscript,title:val("bookTitle"),author:val("bookAuthor"),subtitle:val("bookSubtitle"),genre:val("bookGenre")})});
   const result=await response.json();if(!response.ok)throw Error(result.error||"تعذر توليد الغلاف.");
-  if(!result.image||!result.image.startsWith("data:image/"))throw Error("لم تصل صورة صالحة من خدمة التوليد.");
+  if(!result.image||!/^data:image\/(png|jpeg|webp);base64,/i.test(result.image))throw Error("لم تصل صورة صالحة من خدمة التوليد.");
   generatedCover=result.image;doc=null;$("bookCoverImage").src=generatedCover;$("bookCoverResult").classList.remove("hidden");
   $("bookCoverStatus").textContent=result.sampled?"أُنشئ التصور من مقاطع من بداية المخطوطة ووسطها ونهايتها.":"أُنشئ التصور من المخطوطة. راجع الصورة في المعاينة.";
  }catch(e){$("bookCoverStatus").textContent=e.message}
