@@ -277,6 +277,68 @@ def _depth_and_negative_space(motif_id: str, composition_id: str, treatment: str
     density = .045 + (digest[9] % 3) * .008
     return '<g fill="none" stroke="#51483b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="{:.3f}" transform="translate({} 0)">{}{}</g>'.format(density, shift, shadow, '') + '<g fill="none" stroke="#766b59" stroke-width=".8" opacity=".24">{}<path d="M500 {} v18" /></g>'.format(guide, guide_y)
 
+
+def _expressive_art_direction(motif_id: str, role_id: str, digest: bytes, treatment: str) -> str:
+    """Create a manuscript-seeded, asymmetrical abstract art composition.
+
+    The motif is only a starting metaphor: this layer adds an original visual
+    event, varied silhouette, counterform, and print-like tonal planes.
+    All coordinates and SVG fragments are generated locally from bounded values.
+    """
+    palettes = (
+        ("#34332f", "#8a7860", "#c7b99f"),
+        ("#292d30", "#68777a", "#b8b4a8"),
+        ("#40312d", "#987363", "#d0bca5"),
+        ("#30352d", "#78816c", "#c3b99a"),
+        ("#38323d", "#81758a", "#c7b9aa"),
+    )
+    palette = palettes[digest[10] % len(palettes)]
+    ink, mid, pale = palette
+    # Independent bounded coordinates make each manuscript's composition differ.
+    vals = [digest[i] for i in range(11, 27)]
+    cx = 390 + vals[0] % 220
+    cy = 430 + vals[1] % 430
+    rx = 105 + vals[2] % 105
+    ry = 145 + vals[3] % 145
+    dx = 65 + vals[4] % 125
+    dy = 55 + vals[5] % 125
+    direction = -1 if vals[6] % 2 else 1
+    split = 0.42 + (vals[7] % 25) / 100
+    # A broken, hand-drawn enclosing contour; intentionally not a perfect emblem.
+    outer = (
+        f"M {cx-rx} {cy-ry//2} "
+        f"C {cx-rx-dx} {cy-ry-dy} {cx-rx//2} {cy-ry-dy} {cx+rx//3} {cy-ry} "
+        f"C {cx+rx+dx} {cy-ry+dy//2} {cx+rx+dx//2} {cy+ry//2} {cx+rx//2} {cy+ry} "
+        f"C {cx-rx//3} {cy+ry+dy} {cx-rx-dx} {cy+ry//2} {cx-rx} {cy-ry//2} Z"
+    )
+    # A second displaced contour creates a shadow/counter-image, not a flat icon.
+    shadow = f'<path d="{outer}" transform="translate({direction*(18+vals[8]%28)} {12+vals[9]%35})" fill="{mid}" opacity=".13" stroke="{mid}" stroke-width="1.2"/>'
+    body = f'<path d="{outer}" fill="{pale}" fill-opacity=".16" stroke="{ink}" stroke-width="2.1" stroke-linejoin="round"/>'
+    # Tension seam changes according to the selected reading.
+    if role_id == "tension":
+        seam = f'<path d="M{cx-rx-35} {cy+dy} C{cx-25} {cy-ry//3} {cx+40} {cy+ry//3} {cx+rx+45} {cy-ry}" fill="none" stroke="{ink}" stroke-width="2.4"/><path d="M{cx+direction*18} {cy-ry-20} l{direction*42} 68 l{-direction*26} 54" fill="none" stroke="{mid}" stroke-width="1.6"/>'
+    elif role_id == "counter":
+        seam = f'<path d="M{cx-rx-20} {cy-ry//2} C{cx+rx+80} {cy-ry} {cx-rx-65} {cy+ry//2} {cx+rx+20} {cy+ry}" fill="none" stroke="{mid}" stroke-width="2" stroke-dasharray="3 7"/><path d="M{cx+direction*rx//2} {cy-ry-35} C{cx-direction*rx} {cy} {cx+direction*rx} {cy+ry//2} {cx-direction*rx//3} {cy+ry+35}" fill="none" stroke="{ink}" stroke-width="1.1"/>'
+    else:
+        seam = f'<path d="M{cx-rx//2} {cy+ry+25} C{cx-rx} {cy} {cx+rx} {cy-ry} {cx+rx//2} {cy-ry-25}" fill="none" stroke="{ink}" stroke-width="1.65"/>'
+    fragments = []
+    for j in range(5):
+        x = 180 + (vals[10+j] * 2)
+        y = 300 + ((vals[5+j] * 5) % 850)
+        w = 22 + vals[j] % 70
+        h = 38 + vals[8+j] % 100
+        if j % 2:
+            d = f"M{x} {y} l{w} {-h//2} l{-w//3} {h} z"
+        else:
+            d = f"M{x} {y} C{x+w} {y-h} {x+w*2} {y+h//2} {x+w//2} {y+h} "
+        fragments.append(f'<path d="{d}" fill="none" stroke="{mid if j%2 else ink}" stroke-width="{.65+(j%3)*.35}" opacity=".48"/>')
+    # Sparse engraved orbit marks and a small displaced point of focus.
+    orbit = f'<ellipse cx="{cx+direction*dx//2}" cy="{cy-dy//3}" rx="{rx+dx//2}" ry="{ry+dy//3}" transform="rotate({(vals[14]%17)-8} {cx} {cy})" fill="none" stroke="{mid}" stroke-width=".8" stroke-dasharray="1 9" opacity=".65"/>'
+    focal = f'<circle cx="{cx+direction*(vals[15]%48)}" cy="{cy-(vals[12]%55)}" r="{3+vals[13]%5}" fill="{ink}" opacity=".72"/>'
+    # Subtle tonal field: a torn/offset plane, never a full background panel.
+    plane = f'<path d="M{cx-rx-dx} {cy+ry//2} C{cx-rx} {cy+ry+dy} {cx+rx} {cy+ry+dy//2} {cx+rx+dx} {cy+ry//3}" fill="none" stroke="{pale}" stroke-width="18" opacity=".17"/>'
+    return f'<g>{plane}{shadow}{body}{seam}{orbit}{focal}{"".join(fragments)}</g>'
+
 def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None, reading_role: str | None = None) -> dict:
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
@@ -348,6 +410,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 <g transform="translate({500 + offset_x + deform_dx} {750 + offset_y + deform_dy}) rotate({rotation}) skewX({deform_skew}) scale({scale * deform_x} {scale * deform_y}) translate(-500 -750)" fill="none" stroke="#24221e" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round">
 {motif["paths"]}
 </g>
+{_expressive_art_direction(motif["id"], reading_role or "core", digest, structural_treatment)}
 {_depth_and_negative_space(motif["id"], layout_id, structural_treatment, digest)}
 {engraving}
 {composition_marks}
