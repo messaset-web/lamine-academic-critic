@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=38">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=39">
 </head>
 <body>
   <header class="topbar">
@@ -162,7 +162,8 @@
  <div><label for="bookSubtitle">عنوان فرعي</label><input id="bookSubtitle" maxlength="180" placeholder="اختياري"></div><div><label for="bookPublisher">دار النشر</label><input id="bookPublisher" maxlength="120" placeholder="اختياري"></div>
  <div><label for="bookYear">سنة الإصدار</label><input id="bookYear" inputmode="numeric" maxlength="4" placeholder="اختياري"></div><div><label for="bookGenre">طبيعة العمل</label><select id="bookGenre"><option>كتاب أدبي</option><option>مجموعة شعرية</option><option>رواية</option><option>مجموعة قصصية</option><option>دراسة نقدية</option><option>كتاب فكري أو فلسفي</option><option>مقالات</option><option>مذكرات</option><option>أخرى</option></select></div></div>
  <label for="bookDedication">الإهداء (اختياري)</label><textarea id="bookDedication" class="book-short-text"></textarea><label for="bookIntro">مقدمة أو كلمة افتتاحية (اختياري)</label><textarea id="bookIntro" class="book-short-text"></textarea></section>
- <section class="book-stage hidden" data-book-panel="3"><h3>ثالثاً: مواصفات الإخراج الطباعي</h3><div class="book-fields">
+ <section class="book-stage hidden" data-book-panel="3"><h3>ثالثاً: مواصفات الإخراج الطباعي</h3><div class="book-cover-lab"><strong>المخرج الفني الذكي للكتاب</strong><p>يقرأ المخطوطة ويبتكر استعارة بصرية فلسفية مرسومة بالحبر والفحم، لا صورة تشرح الموضوع حرفياً.</p><button id="bookGenerateCover" class="secondary" type="button">ابتكر غلافاً من المخطوطة</button><p id="bookCoverStatus" class="book-help" role="status" aria-live="polite">الصورة بلا نص؛ يضيف الاستوديو العنوان واسم المؤلف بطباعة عربية واضحة.</p><div id="bookCoverResult" class="book-cover-result hidden"><img id="bookCoverImage" alt="التصور الفني المقترح لغلاف الكتاب"><button id="bookCoverRemove" class="secondary" type="button">إزالة الصورة والعودة إلى الغلاف النصي</button></div></div>
+<div class="book-fields">
  <div><label for="bookSize">حجم الصفحة</label><select id="bookSize"><option value="A5">A5 · كتاب ورقي</option><option value="A4">A4 · دراسة أو مخطوط</option><option value="B5">B5 · كتاب موسع</option></select></div>
  <div><label for="bookFont">الخط</label><select id="bookFont"><option value="Amiri">أميري كلاسيكي</option><option value="Noto Naskh Arabic">نسخ عربي</option><option value="serif">سيريف طباعي</option></select></div>
  <div><label for="bookFontSize">حجم خط المتن</label><select id="bookFontSize"><option>12</option><option>13</option><option selected>14</option><option>15</option><option>16</option><option>17</option><option>18</option></select></div>
@@ -182,7 +183,7 @@
 </section>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
   <script src="{{ url_for('static', filename='app.js') }}?v=34"></script>
-  <script src="{{ url_for('static', filename='book-studio.js') }}?v=6"></script>
+  <script src="{{ url_for('static', filename='book-studio.js') }}?v=7"></script>
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>
     if ("serviceWorker" in navigator) {
