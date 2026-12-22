@@ -45,14 +45,15 @@ def _extract_docx(data):
     blocks = []
     for block in _docx_blocks(document):
         if isinstance(block, Paragraph):
-            value = (block.text or "").strip()
-            if value:
-                blocks.append(value)
+            # Keep paragraph text exactly as exposed by python-docx, including
+            # intentional leading/trailing spaces and empty paragraphs.
+            blocks.append(block.text or "")
         else:
             for row in block.rows:
-                cells = [cell.text.strip().replace("\n", " / ") for cell in row.cells]
-                if any(cells):
-                    blocks.append(" | ".join(cells))
+                # Preserve line breaks inside table cells instead of flattening
+                # them into slash-separated text.
+                cells = [cell.text for cell in row.cells]
+                blocks.append(" | ".join(cells))
     return "\n\n".join(blocks)
 
 
@@ -95,8 +96,8 @@ def extract_document(filename, data):
     if len(data) > MAX_UPLOAD_BYTES:
         raise DocumentExtractionError("حجم الملف يتجاوز 20 ميغابايت.")
     text = _extract_docx(data) if extension == "docx" else _extract_pdf(data)
-    text = text.strip()
-    if len(text) < 20:
+    # Validate using a trimmed view, but return the extracted text unchanged.
+    if len(text.strip()) < 20:
         raise DocumentExtractionError("النص المستخرج قصير جداً أو لا يحتوي مادة كافية للتحليل.")
     if len(text) > MAX_EXTRACTED_CHARS:
         raise DocumentExtractionError("يتجاوز النص المستخرج حد القراءة الكاملة (450 ألف حرف). لم نحلل عينة ناقصة؛ استخدم نسخة أقصر من الكتاب.")
