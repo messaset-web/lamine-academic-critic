@@ -120,7 +120,7 @@ def _choose_motif(manuscript: str, title: str, genre: str) -> dict:
     return chosen
 
 
-def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None) -> dict:
+def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None) -> dict:
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
     motif = next((item for item in _MOTIFS if item["id"] == motif_id), None) if motif_id else None
@@ -130,12 +130,12 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
     scale = 0.91 + (digest[5] % 13) / 100
     # A restrained layout system changes the visual centre and negative space
     # without moving the symbolic drawing outside the printable cover area.
-    layout_index = digest[7] % 3
     layouts = (
         ("centred", 0, 0, "M190 250 C330 190 670 190 810 250"),
         ("upper", -18, -62, "M170 1120 C340 1060 660 1060 830 1120"),
         ("lower", 22, 68, "M170 300 C340 360 660 360 830 300"),
     )
+    layout_index = next((i for i, item in enumerate(layouts) if item[0] == composition_id), digest[7] % 3)
     layout_id, offset_x, offset_y, contour_path = layouts[layout_index]
     composition_marks = f'''<g fill="none" stroke="#766b59" stroke-width="1.05" opacity=".32">
       <path d="{contour_path}"/>
@@ -225,4 +225,11 @@ def create_literary_cover_options(manuscript: str, title: str = "", genre: str =
         ranked.append((score, tie, item))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
     selected = [row[2] for row in ranked[:max(1, min(3, int(limit)))]]
-    return [create_literary_cover(manuscript, title, genre, motif_id=item["id"]) for item in selected]
+    # Each proposal receives a distinct composition grammar as well as a distinct motif.
+    layouts = ("centred", "upper", "lower")
+    start = digest[4] % len(layouts)
+    chosen_layouts = layouts[start:] + layouts[:start]
+    return [
+        create_literary_cover(manuscript, title, genre, motif_id=item["id"], composition_id=chosen_layouts[index])
+        for index, item in enumerate(selected)
+    ]
