@@ -121,10 +121,11 @@ def _choose_motif(manuscript: str, title: str, genre: str) -> dict:
     return chosen
 
 
-def create_literary_cover(manuscript: str, title: str = "", genre: str = "") -> dict:
+def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None) -> dict:
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
-    motif = _choose_motif(manuscript, title, genre)
+    motif = next((item for item in _MOTIFS if item["id"] == motif_id), None) if motif_id else None
+    motif = motif or _choose_motif(manuscript, title, genre)
     digest = hashlib.sha256((manuscript[:3000] + title).encode("utf-8")).digest()
     rotation = (int.from_bytes(digest[3:5], "big") % 9) - 4
     scale = 0.94 + (digest[5] % 10) / 100
@@ -154,3 +155,20 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "") -> 
         "concept": motif["concept"],
         "sampled": len(manuscript) > 40000,
     }
+
+
+
+def create_literary_cover_options(manuscript: str, title: str = "", genre: str = "", limit: int = 3) -> list[dict]:
+    """Return three distinct symbolic directions, ranked by manuscript signals."""
+    if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
+        raise ValueError("insufficient manuscript")
+    sample = _normalise(manuscript[:22000] + " " + manuscript[len(manuscript)//2:len(manuscript)//2+9000] + " " + manuscript[-9000:])
+    digest = hashlib.sha256((title + sample[:1800] + genre).encode("utf-8")).digest()
+    ranked = []
+    for item in _MOTIFS:
+        score = sum(sample.count(_normalise(term)) for term in item["terms"])
+        tie = hashlib.sha256(digest + item["id"].encode("ascii")).digest()
+        ranked.append((score, tie, item))
+    ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    selected = [row[2] for row in ranked[:max(1, min(3, int(limit)))]]
+    return [create_literary_cover(manuscript, title, genre, motif_id=item["id"]) for item in selected]
