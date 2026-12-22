@@ -55,6 +55,7 @@ jobs:
           assert f"/static/book-studio.js?v={book_version}" in sw, "Book Studio module is not precached at the same version as the page"
           assert "function compose()" in js, "Pagination composer is missing"
           assert 'makePage("book-back-cover"' in js and "book-back-blurb" in js, "Author-written back cover is not rendered"
+          assert '"bookBackBlurb"].forEach(id=>' in js, "Back-cover edits must invalidate and refresh the print preview"
           assert "front.concat(toc,body,back)" in js and ".book-back-cover{" in js, "Back cover must be included in overflow checks and print styling"
           assert "bookQuickPreview" in js, "Quick preview action is missing"
           assert "filename='ui-sounds.js') }}?v=1" in html, "UI sound module is not loaded"
