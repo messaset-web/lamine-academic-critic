@@ -80,7 +80,7 @@ jobs:
           style_match = re.search(r"filename=\x27style.css\x27\)\s*}}\?v=(\d+)", html)
           assert style_match, "Main stylesheet is not loaded"
           assert f"/static/style.css?v={style_match.group(1)}" in sw, "Main stylesheet is not precached at the same version as the page"
-          app_match = re.search(r"filename=\\x27app.js\\x27\\)\\s*}}\\?v=(\\d+)", html)
+          app_match = re.search(r"filename=\x27app.js\x27\)\s*}}\?v=(\d+)", html)
           assert app_match, "Main application module is not loaded"
           assert f"/static/app.js?v={app_match.group(1)}" in sw, "Main application module is not precached at the same version as the page"
           print("Book Studio, ChatGPT cover workflow, print safeguards, and UI sound assets are wired.")
