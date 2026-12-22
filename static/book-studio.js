@@ -29,11 +29,14 @@ async function render(){if(busy)return;busy=true;fail("");preview.innerHTML='<p 
 function printBook(){if(!doc){render();fail("انتظر اكتمال المعاينة ثم أعد الإخراج.");return}let w=window.open("","_blank");if(!w){fail("اسمح بالنوافذ المنبثقة ثم أعد المحاولة.");return}let pages=doc.all.map((p,i)=>{let sheet=p.sheet.cloneNode(true);if(i===doc.all.length-1){sheet.style.pageBreakAfter="auto";sheet.style.breakAfter="auto"}return sheet.outerHTML}).join(""),font="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap";w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(doc.title)+'</title><link rel="stylesheet" href="'+font+'"><style>'+doc.css+'@media screen{body{padding:10mm 0}}@media print{.book-sheet{margin:0!important;box-shadow:none!important}}</style></head><body>'+pages+'<script>window.addEventListener("load",async()=>{try{if(document.fonts&&document.fonts.ready)await document.fonts.ready}catch(e){}try{const images=Array.from(document.images);await Promise.all(images.map(img=>{if(img.decode)return img.decode();if(img.complete)return img.naturalWidth?Promise.resolve():Promise.reject(new Error("image"));return new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject})}));if(images.some(img=>!img.naturalWidth))throw new Error("image")}catch(e){document.body.textContent="تعذر تجهيز صورة الغلاف للطباعة. ارجع إلى الاستوديو وأعد استيراد الصورة ثم حاول مجدداً.";document.body.dir="rtl";document.body.style.cssText="font:18px sans-serif;padding:24px";return}setTimeout(()=>window.print(),350)});<\/script></body></html>');w.document.close();$("bookExportNote").textContent="في نافذة الطباعة اختر مقاس الورق نفسه، ومقياس ١٠٠٪، وهوامش بلا هوامش، وعطّل رؤوس وتذييلات المتصفح."}
 
 const coverButton=$("bookGenerateCover");
-let coverOptions=[],selectedCoverOption=null;
+let coverOptions=[],selectedCoverOption=null,generatedArtBrief="";
 function coverTypeClasses(option,title){const composition=option&&option.composition;const place=composition==="lower"?"top":composition==="upper"?"bottom":Array.from(title||"").length>30?"bottom":"top";const length=Array.from(title||"").length;const size=length>44?"long":length>24?"medium":"compact";return "book-cover-type-"+place+" book-cover-size-"+size;}
 function selectCoverOption(index){
  const option=coverOptions[index];if(!option)return;
  selectedCoverOption=option;generatedCover=option.image;coverSource="local";doc=null;
+ generatedArtBrief=[option.reading_description,option.visual_tension?"التوتر الفكري المستخرج: "+option.visual_tension:"",option.structural_treatment&&option.structural_treatment!=="توازن"?"الحركة البنيوية: "+option.structural_treatment:"","الاستعارة الرمزية المقترحة: "+option.motif+". "+option.concept].filter(Boolean).join("؛ ").slice(0,1200);
+ if($("bookArtBrief"))$("bookArtBrief").value=generatedArtBrief;
+ if($("bookArtStatus"))$("bookArtStatus").textContent="استُخرج التصور تلقائياً من المخطوطة. اختر لغة الصورة ثم انسخ الوصف أو افتح ChatGPT.";
  $("bookCoverImage").src=generatedCover;
  const layoutNames={centred:"تكوين متمركز",upper:"تكوين مرتفع",lower:"تكوين منخفض"};
  $("bookCoverConcept").textContent=(option.reading_label?option.reading_label+" — ":"")+option.reading_description+(option.visual_tension?" محور التوتر المستخرج: "+option.visual_tension+". ":" " )+(option.structural_treatment&&option.structural_treatment!=="توازن"?" المعالجة البنيوية: "+option.structural_treatment+". ":" " )+"الرمز: "+option.motif+"؛ "+option.concept+(layoutNames[option.composition]?" · "+layoutNames[option.composition]:"");
@@ -74,7 +77,7 @@ const artDirections={
 };
 function buildArtPrompt(){
  const brief=val("bookArtBrief");
- if(brief.length<24)throw Error("اكتب خلاصة فكرية موجزة لا تقل عن ٢٤ حرفاً حتى نبني وصفاً فنياً دقيقاً.");
+ if(brief.length<24)throw Error("حلّل المخطوطة أولاً عبر زر «حلّل المخطوطة واستخرج التصورات» حتى يستخلص الاستوديو جوهرها تلقائياً.");
  const direction=val("bookArtDirection")||"conceptual";
  return [
   "Create ONE exceptional, original, publication-quality artwork for a literary book cover. Generate the image itself now; do not respond with an explanation or a list of ideas.",
@@ -91,7 +94,7 @@ function copyArtPrompt(){
   const prompt=buildArtPrompt();
   artPromptField.value=prompt;artPromptField.hidden=false;
   if(navigator.clipboard&&navigator.clipboard.writeText){
-   navigator.clipboard.writeText(prompt).then(()=>{$("bookArtStatus").textContent="نُسخ الوصف الفني. افتح ChatGPT والصقه لتوليد الصورة؛ لم تُرسل المخطوطة أو الخلاصة تلقائياً."}).catch(()=>{artPromptField.focus();artPromptField.select();$("bookArtStatus").textContent="حدّد الوصف الظاهر وانسخه يدوياً، ثم الصقه في ChatGPT."});
+   navigator.clipboard.writeText(prompt).then(()=>{$("bookArtStatus").textContent="نُسخ الوصف الفني المستخلص تلقائياً من المخطوطة. افتح ChatGPT والصقه لتوليد الصورة؛ لم تُرسل المخطوطة نفسها."}).catch(()=>{artPromptField.focus();artPromptField.select();$("bookArtStatus").textContent="حدّد الوصف الظاهر وانسخه يدوياً، ثم الصقه في ChatGPT."});
   }else{artPromptField.focus();artPromptField.select();$("bookArtStatus").textContent="حدّد الوصف الظاهر وانسخه يدوياً، ثم الصقه في ChatGPT."}
  }catch(e){$("bookArtStatus").textContent=e.message;return false}
  return true;
@@ -111,7 +114,7 @@ if(artOpenButton)artOpenButton.addEventListener("click",()=>{
   return;
  }
  navigator.clipboard.writeText(prompt).then(()=>{
-  $("bookArtStatus").textContent="نُسخ الوصف الفني بنجاح. فُتحت صفحة ChatGPT؛ الصقه هناك لتوليد الصورة.";
+  $("bookArtStatus").textContent="نُسخ الوصف الفني المستخلص من المخطوطة. فُتحت صفحة ChatGPT؛ الصقه هناك لتوليد الصورة.";
   opened.location.replace("https://chatgpt.com/");
  }).catch(()=>{
   opened.close();artPromptField.focus();artPromptField.select();
