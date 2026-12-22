@@ -136,3 +136,35 @@ def test_semantic_trace_is_absent_when_no_opposition_is_detected():
     from literary_cover_engine import create_literary_cover
     result = create_literary_cover("هذا نص تأملي هادئ يتحدث عن تفاصيل يومية ومشاهد عابرة. " * 8)
     assert result["visual_tension"] == ""
+
+
+
+def test_structural_treatment_changes_the_central_motif_geometry():
+    from literary_cover_engine import create_literary_cover
+    split = ("تتكرر الحقيقة والوهم والحضور والغياب في صراع الوعي. " * 10)
+    compressed = ("يتكرر الصمت والكلام والحياة والموت في النص. " * 10)
+    first = create_literary_cover(split, title="اختبار", motif_id="mirror")
+    second = create_literary_cover(compressed, title="اختبار", motif_id="mirror")
+    first_svg = base64.b64decode(first["data_uri"].split(",", 1)[1]).decode("utf-8")
+    second_svg = base64.b64decode(second["data_uri"].split(",", 1)[1]).decode("utf-8")
+    assert first["structural_treatment"] == "انشطار"
+    assert second["structural_treatment"] == "انضغاط"
+    assert first_svg != second_svg
+    assert "skewX(" in first_svg and "scale(" in first_svg
+    assert "الحقيقة والوهم" not in first_svg
+    assert "تتكرر" not in first_svg
+
+
+def test_structural_treatment_is_bounded_and_deterministic():
+    from literary_cover_engine import _sample_sections, _structural_deformation
+    manuscript = ("تتنازع الحرية والقيد في الداخل والخارج. " * 12)
+    first = _structural_deformation(_sample_sections(manuscript))
+    second = _structural_deformation(_sample_sections(manuscript))
+    assert first == second
+    sx, sy, skew, dx, dy, label = first
+    assert .85 <= sx <= 1.15
+    assert .9 <= sy <= 1.15
+    assert -3 <= skew <= 3
+    assert -20 <= dx <= 25
+    assert -20 <= dy <= 15
+    assert label in {"انشطار", "انفتاح", "امتداد", "انضغاط", "توازن"}
