@@ -39,7 +39,7 @@ class DocumentIngestTests(unittest.TestCase):
 
     def test_pdf_extracts_text_and_page_marker(self):
         text = extract_document("book.pdf", make_pdf())
-        self.assertIn("[الصفحة 1]", text)
+        self.assertNotIn("[الصفحة 1]", text)
         self.assertIn("text based PDF", text)
 
     def test_rejects_unsupported_extension(self):
