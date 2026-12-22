@@ -155,7 +155,37 @@ def _reading_visual_layer(role_id: str) -> str:
     }
     return layers.get(role_id, "")
 
+
+def _semantic_trace(sections: tuple[str, str, str]) -> tuple[str, str]:
+    """Map the strongest recurring semantic opposition to a fixed, safe SVG trace."""
+    pairs = (
+        ("داخل", "خارج", "الداخل والخارج", "M500 250 C420 420 580 580 500 850", "M300 520 H700"),
+        ("حقيقة", "وهم", "الحقيقة والوهم", "M330 300 C650 460 350 650 670 900", "M500 260 V900"),
+        ("حرية", "قيد", "الحرية والقيد", "M280 820 C390 700 610 420 720 300", "M280 300 C390 420 610 700 720 820"),
+        ("ذاكرة", "نسيان", "الذاكرة والنسيان", "M300 420 C420 300 580 300 700 420", "M300 680 C420 800 580 800 700 680"),
+        ("حياة", "موت", "الحياة والموت", "M500 250 C700 420 300 650 500 900", "M320 570 H680"),
+        ("حضور", "غياب", "الحضور والغياب", "M300 300 C520 420 480 650 700 850", "M700 300 C480 420 520 650 300 850"),
+        ("اصل", "قطيعة", "الأصل والقطيعة", "M500 250 C500 420 420 480 500 570", "M500 590 C580 690 500 760 500 900"),
+        ("صمت", "كلام", "الصمت والكلام", "M300 500 C420 400 580 400 700 500", "M300 650 C420 750 580 750 700 650"),
+    )
+    joined = " ".join(sections)
+    ranked = []
+    for left, right, label, path_a, path_b in pairs:
+        a = min(joined.count(_normalise(left)), 8)
+        b = min(joined.count(_normalise(right)), 8)
+        score = min(a, b) * 3 + min(a + b, 8) * 0.2
+        ranked.append((score, label, path_a, path_b))
+    ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    score, label, path_a, path_b = ranked[0]
+    if score <= 0:
+        return "", ""
+    trace = '<g fill="none" stroke="#51483b" stroke-width="1.35" opacity=".34"><path d="' + path_a + '"/><path d="' + path_b + '" stroke-dasharray="3 8"/><circle cx="500" cy="575" r="9" stroke-width=".8"/><circle cx="500" cy="575" r="2" fill="#51483b" stroke="none"/></g>'
+    return trace, label
+
+
 def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None, reading_role: str | None = None) -> dict:
+    sections = _sample_sections(manuscript)
+    semantic_trace, visual_tension = _semantic_trace(sections)
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
     motif = next((item for item in _MOTIFS if item["id"] == motif_id), None) if motif_id else None
@@ -225,6 +255,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 {engraving}
 {composition_marks}
 {_reading_visual_layer(reading_role or "")}
+{semantic_trace}
 <g fill="none" stroke="#39342c" stroke-width="1.15" opacity=".48">
  <path d="M155 1040 C280 1000 370 1055 500 1030 S720 1000 845 1045"/>
  <path d="M185 1060 C320 1025 405 1080 500 1055 S700 1030 815 1065"/>
@@ -245,6 +276,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
         "sampled": len(manuscript) > 40000,
         "composition": layout_id,
         "reading_role": reading_role or "",
+        "visual_tension": visual_tension,
     }
 
 
