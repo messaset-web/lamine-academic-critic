@@ -146,7 +146,16 @@ def _choose_motif(manuscript: str, title: str, genre: str) -> dict:
     return chosen
 
 
-def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None) -> dict:
+def _reading_visual_layer(role_id: str) -> str:
+    """A restrained visual grammar that makes each interpretive lens visible."""
+    layers = {
+        "core": """<g fill="none" stroke="#766b59" opacity=".42"><ellipse cx="500" cy="560" rx="205" ry="270" stroke-width="1.1"/><ellipse cx="500" cy="560" rx="188" ry="250" stroke-width=".55" stroke-dasharray="1 8"/><path d="M500 245 V315 M500 805 V875 M300 560 H355 M645 560 H700" stroke-width="1"/></g>""",
+        "tension": """<g fill="none" stroke="#51483b" opacity=".48" stroke-width="1.15"><path d="M245 360 C365 420 405 505 500 560 C595 615 635 700 755 760"/><path d="M755 360 C635 420 595 505 500 560 C405 615 365 700 245 760"/><path d="M455 535 L500 560 L545 535 M455 585 L500 560 L545 585" stroke-width=".8"/><path d="M280 335 L720 785 M720 335 L280 785" stroke-dasharray="2 10" opacity=".48"/></g>""",
+        "counter": """<g fill="none" stroke="#766b59" opacity=".5"><path d="M535 205 C735 245 805 425 770 630 C740 815 635 930 535 930" stroke-width="1.2"/><path d="M565 230 C755 275 825 455 790 655 C760 835 665 945 565 945" stroke-width=".55" stroke-dasharray="3 9"/><path d="M210 760 C315 700 375 705 455 750 M545 370 C625 325 690 330 790 390" stroke-width="1"/></g>""",
+    }
+    return layers.get(role_id, "")
+
+def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None, reading_role: str | None = None) -> dict:
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
     motif = next((item for item in _MOTIFS if item["id"] == motif_id), None) if motif_id else None
@@ -215,6 +224,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 </g>
 {engraving}
 {composition_marks}
+{_reading_visual_layer(reading_role or "")}
 <g fill="none" stroke="#39342c" stroke-width="1.15" opacity=".48">
  <path d="M155 1040 C280 1000 370 1055 500 1030 S720 1000 845 1045"/>
  <path d="M185 1060 C320 1025 405 1080 500 1055 S700 1030 815 1065"/>
@@ -234,6 +244,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
         "concept": motif["concept"],
         "sampled": len(manuscript) > 40000,
         "composition": layout_id,
+        "reading_role": reading_role or "",
     }
 
 
@@ -277,7 +288,7 @@ def create_literary_cover_options(manuscript: str, title: str = "", genre: str =
         ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
         motif = ranked[0][2]
         remaining.remove(motif)
-        rendered = create_literary_cover(manuscript, title, genre, motif_id=motif["id"], composition_id=chosen_layouts[index])
+        rendered = create_literary_cover(manuscript, title, genre, motif_id=motif["id"], composition_id=chosen_layouts[index], reading_role=role["id"])
         rendered["reading_role"] = role["id"]
         rendered["reading_label"] = role["label"]
         rendered["reading_description"] = role["description"]
