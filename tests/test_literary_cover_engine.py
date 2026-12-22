@@ -90,3 +90,19 @@ def test_title_signal_can_strengthen_a_motif_without_changing_source_text():
     plain_score = _motif_score(mirror, sections, "", "")
     title_score = _motif_score(mirror, sections, "مرآة الذات", "")
     assert title_score > plain_score
+
+
+
+def test_cover_options_have_three_distinct_interpretive_lenses():
+    from literary_cover_engine import create_literary_cover_options
+    manuscript = (
+        "بين الداخل والخارج تتنازع الذاكرة والنسيان، ويختبئ الظاهر خلف قناع من الصمت. "
+        "يسأل النص عن الحقيقة والوهم والحرية والقيد، وعن المعنى الذي لا يظهر كاملاً. "
+    ) * 10
+    first = create_literary_cover_options(manuscript, title="مرآة المعنى")
+    second = create_literary_cover_options(manuscript, title="مرآة المعنى")
+    assert [item["reading_role"] for item in first] == ["core", "tension", "counter"]
+    assert len({item["reading_label"] for item in first}) == 3
+    assert all(item["reading_description"] for item in first)
+    assert [item["motif"] for item in first] == [item["motif"] for item in second]
+    assert [item["data_uri"] for item in first] == [item["data_uri"] for item in second]
