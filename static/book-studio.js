@@ -34,7 +34,8 @@ function selectCoverOption(index){
  const option=coverOptions[index];if(!option)return;
  generatedCover=option.image;doc=null;
  $("bookCoverImage").src=generatedCover;
- const layoutNames={centred:"تكوين متمركز",upper:"تكوين مرتفع",lower:"تكوين منخفض"};\n $("bookCoverConcept").textContent=option.concept+" · الرمز: "+option.motif+(layoutNames[option.composition]?" · "+layoutNames[option.composition]:"");
+ const layoutNames={centred:"تكوين متمركز",upper:"تكوين مرتفع",lower:"تكوين منخفض"};
+ $("bookCoverConcept").textContent=option.concept+" · الرمز: "+option.motif+(layoutNames[option.composition]?" · "+layoutNames[option.composition]:"");
  $("bookCoverResult").classList.remove("hidden");
  $("bookCoverChoices").querySelectorAll("[data-cover-choice]").forEach((button,i)=>button.classList.toggle("selected",i===index));
  $("bookCoverStatus").textContent="اخترت التصور "+(index+1).toLocaleString("ar")+"؛ يمكنك اختيار تصور آخر قبل الطباعة.";
