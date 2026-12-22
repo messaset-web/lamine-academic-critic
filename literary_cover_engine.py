@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import html
 import re
 import unicodedata
 
@@ -128,7 +127,21 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
     motif = motif or _choose_motif(manuscript, title, genre)
     digest = hashlib.sha256((manuscript[:3000] + title).encode("utf-8")).digest()
     rotation = (int.from_bytes(digest[3:5], "big") % 9) - 4
-    scale = 0.94 + (digest[5] % 10) / 100
+    scale = 0.91 + (digest[5] % 13) / 100
+    # A restrained layout system changes the visual centre and negative space
+    # without moving the symbolic drawing outside the printable cover area.
+    layout_index = digest[7] % 3
+    layouts = (
+        ("centred", 0, 0, "M190 250 C330 190 670 190 810 250"),
+        ("upper", -18, -62, "M170 1120 C340 1060 660 1060 830 1120"),
+        ("lower", 22, 68, "M170 300 C340 360 660 360 830 300"),
+    )
+    layout_id, offset_x, offset_y, contour_path = layouts[layout_index]
+    composition_marks = f\'''<g fill="none" stroke="#766b59" stroke-width="1.05" opacity=".32">
+      <path d="{contour_path}"/>
+      <path d="M210 1210 C360 1165 640 1165 790 1210" stroke-dasharray="2 9"/>
+      <path d="M245 190 V{300 + layout_index * 24} M755 190 V{300 + layout_index * 24}" opacity=".42"/>
+    </g>\'''
     # Distinct engraved treatments are selected by motif family.
     engraving = {
         "window": """
@@ -171,10 +184,11 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 <rect width="1000" height="1500" fill="#f1eadb"/>
 <rect width="1000" height="1500" filter="url(#paper)" opacity=".5"/>
 <rect width="1000" height="1500" fill="url(#grain)" opacity=".34"/>
-<g transform="translate(500 750) rotate({rotation}) scale({scale}) translate(-500 -750)" fill="none" stroke="#24221e" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate({500 + offset_x} {750 + offset_y}) rotate({rotation}) scale({scale}) translate(-500 -750)" fill="none" stroke="#24221e" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round">
 {motif["paths"]}
 </g>
 {engraving}
+{composition_marks}
 <g fill="none" stroke="#39342c" stroke-width="1.15" opacity=".48">
  <path d="M155 1040 C280 1000 370 1055 500 1030 S720 1000 845 1045"/>
  <path d="M185 1060 C320 1025 405 1080 500 1055 S700 1030 815 1065"/>
