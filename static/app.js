@@ -1241,7 +1241,7 @@ document.addEventListener("pointerdown", (event) => {
     });
   };
   const enhance = (select) => {
-    if (select.closest(".book-studio")) return;
+    // Book Studio uses this same accessible portal menu; native OS popups cannot be themed consistently.
     if (select.dataset.customSelectReady === "true") return;
     select.dataset.customSelectReady = "true";
     const wrap = document.createElement("div");
@@ -1344,4 +1344,7 @@ document.addEventListener("pointerdown", (event) => {
   document.addEventListener("keydown",(event) => {
     if (event.key === "Escape") closeAll();
   });
+  // Close fixed menus before their trigger moves, avoiding detached-looking overlays.
+  window.addEventListener("scroll", () => closeAll(), {passive:true});
+  window.addEventListener("resize", () => closeAll(), {passive:true});
 })();
