@@ -1,4 +1,4 @@
-from literary_cover_engine import create_literary_cover
+import base64\nimport xml.etree.ElementTree as ET\n\nfrom literary_cover_engine import create_literary_cover
 
 
 def test_cover_is_self_contained_svg_and_excludes_manuscript_text():
@@ -32,3 +32,14 @@ def test_cover_options_are_three_distinct_motifs():
     assert len(options) == 3
     assert len({item["motif"] for item in options}) == 3
     assert all(item["data_uri"].startswith("data:image/svg+xml;base64,") for item in options)
+
+
+def test_generated_cover_svg_is_well_formed_and_contains_engraving():
+    from literary_cover_engine import create_literary_cover
+    manuscript = ("تتكرر النافذة والزجاج والانعكاس في هذا النص عن العزلة. " * 12)
+    result = create_literary_cover(manuscript, title="اختبار", motif_id="window")
+    svg = base64.b64decode(result["data_uri"].split(",", 1)[1]).decode("utf-8")
+    root = ET.fromstring(svg)
+    assert root.tag.endswith("svg")
+    assert "M585 600" in svg
+    assert "M105 110 H895" in svg
