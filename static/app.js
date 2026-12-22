@@ -1229,7 +1229,7 @@ document.addEventListener("pointerdown", (event) => {
   const closeAll = (except) => {
     document.querySelectorAll(".custom-select-wrap.is-open").forEach((wrap) => {
       if (wrap === except) return;
-      wrap.classList.remove("is-open");
+      wrap.classList.remove("is-open","is-above");
       const trigger = wrap.querySelector(".custom-select-trigger");
       const menu = wrap.querySelector(".custom-select-menu");
       trigger?.setAttribute("aria-expanded","false");
@@ -1286,9 +1286,17 @@ document.addEventListener("pointerdown", (event) => {
     const open = () => {
       closeAll(wrap);
       rebuild();
-      wrap.classList.add("is-open");
       menu.hidden = false;
+      wrap.classList.add("is-open");
+      wrap.classList.remove("is-above");
       trigger.setAttribute("aria-expanded","true");
+      const rect = trigger.getBoundingClientRect();
+      const roomBelow = window.innerHeight - rect.bottom;
+      const roomAbove = rect.top;
+      const menuHeight = Math.min(menu.scrollHeight, Math.round(window.innerHeight * 0.52));
+      if (roomBelow < menuHeight + 24 && roomAbove > roomBelow) {
+        wrap.classList.add("is-above");
+      }
       const active = menu.querySelector('[aria-selected="true"]');
       active?.scrollIntoView({block:"nearest"});
     };
