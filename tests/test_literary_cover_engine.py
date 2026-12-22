@@ -73,3 +73,20 @@ def test_composition_layout_is_deterministic_and_reported():
     assert first["composition"] in {"centred", "upper", "lower"}
     assert first["composition"] == second["composition"]
     assert first["data_uri"] == second["data_uri"]
+
+
+
+def test_arabic_normalisation_ignores_diacritics_and_alef_variants():
+    from literary_cover_engine import _normalise
+    assert _normalise("إِنْعِكَاس") == _normalise("انعكاس")
+    assert _normalise("آثار") == _normalise("اثار")
+
+
+def test_title_signal_can_strengthen_a_motif_without_changing_source_text():
+    from literary_cover_engine import _motif_score, _sample_sections, _MOTIFS
+    manuscript = "هذا نص طويل يتناول الذات والوعي والشك والحقيقة. " * 8
+    sections = _sample_sections(manuscript)
+    mirror = next(item for item in _MOTIFS if item["id"] == "mirror")
+    plain_score = _motif_score(mirror, sections, "", "")
+    title_score = _motif_score(mirror, sections, "مرآة الذات", "")
+    assert title_score > plain_score
