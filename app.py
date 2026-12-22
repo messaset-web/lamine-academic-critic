@@ -533,8 +533,8 @@ def generate_literary_cover():
                         image_data, mime_type = block["data"], block.get("mime_type") or mime_type
                         break
                 if image_data: break
-        if not image_data or not str(mime_type).startswith("image/"):
-            return jsonify({"error": "انتهى الطلب دون صورة قابلة للاستخدام. لم نعتمد أي غلاف."}), 502
+        if mime_type not in {"image/png", "image/jpeg", "image/webp"} or not image_data or len(image_data) > 15_000_000:
+            return jsonify({"error": "أعادت الخدمة صورة غير مدعومة أو أكبر من الحد الآمن. لم نعتمد أي غلاف."}), 502
         return jsonify({"image": "data:" + mime_type + ";base64," + image_data, "model": model, "sampled": len(manuscript) > limit})
     except requests.Timeout:
         return jsonify({"error": "استغرق توليد الصورة وقتاً أطول من المتوقع. لم نكرر الطلب تلقائياً."}), 504
