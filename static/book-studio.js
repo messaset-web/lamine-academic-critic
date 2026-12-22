@@ -29,22 +29,41 @@ async function render(){if(busy)return;busy=true;fail("");preview.innerHTML='<p 
 function printBook(){if(!doc){render();fail("انتظر اكتمال المعاينة ثم أعد الإخراج.");return}let w=window.open("","_blank");if(!w){fail("اسمح بالنوافذ المنبثقة ثم أعد المحاولة.");return}let pages=doc.all.map((p,i)=>{let sheet=p.sheet.cloneNode(true);if(i===doc.all.length-1){sheet.style.pageBreakAfter="auto";sheet.style.breakAfter="auto"}return sheet.outerHTML}).join(""),font="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap";w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(doc.title)+'</title><link rel="stylesheet" href="'+font+'"><style>'+doc.css+'@media screen{body{padding:10mm 0}}@media print{.book-sheet{margin:0!important;box-shadow:none!important}}</style></head><body>'+pages+'<script>window.addEventListener("load",async()=>{try{await document.fonts.ready}catch(e){}setTimeout(()=>window.print(),500)});<\/script></body></html>');w.document.close();$("bookExportNote").textContent="في نافذة الطباعة اختر مقاس الورق نفسه، ومقياس ١٠٠٪، وهوامش بلا هوامش، وعطّل رؤوس وتذييلات المتصفح."}
 
 const coverButton=$("bookGenerateCover");
+let coverOptions=[];
+function selectCoverOption(index){
+ const option=coverOptions[index];if(!option)return;
+ generatedCover=option.image;doc=null;
+ $("bookCoverImage").src=generatedCover;
+ $("bookCoverConcept").textContent=option.concept+" · الرمز: "+option.motif;
+ $("bookCoverResult").classList.remove("hidden");
+ $("bookCoverChoices").querySelectorAll("[data-cover-choice]").forEach((button,i)=>button.classList.toggle("selected",i===index));
+ $("bookCoverStatus").textContent="اخترت التصور "+(index+1).toLocaleString("ar")+"؛ يمكنك اختيار تصور آخر قبل الطباعة.";
+}
 if(coverButton)coverButton.addEventListener("click",async()=>{
  const manuscript=txt();
- if(manuscript.trim().length<120){$("bookCoverStatus").textContent="أضف جزءاً كافياً من المخطوطة حتى نستخرج منها رمزاً بصرياً.";return}
+ if(manuscript.trim().length<120){$("bookCoverStatus").textContent="أضف جزءاً كافياً من المخطوطة حتى نستخرج منها رموزاً بصرية.";return}
  if(!val("bookTitle")){$("bookCoverStatus").textContent="أدخل عنوان الكتاب أولاً.";return}
- coverButton.disabled=true;$("bookCoverStatus").textContent="يجري تحليل المقاطع وبناء الاستعارة البصرية...";
+ coverButton.disabled=true;$("bookCoverChoices").classList.add("hidden");$("bookCoverResult").classList.add("hidden");
+ $("bookCoverStatus").textContent="يجري فحص المخطوطة وترتيب ثلاثة اتجاهات رمزية مختلفة...";
  try{
   const response=await fetch("/api/generate-literary-cover",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({manuscript,title:val("bookTitle"),author:val("bookAuthor"),subtitle:val("bookSubtitle"),genre:val("bookGenre")})});
-  const result=await response.json();if(!response.ok)throw Error(result.error||"تعذر توليد الغلاف.");
-  if(!result.image||!/^data:image\/svg\+xml;base64,/i.test(result.image))throw Error("لم يصل رسم متجهي صالح من المخرج الفني.");
-  generatedCover=result.image;doc=null;$("bookCoverImage").src=generatedCover;$("bookCoverResult").classList.remove("hidden");
-  $("bookCoverStatus").textContent="التصور: "+(result.concept||result.motif||"استعارة بصرية")+". راجع الرسم، ويمكنك إزالته قبل الإخراج.";
+  const result=await response.json();if(!response.ok)throw Error(result.error||"تعذر بناء التصورات الفنية.");
+  if(!Array.isArray(result.options)||result.options.length!==3||result.options.some(item=>!item.image||!/^data:image\/svg\+xml;base64,/i.test(item.image)))throw Error("لم تصل التصورات المتجهية الثلاثة بصورة سليمة.");
+  coverOptions=result.options;
+  const choices=$("bookCoverChoices");choices.replaceChildren();
+  coverOptions.forEach((option,index)=>{
+   const button=document.createElement("button");button.type="button";button.className="book-cover-choice";button.dataset.coverChoice=String(index);
+   const image=document.createElement("img");image.src=option.image;image.alt="التصور الفني "+(index+1).toLocaleString("ar");
+   const title=document.createElement("strong");title.textContent=option.motif;
+   const note=document.createElement("span");note.textContent=option.concept;
+   button.append(image,title,note);button.addEventListener("click",()=>selectCoverOption(index));choices.append(button);
+  });
+  choices.classList.remove("hidden");selectCoverOption(0);
  }catch(e){$("bookCoverStatus").textContent=e.message}
  finally{coverButton.disabled=false}
 });
 const removeCover=$("bookCoverRemove");
-if(removeCover)removeCover.addEventListener("click",()=>{generatedCover="";doc=null;$("bookCoverImage").removeAttribute("src");$("bookCoverResult").classList.add("hidden");$("bookCoverStatus").textContent="أُزيل التصور الفني؛ سيستخدم الاستوديو الغلاف الطباعي البسيط."});
+if(removeCover)removeCover.addEventListener("click",()=>{generatedCover="";coverOptions=[];doc=null;$("bookCoverImage").removeAttribute("src");$("bookCoverResult").classList.add("hidden");$("bookCoverChoices").classList.add("hidden");$("bookCoverStatus").textContent="أُزيل الرسم الفني؛ سيستخدم الاستوديو الغلاف الطباعي البسيط."});
 
 input.addEventListener("input",()=>{count();doc=null;if(generatedCover){generatedCover="";$("bookCoverResult").classList.add("hidden");$("bookCoverStatus").textContent="تغيّرت المخطوطة؛ أعد توليد الغلاف ليعكس النسخة الحالية."}});
 ["bookTitle","bookAuthor","bookSubtitle","bookPublisher","bookYear","bookGenre","bookSize","bookFont","bookFontSize","bookLeading","bookPaper","bookCover","bookMargins","bookTextAlign","bookIndent","bookNumbering","bookToc","bookRunningHeader","bookDedication","bookIntro"].forEach(id=>{if($(id)){$(id).addEventListener("change",()=>{doc=null;if(["bookTitle","bookAuthor","bookSubtitle","bookGenre"].includes(id)&&generatedCover){generatedCover="";$("bookCoverResult").classList.add("hidden");$("bookCoverStatus").textContent="تغيّرت بيانات الكتاب؛ أعد توليد الغلاف ليعكسها."}if(step===4)render()});$(id).addEventListener("input",()=>doc=null)}});
