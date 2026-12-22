@@ -1261,7 +1261,8 @@ document.addEventListener("pointerdown", (event) => {
     menu.className = "custom-select-menu";
     menu.setAttribute("role","listbox");
     menu.hidden = true;
-    wrap.append(trigger,menu);\n    wrap.__customSelectMenu = menu;
+    wrap.append(trigger,menu);
+    wrap.__customSelectMenu = menu;
     const selectedText = () => {
       const option = select.options[select.selectedIndex];
       return option ? option.textContent.trim() : "اختر قيمة";
@@ -1337,7 +1338,7 @@ document.addEventListener("pointerdown", (event) => {
   };
   selectNodes.forEach(enhance);
   document.addEventListener("pointerdown",(event) => {
-    if (!event.target.closest(".custom-select-wrap")) closeAll();
+    if (!event.target.closest(".custom-select-wrap") && !event.target.closest(".custom-select-menu")) closeAll();
   });
   document.addEventListener("keydown",(event) => {
     if (event.key === "Escape") closeAll();
