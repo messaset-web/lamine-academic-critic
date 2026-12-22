@@ -146,7 +146,7 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .book-preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:14px;direction:rtl;align-items:start}
 .book-preview-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;border:1px solid #b99a68;border-radius:8px;padding:7px;background:#102f30;color:#f3e7cf;cursor:pointer;text-align:center;overflow:hidden}
 .book-preview-card>span{display:block;padding:7px 2px 2px;font-size:10px}
-.book-preview-sheet{width:100%!important;height:auto!important;aspect-ratio:148/210;margin:0!important;box-shadow:0 2px 8px #0005!important;overflow:hidden!important}
+.book-preview-sheet{width:100%!important;height:auto!important;margin:0!important;box-shadow:0 2px 8px #0005!important;overflow:hidden!important}
 .book-preview-sheet .book-sheet-inner{padding:9% 8% 10% 11%!important}.book-preview-sheet .book-content{padding-top:5%!important;padding-bottom:4%!important}
 .book-preview-sheet .book-content p{font-size:clamp(6px,1.65vw,9px)!important;line-height:1.72!important;margin-bottom:4px!important;letter-spacing:0!important}
 .book-preview-sheet .book-content h2{font-size:clamp(7px,1.7vw,12px)!important;margin-bottom:8px!important;padding-bottom:4px!important}
