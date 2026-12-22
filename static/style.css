@@ -661,3 +661,21 @@ body::after{
   .book-option-check{min-height:48px;font-size:13px}
   .book-steps .book-step{min-height:48px;font-size:12px}
 }
+
+
+/* Keep the active book selector above later fields inside the same grid stage. */
+.book-fields:has(.custom-select-wrap.is-open){
+  position:relative;
+  z-index:1002;
+}
+.book-fields .custom-select-wrap.is-open{
+  z-index:1003;
+}
+.book-fields .custom-select-wrap.is-open .custom-select-menu{
+  z-index:1004;
+}
+@media(max-width:620px){
+  .book-fields:has(.custom-select-wrap.is-open){
+    isolation:isolate;
+  }
+}
