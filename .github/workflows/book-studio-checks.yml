@@ -53,5 +53,23 @@ jobs:
           assert "/static/ui-sounds.js?v=1" in sw, "UI sound module is not precached"
           assert 'id="soundToggle"' in html, "UI sound toggle is missing"
           assert "AudioContext" in sound_js and "lamine-ui-sounds" in sound_js, "UI sound engine or preference persistence is missing"
-          print("Book Studio and UI sound assets are wired.")
+          cover_controls = ["bookArtBrief", "bookArtDirection", "bookArtCopyPrompt", "bookArtOpenChatGPT", "bookArtImport", "bookArtImageFile", "bookArtStatus"]
+          missing_cover_controls = [item for item in cover_controls if f'id="{item}"' not in html]
+          assert not missing_cover_controls, f"Missing ChatGPT cover controls: {missing_cover_controls}"
+          prompt_start = js.index("function buildArtPrompt()")
+          prompt_end = js.index("function copyArtPrompt()", prompt_start)
+          prompt_builder = js[prompt_start:prompt_end]
+          assert 'val("bookArtBrief")' in prompt_builder and "THE BOOK'S CORE:" in prompt_builder, "Cover prompt must use the explicit creative brief"
+          assert "txt()" not in prompt_builder and "manuscript" not in prompt_builder, "The manuscript must not enter the ChatGPT prompt builder"
+          assert 'coverSource==="imported"' in js, "Imported artwork must be preserved when manuscript text changes"
+          assert "file.size>15*1024*1024" in js, "Imported artwork size guard is missing"
+          assert "probe.naturalWidth<900||probe.naturalHeight<1350" in js, "Imported artwork resolution guard is missing"
+          assert "ratio<0.62||ratio>0.78" in js, "Imported artwork aspect-ratio guard is missing"
+          assert "probe.naturalWidth*probe.naturalHeight>12000000" in js, "Imported artwork pixel-count guard is missing"
+          assert "await img.decode()" in js, "Print export must wait for cover image decoding"
+          assert "book-cover-art-type.book-cover-type-top" in js and "book-cover-art-type.book-cover-type-bottom" in js, "Print cover title placement styles are missing"
+          style_match = re.search(r"filename=\\x27style.css\\x27\\)\\s*}}\\?v=(\\d+)", html)
+          assert style_match, "Main stylesheet is not loaded"
+          assert f"/static/style.css?v={style_match.group(1)}" in sw, "Main stylesheet is not precached at the same version as the page"
+          print("Book Studio, ChatGPT cover workflow, print safeguards, and UI sound assets are wired.")
           PY
