@@ -121,3 +121,18 @@ def test_reading_roles_change_the_actual_visual_language_not_only_the_label():
     assert "M535 205 C735 245" in svg_by_role["counter"]
     assert len(set(svg_by_role.values())) == 3
     assert all(item["reading_role"] in {"core", "tension", "counter"} for item in options)
+
+
+def test_semantic_opposition_changes_artwork_and_is_reported_safely():
+    from literary_cover_engine import create_literary_cover
+    manuscript = ("تتنازع الحقيقة والوهم في الوعي، وتعود الحقيقة أمام الوهم في كل فصل. " * 8)
+    result = create_literary_cover(manuscript, title="اختبار")
+    svg = base64.b64decode(result["data_uri"].split(",", 1)[1]).decode("utf-8")
+    assert result["visual_tension"] == "الحقيقة والوهم"
+    assert "M330 300 C650 460 350 650 670 900" in svg
+    assert "الحقيقة والوهم" not in svg
+
+def test_semantic_trace_is_absent_when_no_opposition_is_detected():
+    from literary_cover_engine import create_literary_cover
+    result = create_literary_cover("هذا نص تأملي هادئ يتحدث عن تفاصيل يومية ومشاهد عابرة. " * 8)
+    assert result["visual_tension"] == ""
