@@ -68,7 +68,7 @@ jobs:
           assert "probe.naturalWidth*probe.naturalHeight>12000000" in js, "Imported artwork pixel-count guard is missing"
           assert "await img.decode()" in js, "Print export must wait for cover image decoding"
           assert "book-cover-art-type.book-cover-type-top" in js and "book-cover-art-type.book-cover-type-bottom" in js, "Print cover title placement styles are missing"
-          style_match = re.search(r"filename=\\x27style.css\\x27\\)\\s*}}\\?v=(\\d+)", html)
+          style_match = re.search(r"filename=\x27style.css\x27\)\s*}}\?v=(\d+)", html)
           assert style_match, "Main stylesheet is not loaded"
           assert f"/static/style.css?v={style_match.group(1)}" in sw, "Main stylesheet is not precached at the same version as the page"
           print("Book Studio, ChatGPT cover workflow, print safeguards, and UI sound assets are wired.")
