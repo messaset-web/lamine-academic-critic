@@ -35,6 +35,7 @@ def test_cover_options_are_three_distinct_motifs():
     assert len(options) == 3
     assert len({item["motif"] for item in options}) == 3
     assert len({item["data_uri"] for item in options}) == 3
+    assert {item["composition"] for item in options} == {"centred", "upper", "lower"}
     assert all(item["data_uri"].startswith("data:image/svg+xml;base64,") for item in options)
 
 
