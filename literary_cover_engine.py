@@ -146,14 +146,24 @@ def _choose_motif(manuscript: str, title: str, genre: str) -> dict:
     return chosen
 
 
-def _reading_visual_layer(role_id: str) -> str:
-    """A restrained visual grammar that makes each interpretive lens visible."""
+def _reading_visual_layer(role_id: str, motif_id: str = "") -> str:
+    """Give each reading lens a motif-aware focal grammar, not just a generic overlay."""
     layers = {
         "core": """<g fill="none" stroke="#766b59" opacity=".42"><ellipse cx="500" cy="560" rx="205" ry="270" stroke-width="1.1"/><ellipse cx="500" cy="560" rx="188" ry="250" stroke-width=".55" stroke-dasharray="1 8"/><path d="M500 245 V315 M500 805 V875 M300 560 H355 M645 560 H700" stroke-width="1"/></g>""",
         "tension": """<g fill="none" stroke="#51483b" opacity=".48" stroke-width="1.15"><path d="M245 360 C365 420 405 505 500 560 C595 615 635 700 755 760"/><path d="M755 360 C635 420 595 505 500 560 C405 615 365 700 245 760"/><path d="M455 535 L500 560 L545 535 M455 585 L500 560 L545 585" stroke-width=".8"/><path d="M280 335 L720 785 M720 335 L280 785" stroke-dasharray="2 10" opacity=".48"/></g>""",
         "counter": """<g fill="none" stroke="#766b59" opacity=".5"><path d="M535 205 C735 245 805 425 770 630 C740 815 635 930 535 930" stroke-width="1.2"/><path d="M565 230 C755 275 825 455 790 655 C760 835 665 945 565 945" stroke-width=".55" stroke-dasharray="3 9"/><path d="M210 760 C315 700 375 705 455 750 M545 370 C625 325 690 330 790 390" stroke-width="1"/></g>""",
     }
-    return layers.get(role_id, "")
+    anchors = {"window": (610, 610), "roots": (500, 620), "vessel": (500, 560), "threshold": (500, 550), "mirror": (500, 560), "seed": (500, 500)}
+    cx, cy = anchors.get(motif_id, (500, 560))
+    if role_id == "core":
+        focal = """<g fill="none" stroke="#51483b" opacity=".34"><ellipse cx="{x}" cy="{y}" rx="82" ry="112" stroke-width=".8"/><ellipse cx="{x}" cy="{y}" rx="68" ry="96" stroke-width=".45" stroke-dasharray="1 6"/><circle cx="{x}" cy="{y}" r="4" fill="#51483b" stroke="none"/></g>""".format(x=cx, y=cy)
+    elif role_id == "tension":
+        focal = """<g fill="none" stroke="#393329" opacity=".42" stroke-width="1.05"><path d="M{x1} {y1} L{x2} {y2} M{x3} {y1} L{x4} {y2}"/><path d="M{x5} {y} H{x6} M{x} {y3} V{y4}" stroke-width=".7"/></g>""".format(x=cx, y=cy, x1=cx-105, x2=cx+105, x3=cx+105, x4=cx-105, y1=cy-78, y2=cy+78, x5=cx-24, x6=cx+24, y3=cy-24, y4=cy+24)
+    elif role_id == "counter":
+        focal = """<g fill="none" stroke="#766b59" opacity=".46"><path d="M{x1} {y1} C{x2} {y2} {x3} {y3} {x4} {y4}" stroke-width="1.1"/><path d="M{x5} {y5} C{x6} {y6} {x7} {y7} {x8} {y8}" stroke-width=".55" stroke-dasharray="2 7"/></g>""".format(x1=cx+28, y1=cy-118, x2=cx+150, y2=cy-55, x3=cx+145, y3=cy+95, x4=cx+20, y4=cy+130, x5=cx+45, y5=cy-98, x6=cx+130, y6=cy-38, x7=cx+125, y7=cy+78, x8=cx+38, y8=cy+108)
+    else:
+        focal = ""
+    return layers.get(role_id, "") + focal
 
 
 def _semantic_trace(sections: tuple[str, str, str]) -> tuple[str, str]:
@@ -341,7 +351,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 {_depth_and_negative_space(motif["id"], layout_id, structural_treatment, digest)}
 {engraving}
 {composition_marks}
-{_reading_visual_layer(reading_role or "")}
+{_reading_visual_layer(reading_role or "", motif["id"])}
 {semantic_trace}
 <g fill="none" stroke="#39342c" stroke-width="1.15" opacity=".48">
  <path d="M155 1040 C280 1000 370 1055 500 1030 S720 1000 845 1045"/>
