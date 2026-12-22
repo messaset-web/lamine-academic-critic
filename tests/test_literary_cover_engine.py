@@ -106,3 +106,18 @@ def test_cover_options_have_three_distinct_interpretive_lenses():
     assert all(item["reading_description"] for item in first)
     assert [item["motif"] for item in first] == [item["motif"] for item in second]
     assert [item["data_uri"] for item in first] == [item["data_uri"] for item in second]
+
+
+def test_reading_roles_change_the_actual_visual_language_not_only_the_label():
+    from literary_cover_engine import create_literary_cover_options
+    manuscript = ("بين الحقيقة والوهم، يتنازع الداخل والخارج والظاهر والخفي في هذا العمل. " * 10)
+    options = create_literary_cover_options(manuscript, title="اختبار القراءة")
+    svg_by_role = {
+        item["reading_role"]: base64.b64decode(item["data_uri"].split(",", 1)[1]).decode("utf-8")
+        for item in options
+    }
+    assert "ellipse cx=\"500\" cy=\"560\"" in svg_by_role["core"]
+    assert "M245 360 C365 420" in svg_by_role["tension"]
+    assert "M535 205 C735 245" in svg_by_role["counter"]
+    assert len(set(svg_by_role.values())) == 3
+    assert all(item["reading_role"] in {"core", "tension", "counter"} for item in options)
