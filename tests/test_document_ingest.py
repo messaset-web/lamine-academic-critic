@@ -37,6 +37,21 @@ class DocumentIngestTests(unittest.TestCase):
         self.assertIn("الفصل الأول | بداية الحكاية", text)
         self.assertLess(text.index("عنوان الرواية"), text.index("الفصل الأول"))
 
+    def test_docx_preserves_paragraph_whitespace_blank_paragraphs_and_cell_breaks(self):
+        buffer = io.BytesIO()
+        doc = Document()
+        doc.add_paragraph("  نص محفوظ مع مسافات طرفية  ")
+        doc.add_paragraph("")
+        table = doc.add_table(rows=1, cols=2)
+        table.cell(0, 0).text = "سطر أول\\nسطر ثان"
+        table.cell(0, 1).text = "خلية ثانية"
+        doc.save(buffer)
+
+        text = extract_document("preservation.docx", buffer.getvalue())
+        self.assertIn("  نص محفوظ مع مسافات طرفية  ", text)
+        self.assertIn("سطر أول\\nسطر ثان | خلية ثانية", text)
+        self.assertIn("طرفية  \\n\\n\\n\\nسطر أول", text)
+
     def test_pdf_extracts_text_without_synthetic_page_markers(self):
         text = extract_document("book.pdf", make_pdf())
         self.assertNotIn("[الصفحة 1]", text)
