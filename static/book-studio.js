@@ -26,7 +26,7 @@ let overflowing=front.concat(toc,body).find(p=>{let area=p.content;return area&&
 all.forEach((p,i)=>{let f=p.sheet.querySelector(".book-footer");if(!f)return;let frontCount=front.length+toc.length;if(c.nums==="all")f.textContent=(i+1).toLocaleString("ar");else if(c.nums==="roman")f.textContent=i<frontCount?roman(i+1):(i-frontCount+1).toLocaleString("ar");else if(c.nums==="arabic")f.textContent=i<frontCount?"":(i-frontCount+1).toLocaleString("ar")});
 stage.remove();activeStage=null;return{all,c,css:pageCss(c),title,chapters:chapters.length}}
 async function render(){if(busy)return;busy=true;fail("");preview.innerHTML='<p class="book-preview-loading">يجري قياس الصفحات والخطوط...</p>';setTimeout(async()=>{try{if(document.fonts&&document.fonts.ready)await document.fonts.ready;doc=compose();preview.innerHTML="";let st=document.createElement("style");st.textContent=doc.css.replace(/body\{[^}]*\}/,"#bookPreview{font-family:"+doc.c.font+";font-size:"+doc.c.fs+"pt;line-height:"+doc.c.line+";color:#29251e}");preview.append(st);let summary=document.createElement("div");summary.className="book-preview-summary";summary.textContent=doc.all.length.toLocaleString("ar")+" صفحة · "+doc.chapters.toLocaleString("ar")+" عنواناً · "+doc.c.size;preview.append(summary);let audit=document.createElement("p");audit.className="book-quality-note";audit.textContent="فحص التنضيد: لم يُرصد حذف أو تبديل في تسلسل محتوى المخطوطة أثناء توزيعها على الصفحات بعد التطبيع الطباعي للمسافات. قد يختلف النص المستورد عن الملف الأصلي بسبب طريقة استخراج DOCX أو PDF؛ راجع النص المستخرج قبل اعتماد الكتاب.";preview.append(audit);let grid=document.createElement("div");grid.className="book-preview-grid";doc.all.forEach((p,i)=>{let card=document.createElement("button");card.type="button";card.className="book-preview-card";let clone=p.sheet.cloneNode(true);clone.classList.add("book-preview-sheet");clone.style.aspectRatio=doc.c.w+"/"+doc.c.h;card.append(clone);let label=document.createElement("span");label.textContent="الورقة "+(i+1).toLocaleString("ar");card.append(label);card.onclick=()=>{card.classList.toggle("book-preview-enlarged");card.scrollIntoView({block:"center",behavior:"smooth"})};grid.append(card)});preview.append(grid);$("bookExportNote").textContent="تم إنشاء "+doc.all.length.toLocaleString("ar")+" صفحة منفصلة. راجعها قبل الإخراج."}catch(e){if(activeStage){activeStage.remove();activeStage=null}doc=null;preview.innerHTML="";fail(e.message)}finally{busy=false}},60)}
-function printBook(){if(!doc){render();fail("انتظر اكتمال المعاينة ثم أعد الإخراج.");return}let w=window.open("","_blank");if(!w){fail("اسمح بالنوافذ المنبثقة ثم أعد المحاولة.");return}let pages=doc.all.map((p,i)=>{let sheet=p.sheet.cloneNode(true);if(i===doc.all.length-1){sheet.style.pageBreakAfter="auto";sheet.style.breakAfter="auto"}return sheet.outerHTML}).join(""),font="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap";w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(doc.title)+'</title><link rel="stylesheet" href="'+font+'"><style>'+doc.css+'@media screen{body{padding:10mm 0}}@media print{.book-sheet{margin:0!important;box-shadow:none!important}}</style></head><body>'+pages+'<script>window.addEventListener("load",async()=>{try{await document.fonts.ready}catch(e){}setTimeout(()=>window.print(),500)});<\/script></body></html>');w.document.close();$("bookExportNote").textContent="في نافذة الطباعة اختر مقاس الورق نفسه، ومقياس ١٠٠٪، وهوامش بلا هوامش، وعطّل رؤوس وتذييلات المتصفح."}
+function printBook(){if(!doc){render();fail("انتظر اكتمال المعاينة ثم أعد الإخراج.");return}let w=window.open("","_blank");if(!w){fail("اسمح بالنوافذ المنبثقة ثم أعد المحاولة.");return}let pages=doc.all.map((p,i)=>{let sheet=p.sheet.cloneNode(true);if(i===doc.all.length-1){sheet.style.pageBreakAfter="auto";sheet.style.breakAfter="auto"}return sheet.outerHTML}).join(""),font="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap";w.document.open();w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(doc.title)+'</title><link rel="stylesheet" href="'+font+'"><style>'+doc.css+'@media screen{body{padding:10mm 0}}@media print{.book-sheet{margin:0!important;box-shadow:none!important}}</style></head><body>'+pages+'<script>window.addEventListener("load",async()=>{try{if(document.fonts&&document.fonts.ready)await document.fonts.ready;await Promise.all(Array.from(document.images).map(img=>img.decode?img.decode().catch(()=>{}):Promise.resolve()))}catch(e){}setTimeout(()=>window.print(),350)});<\/script></body></html>');w.document.close();$("bookExportNote").textContent="في نافذة الطباعة اختر مقاس الورق نفسه، ومقياس ١٠٠٪، وهوامش بلا هوامش، وعطّل رؤوس وتذييلات المتصفح."}
 
 const coverButton=$("bookGenerateCover");
 let coverOptions=[],selectedCoverOption=null;
@@ -99,7 +99,7 @@ function copyArtPrompt(){
 const artCopyButton=$("bookArtCopyPrompt"),artOpenButton=$("bookArtOpenChatGPT"),artImportButton=$("bookArtImport"),artFileInput=$("bookArtImageFile");
 if(artCopyButton)artCopyButton.addEventListener("click",copyArtPrompt);
 if(artOpenButton)artOpenButton.addEventListener("click",()=>{
- if(!artPromptField.value&&!copyArtPrompt())return;
+ if(!copyArtPrompt())return;
  const opened=window.open("https://chatgpt.com/","_blank");if(opened)opened.opener=null;
  if(!opened)$("bookArtStatus").textContent="تعذر فتح نافذة جديدة. افتح chatgpt.com يدوياً والصق الوصف المنسوخ.";
  else $("bookArtStatus").textContent="فُتحت صفحة ChatGPT. الصق الوصف في المحادثة واطلب توليد الصورة، ثم ارجع لاستيرادها هنا.";
@@ -113,11 +113,18 @@ if(artFileInput)artFileInput.addEventListener("change",()=>{
  reader.onload=()=>{
   const data=String(reader.result||"");
   if(!/^data:image\/(png|jpeg|webp);base64,/i.test(data)){$("bookArtStatus").textContent="تعذر قراءة الصورة. جرّب ملف PNG أو JPG أو WebP آخر.";return}
-  generatedCover=data;selectedCoverOption={composition:"centred"};coverOptions=[];doc=null;
-  $("bookCoverImage").src=data;$("bookCoverConcept").textContent="صورة فنية مستوردة. سيضيف الاستوديو العنوان واسم المؤلف بخط عربي مستقل، دون تعديل الصورة الأصلية.";
-  $("bookCoverChoices").classList.add("hidden");$("bookCoverResult").classList.remove("hidden");
-  $("bookArtStatus").textContent="تم استيراد الصورة إلى استوديو الكتاب. راجع موضع العنوان في المعاينة قبل الإخراج.";
-  $("bookCoverStatus").textContent="الصورة الفنية المختارة جاهزة للتركيب الطباعي.";
+  const probe=new Image();
+  probe.onload=()=>{
+   if(probe.naturalWidth<600||probe.naturalHeight<900){$("bookArtStatus").textContent="دقة الصورة منخفضة لغلاف كتاب عمودي. اختر صورة لا يقل ضلعها القصير عن ٦٠٠ بكسل والارتفاع عن ٩٠٠ بكسل.";return}
+   if(probe.naturalWidth*probe.naturalHeight>40000000){$("bookArtStatus").textContent="أبعاد الصورة كبيرة جداً لمعالجتها بأمان على الهاتف. أعد تصديرها بدقة أقل.";return}
+   generatedCover=data;selectedCoverOption={composition:"centred"};coverOptions=[];doc=null;
+   $("bookCoverImage").src=data;$("bookCoverConcept").textContent="صورة فنية مستوردة. سيضيف الاستوديو العنوان واسم المؤلف بخط عربي مستقل، دون تعديل الصورة الأصلية.";
+   $("bookCoverChoices").classList.add("hidden");$("bookCoverResult").classList.remove("hidden");
+   $("bookArtStatus").textContent="تم استيراد الصورة إلى استوديو الكتاب. راجع موضع العنوان في المعاينة قبل الإخراج.";
+   $("bookCoverStatus").textContent="الصورة الفنية المختارة جاهزة للتركيب الطباعي.";
+  };
+  probe.onerror=()=>{$("bookArtStatus").textContent="ملف الصورة تالف أو غير مدعوم في هذا المتصفح."};
+  probe.src=data;
  };
  reader.onerror=()=>$("bookArtStatus").textContent="تعذرت قراءة الملف على هذا الجهاز.";
  reader.readAsDataURL(file);artFileInput.value="";
