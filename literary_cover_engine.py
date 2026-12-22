@@ -217,6 +217,31 @@ def _structural_deformation(sections: tuple[str, str, str]) -> tuple[float, floa
     return 1.0 - .12 * strength, 1.0 + .02 * strength, 0.0, 0, int(12 * strength), label
 
 
+
+def _engraved_hatching(motif_id: str, digest: bytes, treatment: str) -> str:
+    """Build motif-specific, deterministic cross-hatching from safe coordinates."""
+    seed = digest[8] % 5
+    groups = {
+        "window": ([(x, 390 + seed * 3, x + 74, 470 + seed * 3) for x in range(575, 666, 12)], [(x, 720, x + 48, 790) for x in range(545, 610, 11)]),
+        "roots": ([(x, 690, x - 42, 760) for x in range(420, 486, 10)], [(x, 690, x + 42, 760) for x in range(514, 580, 10)]),
+        "vessel": ([(x, 420, x - 28, 510) for x in range(360, 421, 10)], [(x, 420, x + 28, 510) for x in range(579, 640, 10)]),
+        "threshold": ([(x, 865, x + 26, 895) for x in range(300, 390, 12)], [(x, 865, x - 26, 895) for x in range(610, 700, 12)]),
+        "mirror": ([(x, 360, x + 38, 420) for x in range(300, 370, 10)], [(x, 360, x - 38, 420) for x in range(630, 700, 10)]),
+        "seed": ([(x, 540, x - 32, 590) for x in range(410, 461, 9)], [(x, 540, x + 32, 590) for x in range(539, 590, 9)]),
+    }
+    first, second = groups.get(motif_id, ([], []))
+    paths = [f"M{x1} {y1} L{x2} {y2}" for x1, y1, x2, y2 in first + second]
+    if treatment in {"انشطار", "انضغاط"}:
+        paths.extend(f"M{x1 + 5} {y1} L{x2 + 5} {y2 - 7}" for x1, y1, x2, y2 in first[::2])
+    elif treatment in {"انفتاح", "امتداد"}:
+        paths.extend(f"M{x1 - 4} {y1 + 5} L{x2 - 4} {y2 + 5}" for x1, y1, x2, y2 in second[::2])
+    if not paths:
+        return ""
+    opacity = .48 + seed * .025
+    return (f'<g fill="none" stroke="#393329" stroke-width=".72" stroke-linecap="round" opacity="{opacity:.3f}">'
+            + "".join(f'<path d="{path}"/>' for path in paths) + '</g>')
+
+
 def create_literary_cover(manuscript: str, title: str = "", genre: str = "", motif_id: str | None = None, composition_id: str | None = None, reading_role: str | None = None) -> dict:
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
@@ -275,6 +300,7 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
             <path d="M300 900 l-45 25 M320 915 l-45 25 M700 900 l45 25 M680 915 l45 25"/>
           </g>""",
     }.get(motif["id"], "")
+    engraving += _engraved_hatching(motif["id"], digest, structural_treatment)
     # All SVG markup is authored here. User text is intentionally excluded.
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800" viewBox="0 0 1000 1500" role="img" aria-label="رسم فني رمزي">
 <defs>
