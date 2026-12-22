@@ -100,22 +100,41 @@ _MOTIFS = [
 
 def _normalise(text: str) -> str:
     text = unicodedata.normalize("NFKC", text or "").lower()
+    text = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", text)
+    text = re.sub(r"[أإآٱ]", "ا", text)
+    text = text.replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي")
     return re.sub(r"\s+", " ", text)
 
 
+def _sample_sections(manuscript: str) -> tuple[str, str, str]:
+    size = len(manuscript)
+    return (
+        _normalise(manuscript[: min(22000, size)]),
+        _normalise(manuscript[max(0, size // 2 - 4500):size // 2 + 4500]),
+        _normalise(manuscript[-9000:]),
+    )
+
+
+def _motif_score(item: dict, sections: tuple[str, str, str], title: str, genre: str) -> float:
+    """Heuristic signal score: capped repetition, distribution, title and genre cues."""
+    title_text, genre_text = _normalise(title), _normalise(genre)
+    counts = [sum(section.count(_normalise(term)) for term in item["terms"]) for section in sections]
+    total = sum(min(count, 7) for count in counts)
+    spread = sum(1 for count in counts if count)
+    title_hits = sum(title_text.count(_normalise(term)) for term in item["terms"])
+    genre_hits = sum(genre_text.count(_normalise(term)) for term in item["terms"])
+    return total + spread * 1.35 + title_hits * 2.5 + genre_hits * 1.5
+
+
 def _choose_motif(manuscript: str, title: str, genre: str) -> dict:
-    sample = _normalise(manuscript[:22000] + " " + manuscript[len(manuscript)//2:len(manuscript)//2+9000] + " " + manuscript[-9000:])
-    scored = []
-    for item in _MOTIFS:
-        score = sum(sample.count(_normalise(term)) for term in item["terms"])
-        scored.append((score, item["id"], item))
+    sections = _sample_sections(manuscript)
+    sample = " ".join(sections)
+    scored = [(_motif_score(item, sections, title, genre), item["id"], item) for item in _MOTIFS]
     best_score = max(row[0] for row in scored)
     candidates = [row[2] for row in scored if row[0] == best_score]
     digest = hashlib.sha256((title + sample[:1800] + genre).encode("utf-8")).digest()
     chosen = candidates[int.from_bytes(digest[:2], "big") % len(candidates)]
     if best_score == 0:
-        # A restrained fallback chosen deterministically from the manuscript,
-        # not from the title alone.
         chosen = _MOTIFS[digest[2] % len(_MOTIFS)]
     return chosen
 
@@ -216,11 +235,12 @@ def create_literary_cover_options(manuscript: str, title: str = "", genre: str =
     """Return three distinct symbolic directions, ranked by manuscript signals."""
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
-    sample = _normalise(manuscript[:22000] + " " + manuscript[len(manuscript)//2:len(manuscript)//2+9000] + " " + manuscript[-9000:])
+    sections = _sample_sections(manuscript)
+    sample = " ".join(sections)
     digest = hashlib.sha256((title + sample[:1800] + genre).encode("utf-8")).digest()
     ranked = []
     for item in _MOTIFS:
-        score = sum(sample.count(_normalise(term)) for term in item["terms"])
+        score = _motif_score(item, sections, title, genre)
         tie = hashlib.sha256(digest + item["id"].encode("ascii")).digest()
         ranked.append((score, tie, item))
     ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
