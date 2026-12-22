@@ -481,7 +481,7 @@ def compare_literary_texts():
 @app.post("/api/generate-literary-cover")
 def generate_literary_cover():
     """Create an original, safe SVG cover locally; no image API or external request."""
-    from literary_cover_engine import create_literary_cover
+    from literary_cover_engine import create_literary_cover_options
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "صيغة الطلب غير صحيحة."}), 400
@@ -493,13 +493,11 @@ def generate_literary_cover():
     title = str(data.get("title", ""))[:180].strip()
     genre = str(data.get("genre", ""))[:80].strip()
     try:
-        result = create_literary_cover(manuscript, title=title, genre=genre)
+        options = create_literary_cover_options(manuscript, title=title, genre=genre, limit=3)
         return jsonify({
-            "image": result["data_uri"],
-            "concept": result["concept"],
-            "motif": result["motif"],
+            "options": [{"image": item["data_uri"], "concept": item["concept"], "motif": item["motif"]} for item in options],
             "engine": "local-vector",
-            "sampled": result["sampled"],
+            "sampled": len(manuscript) > 40000,
         })
     except (ValueError, TypeError):
         return jsonify({"error": "تعذر بناء التكوين الفني من هذه المخطوطة. لم يُعتمد أي غلاف."}), 422
