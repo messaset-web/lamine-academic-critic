@@ -76,11 +76,9 @@ function buildArtPrompt(){
  const brief=val("bookArtBrief");
  if(brief.length<24)throw Error("اكتب خلاصة فكرية موجزة لا تقل عن ٢٤ حرفاً حتى نبني وصفاً فنياً دقيقاً.");
  const direction=val("bookArtDirection")||"conceptual";
- const title=val("bookTitle"),genre=val("bookGenre")||"كتاب أدبي";
  return [
   "Create ONE exceptional, original, publication-quality artwork for a literary book cover. Generate the image itself now; do not respond with an explanation or a list of ideas.",
   "ART DIRECTION: "+(artDirections[direction]||artDirections.conceptual),
-  "BOOK CONTEXT (for interpretation only; never render these words): title: "+title+"; genre: "+genre+".",
   "THE BOOK'S CORE: "+brief,
   "Interpret the core as an indirect philosophical symbol. Do not depict the subject, plot, argument, or objects literally. Find a surprising visual analogy with emotional restraint, conceptual depth and room for the reader's interpretation. Avoid clichés, obvious metaphors, generic book-cover templates, repeated symmetry, decorative geometry and predictable split-image compositions.",
   "COMPOSITION: vertical 2:3 portrait artwork, full bleed, carefully balanced asymmetry, sophisticated depth and material presence, a deliberate calm negative-space zone near the upper or lower edge for Arabic title typography to be added later by the publishing studio. The image must remain visually complete without any typography.",
@@ -95,12 +93,13 @@ function copyArtPrompt(){
   if(navigator.clipboard&&navigator.clipboard.writeText){
    navigator.clipboard.writeText(prompt).then(()=>{$("bookArtStatus").textContent="نُسخ الوصف الفني. افتح ChatGPT والصقه لتوليد الصورة؛ لم تُرسل المخطوطة أو الخلاصة تلقائياً."}).catch(()=>{artPromptField.focus();artPromptField.select();$("bookArtStatus").textContent="حدّد الوصف الظاهر وانسخه يدوياً، ثم الصقه في ChatGPT."});
   }else{artPromptField.focus();artPromptField.select();$("bookArtStatus").textContent="حدّد الوصف الظاهر وانسخه يدوياً، ثم الصقه في ChatGPT."}
- }catch(e){$("bookArtStatus").textContent=e.message}
+ }catch(e){$("bookArtStatus").textContent=e.message;return false}
+ return true;
 }
 const artCopyButton=$("bookArtCopyPrompt"),artOpenButton=$("bookArtOpenChatGPT"),artImportButton=$("bookArtImport"),artFileInput=$("bookArtImageFile");
 if(artCopyButton)artCopyButton.addEventListener("click",copyArtPrompt);
 if(artOpenButton)artOpenButton.addEventListener("click",()=>{
- if(!artPromptField.value)copyArtPrompt();
+ if(!artPromptField.value&&!copyArtPrompt())return;
  const opened=window.open("https://chatgpt.com/","_blank");if(opened)opened.opener=null;
  if(!opened)$("bookArtStatus").textContent="تعذر فتح نافذة جديدة. افتح chatgpt.com يدوياً والصق الوصف المنسوخ.";
  else $("bookArtStatus").textContent="فُتحت صفحة ChatGPT. الصق الوصف في المحادثة واطلب توليد الصورة، ثم ارجع لاستيرادها هنا.";
