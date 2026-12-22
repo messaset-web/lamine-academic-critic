@@ -99,10 +99,24 @@ function copyArtPrompt(){
 const artCopyButton=$("bookArtCopyPrompt"),artOpenButton=$("bookArtOpenChatGPT"),artImportButton=$("bookArtImport"),artFileInput=$("bookArtImageFile");
 if(artCopyButton)artCopyButton.addEventListener("click",copyArtPrompt);
 if(artOpenButton)artOpenButton.addEventListener("click",()=>{
- if(!copyArtPrompt())return;
- const opened=window.open("https://chatgpt.com/","_blank");if(opened)opened.opener=null;
- if(!opened)$("bookArtStatus").textContent="تعذر فتح نافذة جديدة. افتح chatgpt.com يدوياً والصق الوصف المنسوخ.";
- else $("bookArtStatus").textContent="فُتحت صفحة ChatGPT. الصق الوصف في المحادثة واطلب توليد الصورة، ثم ارجع لاستيرادها هنا.";
+ let prompt;
+ try{prompt=buildArtPrompt();artPromptField.value=prompt;artPromptField.hidden=false}
+ catch(e){$("bookArtStatus").textContent=e.message;return}
+ const opened=window.open("about:blank","_blank");
+ if(!opened){$("bookArtStatus").textContent="منع المتصفح فتح نافذة جديدة. انسخ الوصف أولاً ثم افتح chatgpt.com يدوياً.";artPromptField.focus();artPromptField.select();return}
+ opened.opener=null;
+ if(!navigator.clipboard||!navigator.clipboard.writeText){
+  opened.close();artPromptField.focus();artPromptField.select();
+  $("bookArtStatus").textContent="تعذر النسخ التلقائي في هذا المتصفح. انسخ الوصف المحدد أولاً، ثم افتح ChatGPT يدوياً.";
+  return;
+ }
+ navigator.clipboard.writeText(prompt).then(()=>{
+  $("bookArtStatus").textContent="نُسخ الوصف الفني بنجاح. فُتحت صفحة ChatGPT؛ الصقه هناك لتوليد الصورة.";
+  opened.location.replace("https://chatgpt.com/");
+ }).catch(()=>{
+  opened.close();artPromptField.focus();artPromptField.select();
+  $("bookArtStatus").textContent="لم يكتمل النسخ التلقائي. انسخ الوصف المحدد يدوياً، ثم افتح ChatGPT.";
+ });
 });
 if(artImportButton&&artFileInput)artImportButton.addEventListener("click",()=>artFileInput.click());
 if(artFileInput)artFileInput.addEventListener("change",()=>{
