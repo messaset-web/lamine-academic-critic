@@ -98,6 +98,13 @@ _MOTIFS = [
 ]
 
 
+
+_READING_ROLES = (
+    {"id": "core", "label": "جوهر العمل", "description": "قراءة تبحث عن الرمز الأقرب إلى الفكرة المركزية.", "terms": ("فكرة", "معنى", "وعي", "حقيقة", "هوية", "وجود", "رؤية", "سؤال", "قيمة", "موقف"), "pairs": ()},
+    {"id": "tension", "label": "التوتر الداخلي", "description": "قراءة تلتقط ما يتجاذب النص من قوى أو معانٍ متعارضة.", "terms": ("صراع", "تناقض", "ازدواج", "تمزق", "انقسام", "قلق", "مفارقة", "مقاومة", "تردد"), "pairs": (("داخل", "خارج"), ("اصل", "قطيعة"), ("حقيقة", "وهم"), ("حرية", "قيد"), ("ذاكرة", "نسيان"), ("حياة", "موت"), ("قرب", "بعد"), ("صمت", "كلام"), ("نور", "ظلام"), ("انا", "اخر"), ("ثبات", "تحول"))},
+    {"id": "counter", "label": "القراءة المضادّة", "description": "قراءة تفتّش عن المعنى المقابل أو الأثر المستتر خلف الظاهر.", "terms": ("لكن", "غير", "ليس", "بل", "خلاف", "عكس", "ظاهر", "خفي", "قناع", "ظل", "غياب", "انكار", "مستور"), "pairs": (("ظاهر", "خفي"), ("حضور", "غياب"), ("قول", "صمت"), ("يقين", "شك"), ("نجاة", "هلاك"), ("بناء", "هدم"))},
+)
+
 def _normalise(text: str) -> str:
     text = unicodedata.normalize("NFKC", text or "").lower()
     text = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", text)
@@ -231,25 +238,48 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 
 
 
+def _role_signal_score(role: dict, item: dict, sections: tuple[str, str, str], title: str, genre: str) -> float:
+    """Rank a motif through one explicit interpretive lens; heuristic, not semantic AI."""
+    base = _motif_score(item, sections, title, genre)
+    whole = " ".join(sections)
+    term_hits = sum(min(whole.count(_normalise(term)), 5) for term in role["terms"])
+    pair_hits = sum(min(whole.count(_normalise(left)), whole.count(_normalise(right)), 4) for left, right in role["pairs"])
+    if role["id"] == "core":
+        return base + term_hits * 0.8
+    if role["id"] == "tension":
+        return base * 0.45 + term_hits * 0.9 + pair_hits * 5.0
+    return base * 0.35 + term_hits * 1.65 + pair_hits * 2.0
+
+
 def create_literary_cover_options(manuscript: str, title: str = "", genre: str = "", limit: int = 3) -> list[dict]:
-    """Return three distinct symbolic directions, ranked by manuscript signals."""
+    """Return distinct motif proposals under core, tension and counter-reading lenses.
+
+    Role assignment is a transparent lexical heuristic over sampled manuscript
+    sections, not a claim of human-level semantic or philosophical comprehension.
+    """
     if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
         raise ValueError("insufficient manuscript")
     sections = _sample_sections(manuscript)
     sample = " ".join(sections)
     digest = hashlib.sha256((title + sample[:1800] + genre).encode("utf-8")).digest()
-    ranked = []
-    for item in _MOTIFS:
-        score = _motif_score(item, sections, title, genre)
-        tie = hashlib.sha256(digest + item["id"].encode("ascii")).digest()
-        ranked.append((score, tie, item))
-    ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
-    selected = [row[2] for row in ranked[:max(1, min(3, int(limit)))]]
-    # Each proposal receives a distinct composition grammar as well as a distinct motif.
+    remaining = list(_MOTIFS)
     layouts = ("centred", "upper", "lower")
     start = digest[4] % len(layouts)
     chosen_layouts = layouts[start:] + layouts[:start]
-    return [
-        create_literary_cover(manuscript, title, genre, motif_id=item["id"], composition_id=chosen_layouts[index])
-        for index, item in enumerate(selected)
-    ]
+    selected_roles = _READING_ROLES[:max(1, min(3, int(limit)))]
+    options = []
+    for index, role in enumerate(selected_roles):
+        ranked = []
+        for item in remaining:
+            score = _role_signal_score(role, item, sections, title, genre)
+            tie = hashlib.sha256(digest + role["id"].encode("ascii") + item["id"].encode("ascii")).digest()
+            ranked.append((score, tie, item))
+        ranked.sort(key=lambda row: (row[0], row[1]), reverse=True)
+        motif = ranked[0][2]
+        remaining.remove(motif)
+        rendered = create_literary_cover(manuscript, title, genre, motif_id=motif["id"], composition_id=chosen_layouts[index])
+        rendered["reading_role"] = role["id"]
+        rendered["reading_label"] = role["label"]
+        rendered["reading_description"] = role["description"]
+        options.append(rendered)
+    return options
