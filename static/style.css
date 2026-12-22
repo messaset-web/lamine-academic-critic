@@ -514,3 +514,182 @@ body::after{
 @media(prefers-reduced-motion:reduce){
   .hero::before{animation:none!important}
 }
+
+
+/* Submenu legibility pass — opaque surfaces, stronger contrast and clear focus. */
+.custom-select-wrap{z-index:2}
+.custom-select-wrap:focus-within,
+.custom-select-wrap.is-open{z-index:1000}
+.custom-select-menu{
+  z-index:1001;
+  padding:10px;
+  gap:7px;
+  max-height:min(52vh,440px);
+  background:#f4ead5;
+  border:2px solid #c69b55;
+  box-shadow:inset 0 1px 0 #fffdf5,0 7px 0 #77552f,0 18px 34px #00100fe8;
+  scrollbar-color:#98713e #e8dcc4;
+}
+.custom-select-option{
+  min-height:48px;
+  padding:11px 14px;
+  border:1px solid #9b7745;
+  border-radius:10px;
+  background:#0b4140;
+  color:#fff8e8;
+  font-size:15px;
+  font-weight:600;
+  line-height:1.55;
+  text-shadow:none;
+  box-shadow:inset 0 1px 0 #ffffff24,0 2px 0 #052627,0 4px 8px #00181755;
+}
+.custom-select-option:hover,
+.custom-select-option:focus-visible{
+  outline:none;
+  color:#102f2d;
+  background:#d9c18f;
+  border-color:#72532d;
+  box-shadow:inset 0 1px 0 #fff4d8,0 2px 0 #8d693a,0 4px 8px #00181744;
+}
+.custom-select-option[aria-selected="true"]{
+  color:#17352f;
+  background:#f1d28b;
+  border:2px solid #8c642e;
+  font-weight:800;
+  box-shadow:inset 0 2px 0 #fff8dc,0 2px 0 #80572b,0 4px 8px #00181744;
+}
+.custom-select-option[aria-selected="true"]::after{color:#17352f}
+.custom-select-trigger{
+  font-size:15px;
+  font-weight:650;
+  line-height:1.55;
+}
+.custom-select-trigger:focus-visible{
+  outline:3px solid #f7d98f;
+  outline-offset:3px;
+}
+@media(max-width:600px){
+  .custom-select-menu{
+    max-height:min(56vh,460px);
+    padding:9px;
+    gap:7px;
+    border-width:2px;
+  }
+  .custom-select-option{
+    min-height:50px;
+    padding:11px 13px;
+    font-size:15px;
+  }
+}
+
+
+/* Consistent legibility for expandable submenus and multi-step selectors. */
+.book-advanced-options{
+  margin-top:16px;
+  border:1px solid #c69b55;
+  border-radius:13px;
+  background:linear-gradient(145deg,#0b4946,#062e30);
+  box-shadow:inset 0 1px 0 #ffffff20,0 3px 0 #052526,0 7px 14px #00181766;
+  overflow:visible;
+}
+.book-advanced-options>summary{
+  position:relative;
+  display:flex;
+  align-items:center;
+  min-height:52px;
+  padding:12px 42px 12px 14px;
+  color:#fff0cf;
+  font-size:14px;
+  font-weight:750;
+  line-height:1.6;
+  cursor:pointer;
+  list-style:none;
+}
+.book-advanced-options>summary::-webkit-details-marker{display:none}
+.book-advanced-options>summary::before{
+  content:"＋";
+  position:absolute;
+  inset-inline-start:14px;
+  top:50%;
+  transform:translateY(-50%);
+  display:grid;
+  place-items:center;
+  width:25px;
+  height:25px;
+  border:1px solid #e5c27b;
+  border-radius:8px;
+  color:#173b36;
+  background:linear-gradient(180deg,#ffe7a8,#d6a957);
+  box-shadow:0 2px 0 #79552e;
+}
+.book-advanced-options[open]>summary::before{content:"−"}
+.book-advanced-options[open]>summary{border-bottom:1px solid #c69b5577}
+.book-design-advanced{padding:15px;gap:13px 16px}
+.book-design-advanced select{min-height:48px;background:#f4ead5;color:#173b36;border:1px solid #c69b55;font-weight:600}
+.book-design-advanced select option{background:#f4ead5;color:#173b36}
+.book-option-check{
+  padding:7px 9px;
+  border:1px solid #c69b5577;
+  border-radius:9px;
+  background:#0b403e;
+  color:#fff0cf;
+  font-size:13px;
+}
+.book-steps .book-step{
+  min-height:46px;
+  border:1px solid #c69b55;
+  background:linear-gradient(145deg,#0b4946,#062e30);
+  color:#f5e8ca;
+  font-size:12px;
+  font-weight:650;
+  box-shadow:inset 0 1px 0 #ffffff20,0 3px 0 #052526,0 5px 10px #00181766;
+}
+.book-steps .book-step.active{
+  background:linear-gradient(180deg,#ffe7a8,#d6a957);
+  color:#173b36;
+  border-color:#fff0b2;
+  box-shadow:inset 0 2px 0 #fff9dd,0 3px 0 #80572b,0 6px 12px #00181766;
+}
+.book-steps .book-step.complete{color:#ffdfa0;border-color:#e4bd6a}
+.custom-select-wrap.is-above .custom-select-menu{top:auto;bottom:calc(100% + 9px)}
+.custom-select-menu{overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.custom-select-option:focus-visible{outline:3px solid #b17b36;outline-offset:1px}
+@media(max-width:600px){
+  .book-advanced-options>summary{min-height:54px;font-size:14px}
+  .book-design-advanced{grid-template-columns:1fr;padding:12px}
+  .book-design-advanced select{min-height:50px;font-size:15px}
+  .book-option-check{min-height:48px;font-size:13px}
+  .book-steps .book-step{min-height:48px;font-size:12px}
+}
+
+
+/* Keep the active book selector above later fields inside the same grid stage. */
+.book-fields:has(.custom-select-wrap.is-open){
+  position:relative;
+  z-index:1002;
+}
+.book-fields .custom-select-wrap.is-open{
+  z-index:1003;
+}
+.book-fields .custom-select-wrap.is-open .custom-select-menu{
+  z-index:1004;
+}
+@media(max-width:620px){
+  .book-fields:has(.custom-select-wrap.is-open){
+    isolation:isolate;
+  }
+}
+
+
+/* Book Studio: keep native OS select popup to avoid clipped/overlapping custom menus. */
+.book-studio select{
+  appearance:auto!important;
+  -webkit-appearance:menulist!important;
+  background-color:#062d2e!important;
+  color:#fff4dc!important;
+  padding-inline-end:12px;
+}
+.book-studio select option{
+  background:#073b3b;
+  color:#fff4dc;
+}
