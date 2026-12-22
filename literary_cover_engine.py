@@ -171,9 +171,10 @@ def create_literary_cover(manuscript: str, title: str = "", genre: str = "", mot
 <rect width="1000" height="1500" fill="#f1eadb"/>
 <rect width="1000" height="1500" filter="url(#paper)" opacity=".5"/>
 <rect width="1000" height="1500" fill="url(#grain)" opacity=".34"/>
-<g transform="translate(0 0) rotate({rotation} 500 720) scale({scale})" fill="none" stroke="#24221e" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(0 0) rotate({rotation} 500 720) scale({scale})" fill="none" stroke="#24221e" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round">
 {motif["paths"]}
 </g>
+{engraving}
 <g fill="none" stroke="#39342c" stroke-width="1.15" opacity=".48">
  <path d="M155 1040 C280 1000 370 1055 500 1030 S720 1000 845 1045"/>
  <path d="M185 1060 C320 1025 405 1080 500 1055 S700 1030 815 1065"/>
