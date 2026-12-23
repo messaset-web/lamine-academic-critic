@@ -102,6 +102,11 @@
     <form id="researchForm" class="research-form">
       <label for="researchQuery">ما الذي تريد البحث عنه؟</label>
       <textarea id="researchQuery" rows="3" maxlength="1200" placeholder="مثال: أحدث الروايات الجزائرية الصادرة هذا العام، مع أسماء دور النشر وتواريخ الإصدار..."></textarea>
+      <label for="researchDepth">عمق البحث</label>
+      <select id="researchDepth" class="research-depth">
+        <option value="balanced" selected>بحث متوازن · أسرع واستهلاك أقل</option>
+        <option value="deep">بحث موسّع · مصادر أكثر وفحص أعمق</option>
+      </select>
       <div class="research-actions">
         
         <button id="researchButton" type="submit">ابدأ البحث المعرفي <b>←</b></button>
