@@ -582,6 +582,36 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class EvidenceGraphTests(unittest.TestCase):
+    def test_graph_uses_only_explicit_metadata_and_marks_author_uncertainty(self):
+        from research_engine import _build_evidence_graph
+        graph = _build_evidence_graph([
+            {
+                "title": "دراسة في النقد الروائي",
+                "url": "https://journal.example/article",
+                "domain": "journal.example",
+                "author": "باحث تجريبي",
+                "document_type": "مقالة في دورية أو مجلة محتملة",
+                "document_type_basis": "وجود بيانات دورية في الصفحة",
+            }
+        ])
+        self.assertEqual(len(graph["nodes"]), 4)
+        self.assertEqual(len(graph["edges"]), 3)
+        author_edges = [edge for edge in graph["edges"] if edge["relation"] == "اسم مؤلف وارد في فهرس البحث"]
+        self.assertEqual(len(author_edges), 1)
+        self.assertIn("لا تثبت الهوية", author_edges[0]["basis"])
+        self.assertIn("لا تستنتج انتماءً", graph["basis"])
+
+    def test_graph_limits_sources_and_reports_truncation(self):
+        from research_engine import _build_evidence_graph
+        graph = _build_evidence_graph([
+            {"title": "مصدر " + str(index), "domain": "example.org"}
+            for index in range(35)
+        ])
+        self.assertTrue(graph["truncated"])
+        self.assertEqual(len([node for node in graph["nodes"] if node["type"] == "source"]), 30)
+
+
 class ResearchCoverageSummaryTests(unittest.TestCase):
     def test_counts_readable_pages_domains_and_identifiers_without_quality_claims(self):
         from research_engine import _research_coverage_summary
