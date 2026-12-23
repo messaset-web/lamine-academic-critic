@@ -278,6 +278,7 @@ class LiteraryResearchTests(unittest.TestCase):
         _CACHE.clear()
         post.side_effect = [
             tavily_response(),
+            tavily_response(),
             extract_response(),
             gemini_response("تثبت المادة المقروءة ذلك [1]."),
         ]
@@ -290,8 +291,11 @@ class LiteraryResearchTests(unittest.TestCase):
         )
 
         self.assertEqual(result["research_depth"], "deep")
+        self.assertEqual(len(result["search_queries"]), 2)
         self.assertEqual(post.call_args_list[0].kwargs["json"]["search_depth"], "advanced")
         self.assertEqual(post.call_args_list[0].kwargs["json"]["max_results"], 10)
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["search_depth"], "advanced")
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["max_results"], 6)
 
 
     @patch("research_engine.time.sleep")
