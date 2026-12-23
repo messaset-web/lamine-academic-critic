@@ -84,6 +84,8 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
 .research-heading{text-align:center;margin-bottom:24px}.research-heading h2{font-family:Amiri,serif;color:#fff0cf;font-size:32px;margin:5px 0}.research-heading p{max-width:650px;margin:0 auto;color:#d9d1bd;font-size:13px;line-height:1.9}
 .research-form{padding:clamp(16px,3vw,26px);border:1px solid #d4a95666;border-radius:15px;background:#062d30aa}
 .research-form textarea{min-height:110px;font-size:18px;line-height:1.9}
+.research-depth{width:100%;max-width:420px;margin-top:7px;padding:12px 14px;border:1px solid #d4a95688;border-radius:10px;background:#082f32;color:#fff0cf;font:inherit;font-size:14px}
+.research-depth:focus-visible{outline:2px solid #f0cc7b;outline-offset:3px}
 .research-actions{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
 .research-loading{display:flex;align-items:center;gap:16px;margin:22px 0;padding:18px;background:#0b4544;border:1px solid var(--line);border-radius:14px}.research-loading p{margin:0;color:#d7c9a9;font-size:12px}
 .research-result{margin-top:26px}.research-result-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.research-result-head h3,.research-sources h3{font-family:Amiri,serif;color:#f4dfb1;font-size:23px;margin:0}
