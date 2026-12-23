@@ -34,7 +34,7 @@ def classify_research_source(source):
     # not merely an article discussing the work.
     primary_markers = (
         "النص الكامل للروايه", "النص الكامل للديوان", "النص الكامل للقصيده",
-        "النص الكامل للمسرحيه", "طبعه محققه", "تحقيق النص", "ديوان الشاعر",
+        "النص الكامل للمسرحيه", "طبعه محققه", "ديوان الشاعر",
         "روايه كامله", "مسرحيه كامله", "full text of the novel",
         "critical edition of", "complete text of",
     )
