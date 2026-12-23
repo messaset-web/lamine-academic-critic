@@ -796,7 +796,7 @@ def _build_evidence_graph(sources, max_sources=30):
     edges = []
     seen_edges = set()
 
-    def add_node(kind, label):
+    def add_node(kind, label, url=None):
         label = re.sub(r"\s+", " ", str(label or "")).strip()
         if not label:
             return None
@@ -806,6 +806,7 @@ def _build_evidence_graph(sources, max_sources=30):
                 "id": kind + ":" + str(len(nodes) + 1),
                 "type": kind,
                 "label": label[:180],
+                "url": _safe_https_url(url) if kind == "source" else None,
             }
         return nodes[key]["id"]
 
@@ -826,7 +827,7 @@ def _build_evidence_graph(sources, max_sources=30):
     items = [item for item in (sources if isinstance(sources, list) else []) if isinstance(item, dict)]
     for index, item in enumerate(items[:max_sources], 1):
         title = str(item.get("title") or "مصدر بلا عنوان")
-        source_id = add_node("source", title)
+        source_id = add_node("source", title, item.get("url"))
         domain_id = add_node("domain", item.get("domain"))
         if domain_id:
             add_edge(source_id, domain_id, "منشور على النطاق", "رابط المصدر كما ورد في نتيجة البحث")

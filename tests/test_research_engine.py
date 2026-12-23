@@ -755,6 +755,10 @@ class EvidenceGraphTests(unittest.TestCase):
         ])
         self.assertEqual(len(graph["nodes"]), 4)
         self.assertEqual(len(graph["edges"]), 3)
+        source_node = next(node for node in graph["nodes"] if node["type"] == "source")
+        self.assertEqual(source_node["url"], "https://journal.example/article")
+        domain_node = next(node for node in graph["nodes"] if node["type"] == "domain")
+        self.assertIsNone(domain_node["url"])
         author_edges = [edge for edge in graph["edges"] if edge["relation"] == "اسم مؤلف وارد في فهرس البحث"]
         self.assertEqual(len(author_edges), 1)
         self.assertIn("لا تثبت الهوية", author_edges[0]["basis"])

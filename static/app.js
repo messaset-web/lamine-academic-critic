@@ -537,7 +537,27 @@ if (grammarButton) {
           const to = graphNodes.find(node => node.id === edge.to);
           if (!from || !to) return;
           const item = document.createElement("li");
-          item.textContent = from.label + " — " + String(edge.relation || "مرتبط بـ") + " — " + to.label;
+          const appendNode = (node) => {
+            const nodeUrl = node.type === "source" ? safeResearchUrl(node.url) : null;
+            if (nodeUrl) {
+              const link = document.createElement("a");
+              link.href = nodeUrl;
+              link.target = "_self";
+              link.rel = "noopener";
+              link.textContent = String(node.label || "مصدر");
+              link.setAttribute("aria-label", "فتح المصدر: " + String(node.label || ""));
+              item.append(link);
+            } else {
+              const label = document.createElement("span");
+              label.textContent = String(node.label || "");
+              item.append(label);
+            }
+          };
+          appendNode(from);
+          const relation = document.createElement("span");
+          relation.textContent = " — " + String(edge.relation || "مرتبط بـ") + " — ";
+          item.append(relation);
+          appendNode(to);
           const basis = document.createElement("p");
           basis.className = "research-source-meta";
           basis.textContent = String(edge.basis || "");
