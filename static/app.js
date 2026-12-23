@@ -399,6 +399,14 @@ if (grammarButton) {
         + " · جُمعت المصادر: " + retrievedLabel
         + " · حاول المرصد قراءة صفحات المصادر والعثور على نسخ بديلة عند تعذّر الأصل."
         + " · الوصول إلى الصفحة لا يعني التحقق المستقل من كل ادعاء أو إثبات التحكيم الأكاديمي.";
+      const coverage = data.coverage_summary && typeof data.coverage_summary === "object" ? data.coverage_summary : {};
+      if (Number.isFinite(coverage.sources_found)) {
+        metaBox.textContent += " · تغطية الأدلة: " + (coverage.readable_sources || 0)
+          + " صفحة مقروءة من " + coverage.sources_found
+          + " · نطاقات مختلفة: " + (coverage.distinct_domains || 0)
+          + " · DOI: " + (coverage.sources_with_doi || 0)
+          + " · ISBN: " + (coverage.sources_with_isbn || 0);
+      }
 
       const sources = Array.isArray(data.sources) ? data.sources : [];
       if (sources.length) {
