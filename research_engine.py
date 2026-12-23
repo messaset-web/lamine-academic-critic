@@ -593,6 +593,7 @@ def _get_cached_result(key):
             "search_queries": list(value["search_queries"]),
             "research_profile": dict(value.get("research_profile") or {}),
             "coverage_summary": dict(value.get("coverage_summary") or {}),
+            "evidence_graph": dict(value.get("evidence_graph") or {}),
             "retrieved_at": value["retrieved_at"],
             "searched": True,
             "cached": True,
@@ -607,6 +608,7 @@ def _store_cached_result(key, value):
             "search_queries": list(value["search_queries"]),
             "research_profile": dict(value.get("research_profile") or {}),
             "coverage_summary": dict(value.get("coverage_summary") or {}),
+            "evidence_graph": dict(value.get("evidence_graph") or {}),
             "retrieved_at": value["retrieved_at"],
         })
         _CACHE.move_to_end(key)
@@ -766,6 +768,63 @@ def _build_researcher_map(sources):
         if title and url and not any(work["url"] == url for work in entry["works"]):
             entry["works"].append({"title": title, "url": url, "page_status": source.get("page_status", "unavailable"), "citation_number": source.get("citation_number")})
     return [{"name": entry["name"], "works": entry["works"], "basis": "الاسم كما أورده فهرس محرك البحث؛ لا يُعد إثباتاً مستقلاً للتأليف أو الهوية."} for entry in grouped.values()]
+
+
+
+def _build_evidence_graph(sources, max_sources=30):
+    """Build a conservative graph from explicit source metadata, not inferred schools."""
+    nodes = OrderedDict()
+    edges = []
+    seen_edges = set()
+
+    def add_node(kind, label):
+        label = re.sub(r"\\s+", " ", str(label or "")).strip()
+        if not label:
+            return None
+        key = (kind, label.casefold())
+        if key not in nodes:
+            nodes[key] = {
+                "id": kind + ":" + str(len(nodes) + 1),
+                "type": kind,
+                "label": label[:180],
+            }
+        return nodes[key]["id"]
+
+    def add_edge(source_id, target_id, relation, basis):
+        if not source_id or not target_id or source_id == target_id:
+            return
+        key = (source_id, target_id, relation)
+        if key in seen_edges:
+            return
+        seen_edges.add(key)
+        edges.append({
+            "from": source_id,
+            "to": target_id,
+            "relation": relation,
+            "basis": basis,
+        })
+
+    items = [item for item in (sources if isinstance(sources, list) else []) if isinstance(item, dict)]
+    for index, item in enumerate(items[:max_sources], 1):
+        title = str(item.get("title") or "مصدر بلا عنوان")
+        source_id = add_node("source", title)
+        domain_id = add_node("domain", item.get("domain"))
+        if domain_id:
+            add_edge(source_id, domain_id, "منشور على النطاق", "رابط المصدر كما ورد في نتيجة البحث")
+        document_type = item.get("document_type")
+        type_id = add_node("document_type", document_type)
+        if type_id:
+            add_edge(source_id, type_id, "مصنف مبدئياً بوصفه", str(item.get("document_type_basis") or "قرائن نصية أولية"))
+        author = str(item.get("author") or "").strip()
+        author_id = add_node("author", author)
+        if author_id:
+            add_edge(author_id, source_id, "اسم مؤلف وارد في فهرس البحث", "نسبة غير متحققة مستقلاً؛ لا تثبت الهوية أو التأليف")
+    return {
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "basis": "روابط وصفية مشتقة من بيانات المصدر الظاهرة فقط؛ لا تستنتج انتماءً إلى مدرسة فكرية أو علاقة تأثير أو اقتباس.",
+        "truncated": len(items) > max_sources,
+    }
 
 
 def _utc_timestamp():
@@ -968,6 +1027,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         "search_queries": list(search_queries),
         "research_profile": research_profile,
         "coverage_summary": _research_coverage_summary(ordered_sources),
+        "evidence_graph": _build_evidence_graph(ordered_sources),
         "research_depth": depth,
         "retrieved_at": _utc_timestamp(),
         "searched": True,
