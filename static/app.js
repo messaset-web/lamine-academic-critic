@@ -517,6 +517,35 @@ if (grammarButton) {
         });
         sourcesBox.append(mapHeading, mapNote, mapList);
       }
+      const graph = data.evidence_graph && typeof data.evidence_graph === "object" ? data.evidence_graph : {};
+      const graphNodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+      const graphEdges = Array.isArray(graph.edges) ? graph.edges : [];
+      if (graphNodes.length && graphEdges.length) {
+        const graphHeading = document.createElement("h3");
+        graphHeading.textContent = "خريطة علاقات الأدلة";
+        const graphNote = document.createElement("p");
+        graphNote.className = "research-source-meta";
+        graphNote.textContent = String(graph.basis || "روابط وصفية من بيانات المصادر الظاهرة؛ لا تثبت التأثير أو الانتماء الفكري.");
+        const graphSummary = document.createElement("p");
+        graphSummary.className = "research-source-meta";
+        graphSummary.textContent = "العناصر: " + graphNodes.length + " · العلاقات الوصفية: " + graphEdges.length
+          + (graph.truncated ? " · عُرض جزء من المصادر" : "");
+        const graphList = document.createElement("ul");
+        graphList.className = "researcher-map-list";
+        graphEdges.forEach(edge => {
+          const from = graphNodes.find(node => node.id === edge.from);
+          const to = graphNodes.find(node => node.id === edge.to);
+          if (!from || !to) return;
+          const item = document.createElement("li");
+          item.textContent = from.label + " — " + String(edge.relation || "مرتبط بـ") + " — " + to.label;
+          const basis = document.createElement("p");
+          basis.className = "research-source-meta";
+          basis.textContent = String(edge.basis || "");
+          item.append(basis);
+          graphList.append(item);
+        });
+        sourcesBox.append(graphHeading, graphNote, graphSummary, graphList);
+      }
       const queries = Array.isArray(data.search_queries) ? data.search_queries : [];
       if (queries.length) queriesBox.textContent = "استعلامات البحث: " + queries.join(" · ");
       resultBox.classList.remove("hidden");
