@@ -230,6 +230,15 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
 
 
+
+    def test_philosophy_search_expansion_seeks_primary_texts_as_well_as_scholarship(self):
+        from research_engine import _expand_literary_search_query
+
+        expanded = _expand_literary_search_query("الحب في فلسفة أفلاطون")
+        self.assertIn("النصوص", expanded)
+        self.assertIn("primary", expanded)
+        self.assertIn("philosophical", expanded)
+
 class LiteraryResearchTests(unittest.TestCase):
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
