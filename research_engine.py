@@ -568,7 +568,7 @@ def _expand_literary_search_query(query):
         (("كتاب", "كتب", "ناشر", "نشر", "إصدار", "publisher", "publishing", "book"),
          "كتب مؤلفات ببليوغرافيا ناشر دار نشر إصدارات books bibliography publisher publishing"),
         (("فلسفة", "فيلسوف", "جماليات", "aesthetics", "philosophy"),
-         "فلسفة جمالية فلسفة الفن aesthetics philosophy literary theory"),
+         "فلسفة جمالية فلسفة الفن مؤلفات الفلاسفة النصوص الأصلية مصادر أولية primary texts original philosophical works aesthetics philosophy literary theory"),
         (("باحث", "دراسة", "دراسات", "بحث", "أطروحة", "رسالة", "research", "thesis"),
          "دراسة أكاديمية مقال علمي مجلة أدبية رسالة جامعية scholarly article academic journal thesis"),
     )
