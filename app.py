@@ -492,14 +492,27 @@ def generate_book_cover():
         return jsonify({"error": "المخطوطة أطول من الحد المسموح لتصميم الغلاف."}), 413
     title = str(data.get("title", ""))[:180].strip()
     genre = str(data.get("genre", ""))[:80].strip()
+    app.logger.info(
+        "Book cover request received: manuscript_chars=%s title_chars=%s genre_chars=%s",
+        len(manuscript), len(title), len(genre),
+    )
     try:
         from book_cover_engine import generate_book_cover, BookCoverError
         result = generate_book_cover(manuscript, title=title, genre=genre)
+        app.logger.info(
+            "Book cover generated: format=%s image_data_chars=%s",
+            result.get("format", "unknown"), len(result.get("image", "")),
+        )
         return jsonify({"image": result["image"], "engine": result["engine"], "format": result["format"]})
     except BookCoverError as exc:
+        app.logger.warning("Book cover generation failed: status=%s reason=%s", exc.status_code, str(exc)[:500])
         return jsonify({"error": str(exc)}), exc.status_code
-    except requests.RequestException:
+    except requests.RequestException as exc:
+        app.logger.warning("Book cover network failure: type=%s detail=%s", type(exc).__name__, str(exc)[:300])
         return jsonify({"error": "تعذر الاتصال بخدمة تصميم الغلاف. لم يتم اعتماد صورة ناقصة."}), 502
+    except Exception as exc:
+        app.logger.exception("Unexpected book cover generation failure: %s", type(exc).__name__)
+        return jsonify({"error": "حدث خطأ داخلي أثناء إنشاء الغلاف الفني. سُجّلت تفاصيله لفحص الخلل."}), 500
 
 
 @app.post("/api/extract-document")
