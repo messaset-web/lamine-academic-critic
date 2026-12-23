@@ -271,6 +271,29 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertIn("https://journal.example/article", analysis_payload["input"])
         self.assertIn("نص الصفحة الأصلية المستخرج", analysis_payload["input"])
 
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_deep_mode_uses_advanced_search_and_more_results(self, post):
+        from research_engine import _CACHE
+        _CACHE.clear()
+        post.side_effect = [
+            tavily_response(),
+            extract_response(),
+            gemini_response("تثبت المادة المقروءة ذلك [1]."),
+        ]
+
+        result = run_literary_research(
+            "دراسات نقدية حول الرواية الجزائرية",
+            "gemini-test",
+            "gemini-3.5-flash-lite",
+            depth="deep",
+        )
+
+        self.assertEqual(result["research_depth"], "deep")
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["search_depth"], "advanced")
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["max_results"], 10)
+
+
     @patch("research_engine.time.sleep")
     @patch("research_engine.requests.post")
     def test_gemini_503_is_retried_then_succeeds(self, post, sleep):
