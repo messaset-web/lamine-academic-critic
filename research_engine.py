@@ -868,7 +868,9 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     if depth not in ("balanced", "deep"):
         depth = "balanced"
 
-    cache_key = _cache_key(query) + "|" + depth
+    selected_model = (model or os.getenv("GEMINI_RESEARCH_MODEL") or "gemini-3.5-flash-lite").strip()
+    # A cached report is reusable only for the same analysis model and depth.
+    cache_key = _cache_key(query) + "|" + depth + "|" + selected_model
     cached = _get_cached_result(cache_key)
     if cached is not None:
         return cached
@@ -882,8 +884,6 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
             "محرك البحث الجديد جاهز، لكن لم يُضف مفتاح Tavily بعد إلى متغيرات الاستضافة باسم TAVILY_API_KEY. أضف المفتاح المجاني ثم أعد المحاولة.",
             503,
         )
-
-    selected_model = (model or os.getenv("GEMINI_RESEARCH_MODEL") or "gemini-3.5-flash-lite").strip()
 
     # التصنيف المحلي يوفر استدعاء Gemini في الأسئلة الواضحة؛ الأسئلة الملتبسة فقط
     # تُحال إلى المصنّف الذكي للحفاظ على حدود اختصاص المرصد.
