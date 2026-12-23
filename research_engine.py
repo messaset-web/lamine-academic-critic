@@ -5,6 +5,7 @@ import ipaddress
 import re
 import time
 import threading
+import copy
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from collections import OrderedDict
@@ -605,11 +606,11 @@ def _get_cached_result(key):
         _CACHE.move_to_end(key)
         return {
             "answer": value["answer"],
-            "sources": [dict(source) for source in value["sources"]],
+            "sources": copy.deepcopy(value["sources"]),
             "search_queries": list(value["search_queries"]),
-            "research_profile": dict(value.get("research_profile") or {}),
-            "coverage_summary": dict(value.get("coverage_summary") or {}),
-            "evidence_graph": dict(value.get("evidence_graph") or {}),
+            "research_profile": copy.deepcopy(value.get("research_profile") or {}),
+            "coverage_summary": copy.deepcopy(value.get("coverage_summary") or {}),
+            "evidence_graph": copy.deepcopy(value.get("evidence_graph") or {}),
             "research_depth": value.get("research_depth", "balanced"),
             "retrieved_at": value["retrieved_at"],
             "searched": True,
@@ -621,7 +622,7 @@ def _store_cached_result(key, value):
     with _CACHE_LOCK:
         _CACHE[key] = (time.time(), {
             "answer": value["answer"],
-            "sources": [dict(source) for source in value["sources"]],
+            "sources": copy.deepcopy(value["sources"]),
             "search_queries": list(value["search_queries"]),
             "research_profile": dict(value.get("research_profile") or {}),
             "coverage_summary": dict(value.get("coverage_summary") or {}),
