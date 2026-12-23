@@ -410,6 +410,22 @@ if (grammarButton) {
 
       const sources = Array.isArray(data.sources) ? data.sources : [];
       if (sources.length) {
+        const readableSources = sources.filter(source => source.page_status === "accessible" || source.page_status === "recovered_alternative");
+        const roleCounts = new Map();
+        readableSources.forEach(source => {
+          const role = String(source.evidence_role || "مادة غير مصنفة");
+          roleCounts.set(role, (roleCounts.get(role) || 0) + 1);
+        });
+        const roleSummary = Array.from(roleCounts.entries()).map(([role, count]) => role + ": " + count).join(" · ");
+        metaBox.textContent += " · تركيب الأدلة المقروءة: " + (roleSummary || "غير متاح");
+        if (!roleCounts.has("نص أصلي أو طبعة محققة محتملة")) {
+          metaBox.textContent += " · فجوة: لم يظهر نص أولي أو طبعة محققة ضمن المواد المقروءة.";
+        }
+        if (!roleCounts.has("دراسة أو مقالة بحثية محتملة") && !roleCounts.has("رسالة جامعية أو أطروحة محتملة")) {
+          metaBox.textContent += " · فجوة: لم تظهر دراسة بحثية أو رسالة جامعية مصنفة ضمن المواد المقروءة.";
+        }
+      }
+      if (sources.length) {
         const heading = document.createElement("h3");
         heading.textContent = "المصادر والإحالات";
         sourcesBox.append(heading);
@@ -444,6 +460,11 @@ if (grammarButton) {
           if (source.domain) fields.push("النطاق: " + source.domain);
           if (source.document_type) fields.push("نوع المادة: " + source.document_type);
           if (source.document_type_basis) fields.push("أساس التصنيف: " + source.document_type_basis);
+          if (source.evidence_role) fields.push("وظيفة المصدر: " + source.evidence_role);
+          if (source.evidence_confidence) fields.push("أساس تقدير الوظيفة: " + source.evidence_confidence);
+          if (source.peer_review_status) fields.push("التحكيم: " + source.peer_review_status);
+          if (source.attribution_status) fields.push("نسبة المؤلف: " + source.attribution_status);
+          if (source.evidence_use_note) fields.push("طريقة الاستفادة: " + source.evidence_use_note);
           fields.push("تاريخ النشر في نتيجة البحث: " + (source.published_date || "غير متاح"));
           if (source.doi) fields.push("DOI: " + source.doi);
           if (source.isbn) fields.push("ISBN: " + source.isbn);
