@@ -1066,6 +1066,13 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
             "pages": item.get("pages", ""),
             "institution": item.get("institution", ""),
             "bibliographic_basis": item.get("bibliographic_basis", ""),
+            "evidence_role": item.get("evidence_role", "مادة ويب عامة؛ طبيعتها غير محسومة"),
+            "evidence_priority": item.get("evidence_priority", 99),
+            "evidence_confidence": item.get("evidence_confidence", "قرائن غير كافية"),
+            "peer_review_status": item.get("peer_review_status", "التحكيم غير مثبت في البيانات المتاحة"),
+            "attribution_status": item.get("attribution_status", "النسبة غير متحققة"),
+            "evidence_use_note": item.get("evidence_use_note", "يُستخدم للاستكشاف فقط."),
+            "has_bibliographic_metadata": bool(item.get("has_bibliographic_metadata")),
             "evidence_summary": _source_evidence_summary(item),
         }
         for item in ordered_sources
