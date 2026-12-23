@@ -624,9 +624,9 @@ def _store_cached_result(key, value):
             "answer": value["answer"],
             "sources": copy.deepcopy(value["sources"]),
             "search_queries": list(value["search_queries"]),
-            "research_profile": dict(value.get("research_profile") or {}),
-            "coverage_summary": dict(value.get("coverage_summary") or {}),
-            "evidence_graph": dict(value.get("evidence_graph") or {}),
+            "research_profile": copy.deepcopy(value.get("research_profile") or {}),
+            "coverage_summary": copy.deepcopy(value.get("coverage_summary") or {}),
+            "evidence_graph": copy.deepcopy(value.get("evidence_graph") or {}),
             "research_depth": value.get("research_depth", "balanced"),
             "retrieved_at": value["retrieved_at"],
         })
