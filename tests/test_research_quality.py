@@ -1,0 +1,97 @@
+import unittest
+
+from research_quality import classify_research_source, rank_research_sources
+
+
+class EvidenceRoleTests(unittest.TestCase):
+    def test_primary_text_is_distinguished_from_secondary_discussion(self):
+        result = classify_research_source({
+            "title": "ديوان الشاعر: النص الكامل للقصائد",
+            "page_content": "النص الكامل للديوان في طبعة محققة.",
+            "page_status": "accessible",
+        })
+        self.assertEqual(result["evidence_role"], "نص أصلي أو طبعة محققة محتملة")
+        self.assertIn("فحص الطبعة", result["evidence_use_note"])
+
+    def test_research_article_requires_document_signals_not_domain_name(self):
+        result = classify_research_source({
+            "title": "تحولات الرمز في الشعر الحديث",
+            "page_content": "الملخص. الكلمات المفتاحية. منهجية البحث. نتائج الدراسة. المراجع.",
+            "domain": "ordinary.example",
+            "page_status": "accessible",
+        })
+        self.assertEqual(result["evidence_role"], "دراسة أو مقالة بحثية محتملة")
+        self.assertIn("لا تُعدّ الدورية محكّمة", result["evidence_use_note"])
+
+    def test_thesis_and_journal_metadata_are_distinguished(self):
+        thesis = classify_research_source({
+            "title": "أطروحة حول الفلسفة",
+            "page_content": "رسالة دكتوراه مقدمة إلى الجامعة.",
+            "page_status": "accessible",
+        })
+        article = classify_research_source({
+            "title": "مقالة",
+            "page_content": "نص الدراسة",
+            "journal": "مجلة الدراسات الإنسانية",
+            "volume": "12",
+            "page_status": "accessible",
+        })
+        self.assertEqual(thesis["evidence_priority"], 1)
+        self.assertEqual(article["evidence_priority"], 2)
+
+    def test_doi_and_educational_domain_do_not_prove_peer_review(self):
+        result = classify_research_source({
+            "title": "مادة عن الفلسفة",
+            "page_content": "نص عام.",
+            "domain": "philosophy.edu",
+            "doi": "10.1234/example",
+            "page_status": "accessible",
+        })
+        self.assertEqual(result["peer_review_status"], "التحكيم غير مثبت في البيانات المتاحة")
+
+    def test_explicit_peer_review_claim_is_attributed_not_independently_verified(self):
+        result = classify_research_source({
+            "title": "مقالة في مجلة محكمة",
+            "page_content": "تصرح المجلة بأنها peer-reviewed.",
+            "page_status": "accessible",
+        })
+        self.assertIn("يذكر النص", result["peer_review_status"])
+        self.assertIn("لم يُتحقق منها مستقلاً", result["peer_review_status"])
+
+    def test_unreadable_source_cannot_support_attribution(self):
+        result = classify_research_source({
+            "title": "بحث",
+            "author": "اسم وارد في الفهرس",
+            "page_status": "unavailable",
+        })
+        self.assertIn("تعذر فحص المحتوى", result["attribution_status"])
+
+    def test_ranking_prioritizes_readable_role_not_domain_or_raw_relevance(self):
+        sources = [
+            {
+                "title": "مقال عام",
+                "page_content": "رأي",
+                "page_status": "accessible",
+                "_relevance_score": 99,
+            },
+            {
+                "title": "نص أصلي",
+                "page_content": "النص الكامل للديوان في طبعة محققة",
+                "page_status": "accessible",
+                "_relevance_score": 20,
+            },
+            {
+                "title": "دراسة غير مقروءة",
+                "page_content": "",
+                "page_status": "unavailable",
+                "journal": "مجلة",
+                "_relevance_score": 100,
+            },
+        ]
+        ranked = rank_research_sources("الشعر", sources)
+        self.assertEqual(ranked[0]["evidence_role"], "نص أصلي أو طبعة محققة محتملة")
+        self.assertEqual(ranked[-1]["page_status"], "unavailable")
+
+
+if __name__ == "__main__":
+    unittest.main()
