@@ -582,6 +582,39 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ResearchCoverageSummaryTests(unittest.TestCase):
+    def test_counts_readable_pages_domains_and_identifiers_without_quality_claims(self):
+        from research_engine import _research_coverage_summary
+        summary = _research_coverage_summary([
+            {
+                "domain": "journal.example",
+                "page_status": "accessible",
+                "page_content": "نص مقروء",
+                "doi": "10.1234/example",
+                "document_type": "مقالة في دورية أو مجلة محتملة",
+            },
+            {
+                "domain": "repository.example",
+                "page_status": "recovered_alternative",
+                "page_content": "نسخة بديلة",
+                "isbn": "9780306406157",
+                "document_type": "رسالة جامعية أو أطروحة محتملة",
+            },
+            {
+                "domain": "journal.example",
+                "page_status": "unavailable",
+                "page_content": "",
+            },
+        ])
+        self.assertEqual(summary["sources_found"], 3)
+        self.assertEqual(summary["readable_sources"], 2)
+        self.assertEqual(summary["unreadable_sources"], 1)
+        self.assertEqual(summary["distinct_domains"], 2)
+        self.assertEqual(summary["sources_with_doi"], 1)
+        self.assertEqual(summary["sources_with_isbn"], 1)
+        self.assertIn("لا يقيس موثوقية", summary["interpretation_note"])
+
+
 class SearchQueryPlanningTests(unittest.TestCase):
     def test_balanced_mode_uses_one_search_query(self):
         from research_engine import _build_search_queries, _research_profile
