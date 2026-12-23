@@ -733,3 +733,20 @@ class SourceEvidenceSummaryTests(unittest.TestCase):
         from research_engine import _source_evidence_summary
         summary = _source_evidence_summary({"page_status": "unavailable"})
         self.assertEqual(summary["access_label"], "لم يُتحقق من محتوى الصفحة")
+
+
+class ComparativeEvidencePromptTests(unittest.TestCase):
+    def test_prompt_separates_factual_interpretive_methodological_and_evidence_gaps(self):
+        from research_engine import ANALYSIS_PROMPT
+
+        self.assertIn("اختلاف واقعي", ANALYSIS_PROMPT)
+        self.assertIn("اختلاف تأويلي", ANALYSIS_PROMPT)
+        self.assertIn("اختلاف منهجي أو اصطلاحي", ANALYSIS_PROMPT)
+        self.assertIn("فجوة أو نقص أدلة", ANALYSIS_PROMPT)
+
+    def test_prompt_requires_readable_source_support_for_each_claim(self):
+        from research_engine import ANALYSIS_PROMPT
+
+        self.assertIn("لم يتضمن نصاً مقروءاً يدعم الادعاء", ANALYSIS_PROMPT)
+        self.assertIn("عنوان الصفحة أو مقتطف غير كافٍ", ANALYSIS_PROMPT)
+        self.assertIn("لا تنشئ أرقام إحالات أو مراجع جديدة", ANALYSIS_PROMPT)
