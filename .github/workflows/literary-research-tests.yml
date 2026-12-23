@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/literary-research-observatory
+      - feature/research-observatory-upgrade
   pull_request:
     paths:
       - "research_engine.py"

@@ -271,6 +271,33 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertIn("https://journal.example/article", analysis_payload["input"])
         self.assertIn("نص الصفحة الأصلية المستخرج", analysis_payload["input"])
 
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_deep_mode_uses_advanced_search_and_more_results(self, post):
+        from research_engine import _CACHE
+        _CACHE.clear()
+        post.side_effect = [
+            tavily_response(),
+            tavily_response(),
+            extract_response(),
+            gemini_response("تثبت المادة المقروءة ذلك [1]."),
+        ]
+
+        result = run_literary_research(
+            "دراسات نقدية حول الرواية الجزائرية",
+            "gemini-test",
+            "gemini-3.5-flash-lite",
+            depth="deep",
+        )
+
+        self.assertEqual(result["research_depth"], "deep")
+        self.assertEqual(len(result["search_queries"]), 2)
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["search_depth"], "advanced")
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["max_results"], 10)
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["search_depth"], "advanced")
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["max_results"], 6)
+
+
     @patch("research_engine.time.sleep")
     @patch("research_engine.requests.post")
     def test_gemini_503_is_retried_then_succeeds(self, post, sleep):
@@ -392,7 +419,156 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertTrue(second["cached"])
         self.assertEqual(second["answer"], first["answer"])
         self.assertEqual(second["retrieved_at"], first["retrieved_at"])
+        self.assertEqual(second["research_depth"], first["research_depth"])
         post.assert_not_called()
+
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_balanced_and_deep_queries_do_not_share_cached_results(self, post):
+        from research_engine import _CACHE
+
+        _CACHE.clear()
+        post.side_effect = [
+            tavily_response(), extract_response(), gemini_response("تقرير متوازن [1]"),
+            tavily_response(), tavily_response(), extract_response(),
+            gemini_response("تقرير معمق [1]"),
+        ]
+
+        balanced = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", depth="balanced"
+        )
+        self.assertFalse(balanced["cached"])
+        self.assertEqual(balanced["research_depth"], "balanced")
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["search_depth"], "basic")
+
+        post.reset_mock()
+        deep = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", depth="deep"
+        )
+        self.assertFalse(deep["cached"])
+        self.assertEqual(deep["research_depth"], "deep")
+        self.assertEqual(post.call_count, 4)
+        self.assertEqual(
+            [call.kwargs["json"]["search_depth"] for call in post.call_args_list[:2]],
+            ["advanced", "advanced"],
+        )
+        self.assertNotEqual(deep["answer"], balanced["answer"])
+
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_changing_analysis_model_does_not_reuse_another_models_cache(self, post):
+        from research_engine import _CACHE
+
+        _CACHE.clear()
+        post.side_effect = [
+            tavily_response(), extract_response(), gemini_response("تقرير النموذج الأول [1]"),
+            tavily_response(), extract_response(), gemini_response("تقرير النموذج الثاني [1]"),
+        ]
+
+        first = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", model="model-a"
+        )
+        self.assertFalse(first["cached"])
+
+        post.reset_mock()
+        second = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", model="model-b"
+        )
+        self.assertFalse(second["cached"])
+        self.assertNotEqual(second["answer"], first["answer"])
+        self.assertEqual(post.call_count, 3)
+
+        post.reset_mock()
+        repeated = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", model="model-b"
+        )
+        self.assertTrue(repeated["cached"])
+        self.assertEqual(repeated["answer"], second["answer"])
+        post.assert_not_called()
+
+    def test_cached_nested_metadata_is_isolated_from_mutation(self):
+        from research_engine import _CACHE, _get_cached_result, _store_cached_result
+
+        _CACHE.clear()
+        original = {
+            "answer": "نتيجة [1]",
+            "sources": [{"title": "مصدر", "metadata": {"tags": ["أدب"]}}],
+            "search_queries": ["بحث أدبي"],
+            "research_profile": {"labels": ["نقد"]},
+            "coverage_summary": {"domains": ["journal.example"]},
+            "evidence_graph": {
+                "nodes": [{"id": "source:1", "label": "مصدر"}],
+                "edges": [{"from": "source:1", "to": "domain:1"}],
+            },
+            "research_depth": "balanced",
+            "retrieved_at": "2026-12-23T00:00:00+00:00",
+        }
+
+        _store_cached_result("nested-copy-test", original)
+        original["coverage_summary"]["domains"].append("mutated.example")
+        original["evidence_graph"]["nodes"][0]["label"] = "تعديل خارجي"
+
+        first_read = _get_cached_result("nested-copy-test")
+        self.assertEqual(first_read["coverage_summary"]["domains"], ["journal.example"])
+        self.assertEqual(first_read["evidence_graph"]["nodes"][0]["label"], "مصدر")
+
+        first_read["coverage_summary"]["domains"].append("mutated-by-reader.example")
+        first_read["evidence_graph"]["edges"].clear()
+        first_read["sources"][0]["metadata"]["tags"].append("تعديل")
+
+        second_read = _get_cached_result("nested-copy-test")
+        self.assertEqual(second_read["coverage_summary"]["domains"], ["journal.example"])
+        self.assertEqual(len(second_read["evidence_graph"]["edges"]), 1)
+        self.assertEqual(second_read["sources"][0]["metadata"]["tags"], ["أدب"])
+
+    def test_cache_expires_entries_after_configured_ttl(self):
+        from research_engine import _CACHE, _CACHE_TTL, _get_cached_result, _store_cached_result
+
+        _CACHE.clear()
+        value = {
+            "answer": "نتيجة [1]",
+            "sources": [],
+            "search_queries": [],
+            "research_profile": {},
+            "coverage_summary": {},
+            "evidence_graph": {},
+            "research_depth": "balanced",
+            "retrieved_at": "2026-12-23T00:00:00+00:00",
+        }
+        with patch("research_engine.time.time", return_value=1000):
+            _store_cached_result("ttl-test", value)
+        with patch("research_engine.time.time", return_value=1000 + _CACHE_TTL - 1):
+            self.assertIsNotNone(_get_cached_result("ttl-test"))
+        with patch("research_engine.time.time", return_value=1000 + _CACHE_TTL + 1):
+            self.assertIsNone(_get_cached_result("ttl-test"))
+        self.assertNotIn("ttl-test", _CACHE)
+
+    def test_cache_uses_lru_order_when_capacity_is_reached(self):
+        from research_engine import _CACHE, _CACHE_LIMIT, _get_cached_result, _store_cached_result
+
+        _CACHE.clear()
+        def value(answer):
+            return {
+                "answer": answer,
+                "sources": [],
+                "search_queries": [],
+                "research_profile": {},
+                "coverage_summary": {},
+                "evidence_graph": {},
+                "research_depth": "balanced",
+                "retrieved_at": "2026-12-23T00:00:00+00:00",
+            }
+
+        with patch("research_engine.time.time", return_value=1000):
+            for index in range(_CACHE_LIMIT):
+                _store_cached_result("lru-" + str(index), value(str(index)))
+            self.assertEqual(_get_cached_result("lru-0")["answer"], "0")
+            _store_cached_result("lru-new", value("new"))
+
+        self.assertNotIn("lru-1", _CACHE)
+        self.assertIn("lru-0", _CACHE)
+        self.assertIn("lru-new", _CACHE)
+        self.assertEqual(len(_CACHE), _CACHE_LIMIT)
 
     def test_citation_validation_accepts_arabic_digits(self):
         from research_engine import _validate_citations
@@ -555,6 +731,108 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ComparativeAnalysisPromptTests(unittest.TestCase):
+    def test_prompt_requires_source_linked_agreement_and_disagreement(self):
+        from research_engine import ANALYSIS_PROMPT
+        self.assertIn("مواضع الاتفاق", ANALYSIS_PROMPT)
+        self.assertIn("مواضع الاختلاف", ANALYSIS_PROMPT)
+        self.assertIn("لا تنشئ خلافاً مصطنعاً", ANALYSIS_PROMPT)
+        self.assertIn("اربط كل موقف وحجة وإسناد واقعي بإحالة مصدرية محددة", ANALYSIS_PROMPT)
+
+
+class EvidenceGraphTests(unittest.TestCase):
+    def test_graph_uses_only_explicit_metadata_and_marks_author_uncertainty(self):
+        from research_engine import _build_evidence_graph
+        graph = _build_evidence_graph([
+            {
+                "title": "دراسة في النقد الروائي",
+                "url": "https://journal.example/article",
+                "domain": "journal.example",
+                "author": "باحث تجريبي",
+                "document_type": "مقالة في دورية أو مجلة محتملة",
+                "document_type_basis": "وجود بيانات دورية في الصفحة",
+            }
+        ])
+        self.assertEqual(len(graph["nodes"]), 4)
+        self.assertEqual(len(graph["edges"]), 3)
+        author_edges = [edge for edge in graph["edges"] if edge["relation"] == "اسم مؤلف وارد في فهرس البحث"]
+        self.assertEqual(len(author_edges), 1)
+        self.assertIn("لا تثبت الهوية", author_edges[0]["basis"])
+        self.assertIn("لا تستنتج انتماءً", graph["basis"])
+
+    def test_graph_links_only_explicit_doi_and_isbn_identifiers(self):
+        from research_engine import _build_evidence_graph
+
+        graph = _build_evidence_graph([
+            {"title": "دراسة موثقة", "doi": "10.1234/example", "isbn": "9780306406157"},
+            {"title": "دراسة بلا معرفات"},
+        ])
+        doi_nodes = [node for node in graph["nodes"] if node["type"] == "doi"]
+        isbn_nodes = [node for node in graph["nodes"] if node["type"] == "isbn"]
+        self.assertEqual([node["label"] for node in doi_nodes], ["10.1234/example"])
+        self.assertEqual([node["label"] for node in isbn_nodes], ["9780306406157"])
+        self.assertTrue(any(edge["relation"] == "يحمل معرّف DOI" for edge in graph["edges"]))
+        self.assertTrue(any(edge["relation"] == "يحمل رقم ISBN" for edge in graph["edges"]))
+        self.assertIn("لم يُتحقق", next(edge["basis"] for edge in graph["edges"] if edge["relation"] == "يحمل معرّف DOI"))
+
+    def test_graph_limits_sources_and_reports_truncation(self):
+        from research_engine import _build_evidence_graph
+        graph = _build_evidence_graph([
+            {"title": "مصدر " + str(index), "domain": "example.org"}
+            for index in range(35)
+        ])
+        self.assertTrue(graph["truncated"])
+        self.assertEqual(len([node for node in graph["nodes"] if node["type"] == "source"]), 30)
+
+
+class ResearchCoverageSummaryTests(unittest.TestCase):
+    def test_counts_readable_pages_domains_and_identifiers_without_quality_claims(self):
+        from research_engine import _research_coverage_summary
+        summary = _research_coverage_summary([
+            {
+                "domain": "journal.example",
+                "page_status": "accessible",
+                "page_content": "نص مقروء",
+                "doi": "10.1234/example",
+                "document_type": "مقالة في دورية أو مجلة محتملة",
+            },
+            {
+                "domain": "repository.example",
+                "page_status": "recovered_alternative",
+                "page_content": "نسخة بديلة",
+                "isbn": "9780306406157",
+                "document_type": "رسالة جامعية أو أطروحة محتملة",
+            },
+            {
+                "domain": "journal.example",
+                "page_status": "unavailable",
+                "page_content": "",
+            },
+        ])
+        self.assertEqual(summary["sources_found"], 3)
+        self.assertEqual(summary["readable_sources"], 2)
+        self.assertEqual(summary["unreadable_sources"], 1)
+        self.assertEqual(summary["distinct_domains"], 2)
+        self.assertEqual(summary["sources_with_doi"], 1)
+        self.assertEqual(summary["sources_with_isbn"], 1)
+        self.assertIn("لا يقيس موثوقية", summary["interpretation_note"])
+
+
+class SearchQueryPlanningTests(unittest.TestCase):
+    def test_balanced_mode_uses_one_search_query(self):
+        from research_engine import _build_search_queries, _research_profile
+        query = "دراسات نقدية حول الرواية الجزائرية"
+        self.assertEqual(len(_build_search_queries(query, _research_profile(query), "balanced")), 1)
+
+    def test_deep_mode_adds_a_complementary_profile_query(self):
+        from research_engine import _build_search_queries, _research_profile
+        query = "دراسات نقدية حول الرواية الجزائرية"
+        queries = _build_search_queries(query, _research_profile(query), "deep")
+        self.assertEqual(len(queries), 2)
+        self.assertIn(query, queries[0])
+        self.assertIn("مقالات نقدية", queries[1])
+
+
 class ResearchProfileTests(unittest.TestCase):
     def test_selects_bibliographic_workflow(self):
         from research_engine import _research_profile
@@ -604,3 +882,20 @@ class SourceEvidenceSummaryTests(unittest.TestCase):
         from research_engine import _source_evidence_summary
         summary = _source_evidence_summary({"page_status": "unavailable"})
         self.assertEqual(summary["access_label"], "لم يُتحقق من محتوى الصفحة")
+
+
+class ComparativeEvidencePromptTests(unittest.TestCase):
+    def test_prompt_separates_factual_interpretive_methodological_and_evidence_gaps(self):
+        from research_engine import ANALYSIS_PROMPT
+
+        self.assertIn("اختلاف واقعي", ANALYSIS_PROMPT)
+        self.assertIn("اختلاف تأويلي", ANALYSIS_PROMPT)
+        self.assertIn("اختلاف منهجي أو اصطلاحي", ANALYSIS_PROMPT)
+        self.assertIn("فجوة أو نقص أدلة", ANALYSIS_PROMPT)
+
+    def test_prompt_requires_readable_source_support_for_each_claim(self):
+        from research_engine import ANALYSIS_PROMPT
+
+        self.assertIn("لم يتضمن نصاً مقروءاً يدعم الادعاء", ANALYSIS_PROMPT)
+        self.assertIn("عنوان الصفحة أو مقتطف غير كافٍ", ANALYSIS_PROMPT)
+        self.assertIn("لا تنشئ أرقام إحالات أو مراجع جديدة", ANALYSIS_PROMPT)

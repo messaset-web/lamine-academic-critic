@@ -5,6 +5,7 @@ import ipaddress
 import re
 import time
 import threading
+import copy
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from collections import OrderedDict
@@ -41,6 +42,22 @@ ANALYSIS_PROMPT = """
 - لا تصف موقعاً بأنه مجلة محكّمة أو جامعة أو مستودع رسمي اعتماداً على اسم النطاق وحده.
 - ميّز بين تاريخ النشر وتاريخ الحدث، وبين الخبر والإعلان والرأي.
 - إذا اختلفت المصادر، وضّح الاختلاف وانسب كل معلومة إلى مصدرها.
+- في الموضوعات التي تتعدد فيها المواقف، نظّم التحليل تحت عناوين: مواضع الاتفاق، مواضع الاختلاف، حجج كل موقف، حدود الأدلة والفجوات.
+- لا تنشئ خلافاً مصطنعاً؛ إذا لم تعرض المصادر مواقف متعارضة، صرّح بأن المقارنة غير متاحة في المواد المقروءة.
+- ميّز بين أربعة أنواع قبل صياغة المقارنة:
+  1) اختلاف واقعي: تضارب حول معلومة قابلة للتحقق مثل تاريخ أو نسبة أو واقعة أو نص منقول؛
+     سمِّ المعلومة المتضاربة، وانسب كل رواية إلى مصدرها، ولا ترجّح إلا بقوة الأدلة المباشرة.
+  2) اختلاف تأويلي: تعدد قراءات نص أو مفهوم أو رمز؛ اعرضه بوصفه اختلاف تفسير
+     لا تناقضاً في الوقائع، واشرح أساس كل قراءة وحدودها.
+  3) اختلاف منهجي أو اصطلاحي: اختلاف تعريف المفهوم أو المنهج أو معيار التحليل؛
+     وضّح اختلاف نقطة الانطلاق ولا تصفه كتعارض إلا إذا نفى أحد المصدرين الآخر صراحة.
+  4) فجوة أو نقص أدلة: غياب معلومة أو عدم تناول مصدر لها ليس موقفاً مضاداً ولا دليلاً على النفي.
+- ميّز بين اختلاف الرأي واختلاف الوقائع، ولا تساوِ بين موقفين إذا كانت الأدلة التي تسندهما متفاوتة.
+- لا تصف أي اختلاف بأنه واقعي أو تأويلي أو منهجي ما لم يظهر ذلك من مضمون المواد المقروءة.
+- اربط كل موقف وحجة وإسناد واقعي بإحالة مصدرية محددة موجودة في القائمة المرفقة.
+- لا تستخدم إحالة لمصدر لم يتضمن نصاً مقروءاً يدعم الادعاء؛ عنوان الصفحة أو مقتطف غير كافٍ
+  لإسناد تفاصيل غير واردة فيه. إذا تعذر التحقق من مضمون المصدر، اذكر فجوة التحقق ولا تعرضه حجة.
+- لا تنشئ أرقام إحالات أو مراجع جديدة، ولا تجعل وجود مصدرين وحده دليلاً على وجود خلاف.
 - إذا لم تكف المصادر للإجابة، صرّح بذلك ولا تملأ الفجوات.
 - لا تعتبر مقتطف البحث دليلاً على تفاصيل لا يحتويها.
 - لا تكتب روابط URL؛ واجهة المرصد تعرض المصادر وروابطها منفصلة.
@@ -556,6 +573,27 @@ def _expand_literary_search_query(query):
     return query + " " + " ".join(selected[:32])
 
 
+
+def _build_search_queries(query, profile, depth):
+    """Create a small, auditable query set; deep mode adds one complementary route."""
+    primary = _expand_literary_search_query(query)
+    queries = [primary]
+    if depth == "deep":
+        profile_terms = {
+            "bibliography": "فهرسة الكتب ISBN ناشر طبعات catalogues bibliography books",
+            "current": "مصادر رسمية بيانات صحفية مواقع دور النشر الجوائز الثقافية",
+            "comparison": "دراسات مقارنة أبحاث أكاديمية comparative literary studies",
+            "critical": "مقالات نقدية دراسات محكمة literary criticism scholarly articles",
+            "historical": "مصادر تاريخية دراسات جامعية تاريخ الأدب intellectual history",
+            "conceptual": "أبحاث فلسفية دراسات نظرية philosophy theory scholarly papers",
+            "academic_survey": "دراسات أكاديمية رسائل جامعية كتب ومقالات scholarly studies",
+        }
+        complementary = query + " " + profile_terms.get(profile.get("id"), profile_terms["academic_survey"])
+        if _cache_key(complementary) != _cache_key(primary):
+            queries.append(complementary)
+    return queries
+
+
 def _get_cached_result(key):
     with _CACHE_LOCK:
         item = _CACHE.get(key)
@@ -568,9 +606,12 @@ def _get_cached_result(key):
         _CACHE.move_to_end(key)
         return {
             "answer": value["answer"],
-            "sources": [dict(source) for source in value["sources"]],
+            "sources": copy.deepcopy(value["sources"]),
             "search_queries": list(value["search_queries"]),
-            "research_profile": dict(value.get("research_profile") or {}),
+            "research_profile": copy.deepcopy(value.get("research_profile") or {}),
+            "coverage_summary": copy.deepcopy(value.get("coverage_summary") or {}),
+            "evidence_graph": copy.deepcopy(value.get("evidence_graph") or {}),
+            "research_depth": value.get("research_depth", "balanced"),
             "retrieved_at": value["retrieved_at"],
             "searched": True,
             "cached": True,
@@ -581,9 +622,12 @@ def _store_cached_result(key, value):
     with _CACHE_LOCK:
         _CACHE[key] = (time.time(), {
             "answer": value["answer"],
-            "sources": [dict(source) for source in value["sources"]],
+            "sources": copy.deepcopy(value["sources"]),
             "search_queries": list(value["search_queries"]),
-            "research_profile": dict(value.get("research_profile") or {}),
+            "research_profile": copy.deepcopy(value.get("research_profile") or {}),
+            "coverage_summary": copy.deepcopy(value.get("coverage_summary") or {}),
+            "evidence_graph": copy.deepcopy(value.get("evidence_graph") or {}),
+            "research_depth": value.get("research_depth", "balanced"),
             "retrieved_at": value["retrieved_at"],
         })
         _CACHE.move_to_end(key)
@@ -698,6 +742,35 @@ def _source_evidence_summary(source):
     }
 
 
+
+def _research_coverage_summary(sources):
+    """Summarize the evidence actually collected without implying source authority."""
+    items = [item for item in (sources if isinstance(sources, list) else []) if isinstance(item, dict)]
+    readable = [
+        item for item in items
+        if item.get("page_status") in ("accessible", "recovered_alternative") and item.get("page_content")
+    ]
+    domains = sorted({
+        str(item.get("domain") or "").strip().casefold()
+        for item in items if str(item.get("domain") or "").strip()
+    })
+    document_types = OrderedDict()
+    for item in items:
+        label = str(item.get("document_type") or "نوع المادة غير محسوم")
+        document_types[label] = document_types.get(label, 0) + 1
+    return {
+        "sources_found": len(items),
+        "readable_sources": len(readable),
+        "unreadable_sources": len(items) - len(readable),
+        "distinct_domains": len(domains),
+        "domains": domains,
+        "sources_with_doi": sum(bool(str(item.get("doi") or "").strip()) for item in items),
+        "sources_with_isbn": sum(bool(str(item.get("isbn") or "").strip()) for item in items),
+        "document_type_counts": dict(document_types),
+        "interpretation_note": "هذا ملخص تغطية وبيانات ظاهرة فقط؛ لا يقيس موثوقية المصادر أو جودة التحكيم.",
+    }
+
+
 def _build_researcher_map(sources):
     """Group provider-index author labels without claiming verified authorship."""
     grouped = OrderedDict()
@@ -716,18 +789,89 @@ def _build_researcher_map(sources):
     return [{"name": entry["name"], "works": entry["works"], "basis": "الاسم كما أورده فهرس محرك البحث؛ لا يُعد إثباتاً مستقلاً للتأليف أو الهوية."} for entry in grouped.values()]
 
 
+
+def _build_evidence_graph(sources, max_sources=30):
+    """Build a conservative graph from explicit source metadata, not inferred schools."""
+    nodes = OrderedDict()
+    edges = []
+    seen_edges = set()
+
+    def add_node(kind, label):
+        label = re.sub(r"\s+", " ", str(label or "")).strip()
+        if not label:
+            return None
+        key = (kind, label.casefold())
+        if key not in nodes:
+            nodes[key] = {
+                "id": kind + ":" + str(len(nodes) + 1),
+                "type": kind,
+                "label": label[:180],
+            }
+        return nodes[key]["id"]
+
+    def add_edge(source_id, target_id, relation, basis):
+        if not source_id or not target_id or source_id == target_id:
+            return
+        key = (source_id, target_id, relation)
+        if key in seen_edges:
+            return
+        seen_edges.add(key)
+        edges.append({
+            "from": source_id,
+            "to": target_id,
+            "relation": relation,
+            "basis": basis,
+        })
+
+    items = [item for item in (sources if isinstance(sources, list) else []) if isinstance(item, dict)]
+    for index, item in enumerate(items[:max_sources], 1):
+        title = str(item.get("title") or "مصدر بلا عنوان")
+        source_id = add_node("source", title)
+        domain_id = add_node("domain", item.get("domain"))
+        if domain_id:
+            add_edge(source_id, domain_id, "منشور على النطاق", "رابط المصدر كما ورد في نتيجة البحث")
+        document_type = item.get("document_type")
+        type_id = add_node("document_type", document_type)
+        if type_id:
+            add_edge(source_id, type_id, "مصنف مبدئياً بوصفه", str(item.get("document_type_basis") or "قرائن نصية أولية"))
+        author = str(item.get("author") or "").strip()
+        author_id = add_node("author", author)
+        if author_id:
+            add_edge(author_id, source_id, "اسم مؤلف وارد في فهرس البحث", "نسبة غير متحققة مستقلاً؛ لا تثبت الهوية أو التأليف")
+        doi = str(item.get("doi") or "").strip()
+        if doi:
+            doi_id = add_node("doi", doi)
+            add_edge(source_id, doi_id, "يحمل معرّف DOI", "معرّف ظاهر في بيانات المصدر؛ لم يُتحقق من تسجيله لدى جهة DOI مستقلة")
+        isbn = str(item.get("isbn") or "").strip()
+        if isbn:
+            isbn_id = add_node("isbn", isbn)
+            add_edge(source_id, isbn_id, "يحمل رقم ISBN", "رقم ظاهر في بيانات المصدر؛ لا يثبت وحده صحة بيانات الطبعة أو الناشر")
+    return {
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "basis": "روابط وصفية مشتقة من بيانات المصدر الظاهرة فقط؛ لا تستنتج انتماءً إلى مدرسة فكرية أو علاقة تأثير أو اقتباس.",
+        "truncated": len(items) > max_sources,
+    }
+
+
 def _utc_timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def run_literary_research(query, api_key, model=None):
+def run_literary_research(query, api_key, model=None, depth="balanced"):
     query = str(query or "").strip()
     if len(query) < 4:
         raise LiteraryResearchError("اكتب سؤالاً أو موضوعاً أوضح للبحث.", 400)
     if len(query) > 1200:
         raise LiteraryResearchError("السؤال طويل جداً. اختصره إلى 1200 حرف كحد أقصى.", 413)
 
-    cache_key = _cache_key(query)
+    depth = str(depth or "balanced").strip().lower()
+    if depth not in ("balanced", "deep"):
+        depth = "balanced"
+
+    selected_model = (model or os.getenv("GEMINI_RESEARCH_MODEL") or "gemini-3.5-flash-lite").strip()
+    # A cached report is reusable only for the same analysis model and depth.
+    cache_key = _cache_key(query) + "|" + depth + "|" + selected_model
     cached = _get_cached_result(cache_key)
     if cached is not None:
         return cached
@@ -741,8 +885,6 @@ def run_literary_research(query, api_key, model=None):
             "محرك البحث الجديد جاهز، لكن لم يُضف مفتاح Tavily بعد إلى متغيرات الاستضافة باسم TAVILY_API_KEY. أضف المفتاح المجاني ثم أعد المحاولة.",
             503,
         )
-
-    selected_model = (model or os.getenv("GEMINI_RESEARCH_MODEL") or "gemini-3.5-flash-lite").strip()
 
     # التصنيف المحلي يوفر استدعاء Gemini في الأسئلة الواضحة؛ الأسئلة الملتبسة فقط
     # تُحال إلى المصنّف الذكي للحفاظ على حدود اختصاص المرصد.
@@ -768,45 +910,49 @@ def run_literary_research(query, api_key, model=None):
 
     research_profile = _research_profile(query)
     method_instruction = _research_method_instruction(research_profile)
-    search_query = _expand_literary_search_query(query)
-
-    try:
-        search_response = reject_redirect(requests.post(
-            TAVILY_SEARCH_URL,
-            headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
-            json={
-                "query": search_query,
-                "search_depth": "basic",
-                "topic": "general",
-                "max_results": 6,
-                "include_answer": False,
-                "include_raw_content": False,
-                "include_published_date": True,
-                "include_images": False,
-            },
-            timeout=45,
-            allow_redirects=False,
-        ))
-    except requests.Timeout as exc:
-        raise LiteraryResearchError("استغرق البحث عن المصادر وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
-    except requests.RequestException as exc:
-        raise LiteraryResearchError("تعذر الاتصال بمحرك Tavily للبحث حالياً.", 502) from exc
-
-    if search_response.status_code >= 400:
+    search_queries = _build_search_queries(query, research_profile, depth)
+    raw_results = []
+    for query_index, search_query in enumerate(search_queries):
         try:
-            detail = str(search_response.json().get("detail") or search_response.json().get("message") or "لم يرسل Tavily تفاصيل إضافية.")[:350]
-        except Exception:
-            detail = (search_response.text or "لم يرسل Tavily تفاصيل إضافية.")[:350]
-        if search_response.status_code in (401, 403):
-            raise LiteraryResearchError("مفتاح Tavily غير صحيح أو لا يملك صلاحية البحث. راجع متغير TAVILY_API_KEY.", 503)
-        if search_response.status_code == 429:
-            raise LiteraryResearchError("وصل حساب Tavily إلى حد الطلبات أو رصيد البحث المتاح. لن نفعّل خطة مدفوعة تلقائياً؛ تحقق من رصيدك المجاني.", 429)
-        raise LiteraryResearchError("تعذر إكمال البحث عبر Tavily: " + detail, 502)
+            search_response = reject_redirect(requests.post(
+                TAVILY_SEARCH_URL,
+                headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
+                json={
+                    "query": search_query,
+                    "search_depth": "advanced" if depth == "deep" else "basic",
+                    "topic": "general",
+                    "max_results": 10 if depth == "deep" and query_index == 0 else (6 if depth == "deep" else 6),
+                    "include_answer": False,
+                    "include_raw_content": False,
+                    "include_published_date": True,
+                    "include_images": False,
+                },
+                timeout=45,
+                allow_redirects=False,
+            ))
+        except requests.Timeout as exc:
+            raise LiteraryResearchError("استغرق البحث عن المصادر وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
+        except requests.RequestException as exc:
+            raise LiteraryResearchError("تعذر الاتصال بمحرك Tavily للبحث حالياً.", 502) from exc
 
-    try:
-        search_payload = search_response.json()
-    except ValueError as exc:
-        raise LiteraryResearchError("وصل رد غير مفهوم من محرك Tavily.", 502) from exc
+        if search_response.status_code >= 400:
+            try:
+                detail = str(search_response.json().get("detail") or search_response.json().get("message") or "لم يرسل Tavily تفاصيل إضافية.")[:350]
+            except Exception:
+                detail = (search_response.text or "لم يرسل Tavily تفاصيل إضافية.")[:350]
+            if search_response.status_code in (401, 403):
+                raise LiteraryResearchError("مفتاح Tavily غير صحيح أو لا يملك صلاحية البحث. راجع متغير TAVILY_API_KEY.", 503)
+            if search_response.status_code == 429:
+                raise LiteraryResearchError("وصل حساب Tavily إلى حد الطلبات أو رصيد البحث المتاح. لن نفعّل خطة مدفوعة تلقائياً؛ تحقق من رصيدك المجاني.", 429)
+            raise LiteraryResearchError("تعذر إكمال البحث عبر Tavily: " + detail, 502)
+
+        try:
+            payload = search_response.json()
+        except ValueError as exc:
+            raise LiteraryResearchError("وصل رد غير مفهوم من محرك Tavily.", 502) from exc
+        raw_results.extend(payload.get("results", []) if isinstance(payload, dict) and isinstance(payload.get("results"), list) else [])
+
+    search_payload = {"results": raw_results}
 
     sources = _normalize_tavily_sources(search_payload)
     sources = _rank_sources_by_relevance(query, sources)
@@ -905,8 +1051,11 @@ def run_literary_research(query, api_key, model=None):
         "answer": answer,
         "sources": public_sources,
         "researcher_map": _build_researcher_map(ordered_sources),
-        "search_queries": [search_query],
+        "search_queries": list(search_queries),
         "research_profile": research_profile,
+        "coverage_summary": _research_coverage_summary(ordered_sources),
+        "evidence_graph": _build_evidence_graph(ordered_sources),
+        "research_depth": depth,
         "retrieved_at": _utc_timestamp(),
         "searched": True,
         "cached": False,

@@ -102,6 +102,11 @@
     <form id="researchForm" class="research-form">
       <label for="researchQuery">ما الذي تريد البحث عنه؟</label>
       <textarea id="researchQuery" rows="3" maxlength="1200" placeholder="مثال: أحدث الروايات الجزائرية الصادرة هذا العام، مع أسماء دور النشر وتواريخ الإصدار..."></textarea>
+      <label for="researchDepth">عمق البحث</label>
+      <select id="researchDepth" class="research-depth">
+        <option value="balanced" selected>بحث متوازن · أسرع واستهلاك أقل</option>
+        <option value="deep">بحث موسّع · مصادر أكثر وفحص أعمق</option>
+      </select>
       <div class="research-actions">
         
         <button id="researchButton" type="submit">ابدأ البحث المعرفي <b>←</b></button>
@@ -181,7 +186,7 @@
  <div class="book-navigation"><button id="bookBack" class="secondary" type="button" disabled>السابق</button><span id="bookStepStatus" class="book-help">المرحلة ١ من ٤</span><button id="bookNext" type="button">التالي ←</button></div><p id="bookError" class="error" role="alert"></p>
 </section>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=34"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=39"></script>
   <script src="{{ url_for('static', filename='book-studio.js') }}?v=16"></script>
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>

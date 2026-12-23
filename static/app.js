@@ -359,6 +359,8 @@ if (grammarButton) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const query = queryInput.value.trim();
+    const depthInput = document.getElementById("researchDepth");
+    const depth = depthInput && depthInput.value === "deep" ? "deep" : "balanced";
     errorBox.textContent = "";
     if (query.length < 4) {
       errorBox.textContent = "اكتب سؤالاً أو موضوعاً واضحاً للبحث.";
@@ -375,7 +377,7 @@ if (grammarButton) {
       const response = await fetch("/api/literary-research", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({query})
+        body: JSON.stringify({query, depth})
       });
       const raw = await response.text();
       let data;
@@ -390,11 +392,21 @@ if (grammarButton) {
         ? retrievedAt.toLocaleString("ar-DZ", {dateStyle: "medium", timeStyle: "short"})
         : "وقت الجمع غير متاح";
       const profileLabel = data.research_profile && data.research_profile.label ? data.research_profile.label : "منهج البحث العام";
-      metaBox.textContent = "منهج المرصد: " + profileLabel
+      const depthLabel = data.research_depth === "deep" ? "بحث موسّع" : "بحث متوازن";
+      metaBox.textContent = "مستوى البحث: " + depthLabel
+        + " · منهج المرصد: " + profileLabel
         + " · " + (data.cached ? "نتيجة محفوظة من بحث سابق" : "بحث مباشر جديد")
         + " · جُمعت المصادر: " + retrievedLabel
         + " · حاول المرصد قراءة صفحات المصادر والعثور على نسخ بديلة عند تعذّر الأصل."
         + " · الوصول إلى الصفحة لا يعني التحقق المستقل من كل ادعاء أو إثبات التحكيم الأكاديمي.";
+      const coverage = data.coverage_summary && typeof data.coverage_summary === "object" ? data.coverage_summary : {};
+      if (Number.isFinite(coverage.sources_found)) {
+        metaBox.textContent += " · تغطية الأدلة: " + (coverage.readable_sources || 0)
+          + " صفحة مقروءة من " + coverage.sources_found
+          + " · نطاقات مختلفة: " + (coverage.distinct_domains || 0)
+          + " · DOI: " + (coverage.sources_with_doi || 0)
+          + " · ISBN: " + (coverage.sources_with_isbn || 0);
+      }
 
       const sources = Array.isArray(data.sources) ? data.sources : [];
       if (sources.length) {
@@ -504,6 +516,35 @@ if (grammarButton) {
           mapList.append(entry);
         });
         sourcesBox.append(mapHeading, mapNote, mapList);
+      }
+      const graph = data.evidence_graph && typeof data.evidence_graph === "object" ? data.evidence_graph : {};
+      const graphNodes = Array.isArray(graph.nodes) ? graph.nodes : [];
+      const graphEdges = Array.isArray(graph.edges) ? graph.edges : [];
+      if (graphNodes.length && graphEdges.length) {
+        const graphHeading = document.createElement("h3");
+        graphHeading.textContent = "خريطة علاقات الأدلة";
+        const graphNote = document.createElement("p");
+        graphNote.className = "research-source-meta";
+        graphNote.textContent = String(graph.basis || "روابط وصفية من بيانات المصادر الظاهرة؛ لا تثبت التأثير أو الانتماء الفكري.");
+        const graphSummary = document.createElement("p");
+        graphSummary.className = "research-source-meta";
+        graphSummary.textContent = "العناصر: " + graphNodes.length + " · العلاقات الوصفية: " + graphEdges.length
+          + (graph.truncated ? " · عُرض جزء من المصادر" : "");
+        const graphList = document.createElement("ul");
+        graphList.className = "researcher-map-list";
+        graphEdges.forEach(edge => {
+          const from = graphNodes.find(node => node.id === edge.from);
+          const to = graphNodes.find(node => node.id === edge.to);
+          if (!from || !to) return;
+          const item = document.createElement("li");
+          item.textContent = from.label + " — " + String(edge.relation || "مرتبط بـ") + " — " + to.label;
+          const basis = document.createElement("p");
+          basis.className = "research-source-meta";
+          basis.textContent = String(edge.basis || "");
+          item.append(basis);
+          graphList.append(item);
+        });
+        sourcesBox.append(graphHeading, graphNote, graphSummary, graphList);
       }
       const queries = Array.isArray(data.search_queries) ? data.search_queries : [];
       if (queries.length) queriesBox.textContent = "استعلامات البحث: " + queries.join(" · ");
