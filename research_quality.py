@@ -38,11 +38,13 @@ def classify_research_source(source):
         "روايه كامله", "مسرحيه كامله", "full text of the novel",
         "critical edition of", "complete text of",
     )
-    scholarly_markers = (
+    scholarly_strong_markers = (
         "ملخص", "الكلمات المفتاحيه", "منهجيه البحث", "نتائج الدراسه",
-        "المراجع", "المجلد", "العدد", "journal article", "abstract",
-        "methodology", "references", "research paper",
+        "journal article", "abstract", "methodology", "research paper",
     )
+    scholarly_supporting_markers = ("المراجع", "المجلد", "العدد", "references", "volume", "issue")
+    strong_scholarly_signals = sum(marker in text for marker in scholarly_strong_markers)
+    supporting_scholarly_signals = sum(marker in text for marker in scholarly_supporting_markers)
     thesis_markers = (
         "رساله ماجستير", "رساله دكتوراه", "اطروحه", "doctoral thesis",
         "phd thesis", "dissertation",
@@ -61,7 +63,8 @@ def classify_research_source(source):
         role, priority, confidence = "رسالة جامعية أو أطروحة محتملة", 1, "قرائن نصية صريحة"
     elif (
         "مقاله في دوريه" in document_type
-        or any(marker in text for marker in scholarly_markers)
+        or (strong_scholarly_signals >= 2)
+        or (strong_scholarly_signals >= 1 and supporting_scholarly_signals >= 1)
         or has_journal_metadata
     ):
         role, priority, confidence = "دراسة أو مقالة بحثية محتملة", 2, "قرائن ببليوغرافية أو بنيوية ظاهرة"
