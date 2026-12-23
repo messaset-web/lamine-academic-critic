@@ -3,6 +3,9 @@ import base64
 import json
 import os
 import requests
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class BookCoverError(Exception):
@@ -54,7 +57,14 @@ Manuscript:
         timeout=55,
     )
     if response.status_code >= 400:
-        raise BookCoverError("تعذر تحليل دلالة المخطوطة لصياغة تصور الغلاف.", 502)
+        try:
+            error_data = response.json().get("error", {})
+            detail = error_data.get("message") or response.text[:600]
+            api_status = error_data.get("status", "")
+        except Exception:
+            detail, api_status = (response.text or "")[:600], ""
+        logger.warning("Book cover Gemini failed: http_status=%s api_status=%s detail=%s", response.status_code, api_status, detail[:600])
+        raise BookCoverError(f"تعذر تحليل المخطوطة لدى Gemini (HTTP {response.status_code}). {detail[:350]}", 502)
     try:
         raw = response.json()["candidates"][0]["content"]["parts"][0]["text"]
         brief = json.loads(raw)
@@ -88,10 +98,23 @@ def generate_book_cover(manuscript, title="", genre=""):
         timeout=100,
     )
     if response.status_code >= 400:
-        raise BookCoverError("رفضت خدمة توليد الصور الطلب أو بلغت حد الاستخدام اليومي. لم يُعتمد غلاف بديل.", 502)
-    payload = response.json()
+        try:
+            error_payload = response.json()
+            errors = error_payload.get("errors") or error_payload.get("messages") or []
+            detail = json.dumps(errors, ensure_ascii=False)[:700] or (response.text or "")[:700]
+        except Exception:
+            detail = (response.text or "")[:700]
+        logger.warning("Book cover Cloudflare failed: http_status=%s detail=%s", response.status_code, detail)
+        raise BookCoverError(f"رفضت خدمة توليد الصور الطلب (HTTP {response.status_code}). {detail[:400]}", 502)
+    try:
+        payload = response.json()
+    except ValueError:
+        logger.warning("Book cover Cloudflare returned non-JSON response: http_status=%s", response.status_code)
+        raise BookCoverError("وصل رد غير مفهوم من خدمة توليد الصور.", 502)
     if not payload.get("success", False):
-        raise BookCoverError("لم تكتمل عملية توليد صورة الغلاف لدى مزود الصور.", 502)
+        detail = json.dumps(payload.get("errors") or payload.get("messages") or [], ensure_ascii=False)[:700]
+        logger.warning("Book cover Cloudflare unsuccessful: detail=%s", detail)
+        raise BookCoverError("لم تكتمل عملية توليد صورة الغلاف لدى مزود الصور. " + detail[:350], 502)
     try:
         image_b64 = payload["result"]["image"]
         image_bytes = base64.b64decode(image_b64, validate=True)
