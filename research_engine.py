@@ -592,6 +592,7 @@ def _get_cached_result(key):
             "sources": [dict(source) for source in value["sources"]],
             "search_queries": list(value["search_queries"]),
             "research_profile": dict(value.get("research_profile") or {}),
+            "coverage_summary": dict(value.get("coverage_summary") or {}),
             "retrieved_at": value["retrieved_at"],
             "searched": True,
             "cached": True,
@@ -716,6 +717,35 @@ def _source_evidence_summary(source):
         "metadata_count": len(present),
         "relevance_score": max(0, min(100, int(source.get("_relevance_score") or 0))),
         "interpretation_note": "درجة الملاءمة تقيس تقاطع العنوان والمحتوى مع كلمات السؤال فقط؛ لا تقيس موثوقية المصدر أو جودة البحث."
+    }
+
+
+
+def _research_coverage_summary(sources):
+    """Summarize the evidence actually collected without implying source authority."""
+    items = [item for item in (sources if isinstance(sources, list) else []) if isinstance(item, dict)]
+    readable = [
+        item for item in items
+        if item.get("page_status") in ("accessible", "recovered_alternative") and item.get("page_content")
+    ]
+    domains = sorted({
+        str(item.get("domain") or "").strip().casefold()
+        for item in items if str(item.get("domain") or "").strip()
+    })
+    document_types = OrderedDict()
+    for item in items:
+        label = str(item.get("document_type") or "نوع المادة غير محسوم")
+        document_types[label] = document_types.get(label, 0) + 1
+    return {
+        "sources_found": len(items),
+        "readable_sources": len(readable),
+        "unreadable_sources": len(items) - len(readable),
+        "distinct_domains": len(domains),
+        "domains": domains,
+        "sources_with_doi": sum(bool(str(item.get("doi") or "").strip()) for item in items),
+        "sources_with_isbn": sum(bool(str(item.get("isbn") or "").strip()) for item in items),
+        "document_type_counts": dict(document_types),
+        "interpretation_note": "هذا ملخص تغطية وبيانات ظاهرة فقط؛ لا يقيس موثوقية المصادر أو جودة التحكيم.",
     }
 
 
@@ -936,6 +966,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         "researcher_map": _build_researcher_map(ordered_sources),
         "search_queries": list(search_queries),
         "research_profile": research_profile,
+        "coverage_summary": _research_coverage_summary(ordered_sources),
         "research_depth": depth,
         "retrieved_at": _utc_timestamp(),
         "searched": True,
