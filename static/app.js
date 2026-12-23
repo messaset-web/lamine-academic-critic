@@ -444,6 +444,11 @@ if (grammarButton) {
           if (source.domain) fields.push("النطاق: " + source.domain);
           if (source.document_type) fields.push("نوع المادة: " + source.document_type);
           if (source.document_type_basis) fields.push("أساس التصنيف: " + source.document_type_basis);
+          if (source.evidence_role) fields.push("وظيفة المصدر: " + source.evidence_role);
+          if (source.evidence_confidence) fields.push("أساس تقدير الوظيفة: " + source.evidence_confidence);
+          if (source.peer_review_status) fields.push("التحكيم: " + source.peer_review_status);
+          if (source.attribution_status) fields.push("نسبة المؤلف: " + source.attribution_status);
+          if (source.evidence_use_note) fields.push("طريقة الاستفادة: " + source.evidence_use_note);
           fields.push("تاريخ النشر في نتيجة البحث: " + (source.published_date || "غير متاح"));
           if (source.doi) fields.push("DOI: " + source.doi);
           if (source.isbn) fields.push("ISBN: " + source.isbn);
