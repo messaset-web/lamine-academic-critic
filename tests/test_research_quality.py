@@ -66,6 +66,22 @@ class EvidenceRoleTests(unittest.TestCase):
         })
         self.assertIn("تعذر فحص المحتوى", result["attribution_status"])
 
+    def test_current_research_prioritizes_readable_journalism_for_current_updates(self):
+        sources = [
+            {"title": "دراسة أكاديمية", "page_content": "الملخص والمنهجية والنتائج", "page_status": "accessible"},
+            {"title": "خبر ثقافي", "page_content": "خبر ثقافي عن معرض الكتاب", "page_status": "accessible"},
+        ]
+        ranked = rank_research_sources("أحدث أخبار معرض الكتاب اليوم", sources)
+        self.assertEqual(ranked[0]["evidence_role"], "مادة صحفية أو خبرية")
+
+    def test_bibliography_research_prioritizes_books(self):
+        sources = [
+            {"title": "دراسة", "page_content": "الملخص والمنهجية والنتائج", "page_status": "accessible"},
+            {"title": "كتاب", "page_content": "ISBN 978-0-306-40615-7", "isbn": "9780306406157", "page_status": "accessible"},
+        ]
+        ranked = rank_research_sources("ببليوغرافيا كتب الفلسفة", sources)
+        self.assertEqual(ranked[0]["evidence_role"], "كتاب أو فصل من كتاب محتمل")
+
     def test_ranking_prioritizes_readable_role_not_domain_or_raw_relevance(self):
         sources = [
             {
