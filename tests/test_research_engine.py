@@ -422,6 +422,38 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(second["research_depth"], first["research_depth"])
         post.assert_not_called()
 
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_balanced_and_deep_queries_do_not_share_cached_results(self, post):
+        from research_engine import _CACHE
+
+        _CACHE.clear()
+        post.side_effect = [
+            tavily_response(), extract_response(), gemini_response("تقرير متوازن [1]"),
+            tavily_response(), tavily_response(), extract_response(),
+            gemini_response("تقرير معمق [1]"),
+        ]
+
+        balanced = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", depth="balanced"
+        )
+        self.assertFalse(balanced["cached"])
+        self.assertEqual(balanced["research_depth"], "balanced")
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["search_depth"], "basic")
+
+        post.reset_mock()
+        deep = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", depth="deep"
+        )
+        self.assertFalse(deep["cached"])
+        self.assertEqual(deep["research_depth"], "deep")
+        self.assertEqual(post.call_count, 4)
+        self.assertEqual(
+            [call.kwargs["json"]["search_depth"] for call in post.call_args_list[:2]],
+            ["advanced", "advanced"],
+        )
+        self.assertNotEqual(deep["answer"], balanced["answer"])
+
     def test_citation_validation_accepts_arabic_digits(self):
         from research_engine import _validate_citations
         _validate_citations("تؤكد الدراسة [١] ذلك، وتضيف دراسة أخرى [2].", 2)
