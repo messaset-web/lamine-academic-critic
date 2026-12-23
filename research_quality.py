@@ -29,12 +29,13 @@ def classify_research_source(source):
         for key in ("journal", "volume", "issue", "pages", "institution")
     )
     has_identifier = bool(source.get("doi") or source.get("isbn"))
+    has_isbn = bool(source.get("isbn"))
 
     # A primary text requires explicit evidence that the page presents the work,
     # not merely an article discussing the work.
     primary_markers = (
         "النص الكامل للروايه", "النص الكامل للديوان", "النص الكامل للقصيده",
-        "النص الكامل للمسرحيه", "طبعه محققه", "ديوان الشاعر",
+        "النص الكامل للمسرحيه", "طبعه محققه",
         "روايه كامله", "مسرحيه كامله", "full text of the novel",
         "critical edition of", "complete text of",
     )
@@ -68,7 +69,7 @@ def classify_research_source(source):
         or has_journal_metadata
     ):
         role, priority, confidence = "دراسة أو مقالة بحثية محتملة", 2, "قرائن ببليوغرافية أو بنيوية ظاهرة"
-    elif "كتاب" in document_type or any(marker in text for marker in book_markers):
+    elif "كتاب" in document_type or has_isbn or any(marker in text for marker in book_markers):
         role, priority, confidence = "كتاب أو فصل من كتاب محتمل", 3, "قرائن ببليوغرافية ظاهرة"
     elif any(marker in text for marker in reference_markers):
         role, priority, confidence = "مرجع أو مادة موسوعية محتملة", 4, "قرائن وصفية ظاهرة"
@@ -124,7 +125,22 @@ def classify_research_source(source):
 
 
 def rank_research_sources(query, sources):
-    """Order readable evidence by role, then relevance; never by domain prestige."""
+    """Order evidence by query purpose and documented role, never domain prestige."""
+    query_text = _normalise(query)
+    current_query = any(term in query_text for term in (
+        "احدث", "اخر", "اليوم", "حاليا", "مؤخرا", "هذا العام", "فعاليات", "جوائز",
+    ))
+    bibliography_query = any(term in query_text for term in (
+        "isbn", "ببليوغرافيا", "فهرس", "دار النشر", "الطبعه", "اصدارات", "مؤلفات", "كتب",
+    ))
+    # The source type that best answers the question changes with the task:
+    # news leads for current events; books/catalogues lead for bibliography.
+    if current_query:
+        priority_order = {5: 0, 2: 1, 1: 2, 0: 3, 3: 4, 4: 5, 6: 6, 7: 7}
+    elif bibliography_query:
+        priority_order = {3: 0, 0: 1, 2: 2, 1: 3, 4: 4, 5: 5, 6: 6, 7: 7}
+    else:
+        priority_order = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7}
     indexed = []
     for index, source in enumerate(sources if isinstance(sources, list) else []):
         item = dict(source)
@@ -138,10 +154,11 @@ def rank_research_sources(query, sources):
             relevance = float(relevance)
         except (TypeError, ValueError):
             relevance = 0.0
-        indexed.append((index, item, readable, relevance))
+        priority = priority_order.get(item.get("evidence_priority", 99), 99)
+        indexed.append((index, item, readable, relevance, priority))
     indexed.sort(key=lambda row: (
         not row[2],
-        row[1].get("evidence_priority", 99),
+        row[4],
         -row[3],
         row[0],
     ))
