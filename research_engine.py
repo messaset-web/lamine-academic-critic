@@ -823,6 +823,14 @@ def _build_evidence_graph(sources, max_sources=30):
         author_id = add_node("author", author)
         if author_id:
             add_edge(author_id, source_id, "اسم مؤلف وارد في فهرس البحث", "نسبة غير متحققة مستقلاً؛ لا تثبت الهوية أو التأليف")
+        doi = str(item.get("doi") or "").strip()
+        if doi:
+            doi_id = add_node("doi", doi)
+            add_edge(source_id, doi_id, "يحمل معرّف DOI", "معرّف ظاهر في بيانات المصدر؛ لم يُتحقق من تسجيله لدى جهة DOI مستقلة")
+        isbn = str(item.get("isbn") or "").strip()
+        if isbn:
+            isbn_id = add_node("isbn", isbn)
+            add_edge(source_id, isbn_id, "يحمل رقم ISBN", "رقم ظاهر في بيانات المصدر؛ لا يثبت وحده صحة بيانات الطبعة أو الناشر")
     return {
         "nodes": list(nodes.values()),
         "edges": edges,
