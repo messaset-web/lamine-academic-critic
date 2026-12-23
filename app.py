@@ -478,29 +478,6 @@ def compare_literary_texts():
 
 
 
-@app.post("/api/generate-literary-cover")
-def generate_literary_cover():
-    """Create an original, safe SVG cover locally; no image API or external request."""
-    from literary_cover_engine import create_literary_cover_options
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "صيغة الطلب غير صحيحة."}), 400
-    manuscript = data.get("manuscript", "")
-    if not isinstance(manuscript, str) or len(manuscript.strip()) < 120:
-        return jsonify({"error": "أدخل نصاً كافياً من المخطوطة حتى نستخرج منها تصوراً بصرياً."}), 400
-    if len(manuscript) > 180000:
-        return jsonify({"error": "المخطوطة طويلة جداً لهذه العملية. أرسل نصاً لا يتجاوز 180 ألف حرف."}), 413
-    title = str(data.get("title", ""))[:180].strip()
-    genre = str(data.get("genre", ""))[:80].strip()
-    try:
-        options = create_literary_cover_options(manuscript, title=title, genre=genre, limit=3)
-        return jsonify({
-            "options": [{"image": item["data_uri"], "concept": item["concept"], "motif": item["motif"], "composition": item["composition"], "reading_role": item["reading_role"], "reading_label": item["reading_label"], "reading_description": item["reading_description"], "visual_tension": item["visual_tension"], "structural_treatment": item["structural_treatment"]} for item in options],
-            "engine": "local-vector",
-            "sampled": len(manuscript) > 40000,
-        })
-    except (ValueError, TypeError):
-        return jsonify({"error": "تعذر بناء التكوين الفني من هذه المخطوطة. لم يُعتمد أي غلاف."}), 422
 
 @app.post("/api/extract-document")
 def extract_uploaded_document():
