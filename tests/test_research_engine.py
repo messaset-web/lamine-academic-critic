@@ -454,6 +454,38 @@ class LiteraryResearchTests(unittest.TestCase):
         )
         self.assertNotEqual(deep["answer"], balanced["answer"])
 
+    @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_changing_analysis_model_does_not_reuse_another_models_cache(self, post):
+        from research_engine import _CACHE
+
+        _CACHE.clear()
+        post.side_effect = [
+            tavily_response(), extract_response(), gemini_response("تقرير النموذج الأول [1]"),
+            tavily_response(), extract_response(), gemini_response("تقرير النموذج الثاني [1]"),
+        ]
+
+        first = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", model="model-a"
+        )
+        self.assertFalse(first["cached"])
+
+        post.reset_mock()
+        second = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", model="model-b"
+        )
+        self.assertFalse(second["cached"])
+        self.assertNotEqual(second["answer"], first["answer"])
+        self.assertEqual(post.call_count, 3)
+
+        post.reset_mock()
+        repeated = run_literary_research(
+            "تحليل أدبي للرواية الجزائرية", "gemini-test", model="model-b"
+        )
+        self.assertTrue(repeated["cached"])
+        self.assertEqual(repeated["answer"], second["answer"])
+        post.assert_not_called()
+
     def test_citation_validation_accepts_arabic_digits(self):
         from research_engine import _validate_citations
         _validate_citations("تؤكد الدراسة [١] ذلك، وتضيف دراسة أخرى [2].", 2)
