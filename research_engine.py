@@ -778,7 +778,7 @@ def _build_evidence_graph(sources, max_sources=30):
     seen_edges = set()
 
     def add_node(kind, label):
-        label = re.sub(r"\\s+", " ", str(label or "")).strip()
+        label = re.sub(r"\s+", " ", str(label or "")).strip()
         if not label:
             return None
         key = (kind, label.casefold())
