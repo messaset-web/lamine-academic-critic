@@ -359,6 +359,8 @@ if (grammarButton) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const query = queryInput.value.trim();
+    const depthInput = document.getElementById("researchDepth");
+    const depth = depthInput && depthInput.value === "deep" ? "deep" : "balanced";
     errorBox.textContent = "";
     if (query.length < 4) {
       errorBox.textContent = "اكتب سؤالاً أو موضوعاً واضحاً للبحث.";
@@ -375,7 +377,7 @@ if (grammarButton) {
       const response = await fetch("/api/literary-research", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({query})
+        body: JSON.stringify({query, depth})
       });
       const raw = await response.text();
       let data;
@@ -390,7 +392,9 @@ if (grammarButton) {
         ? retrievedAt.toLocaleString("ar-DZ", {dateStyle: "medium", timeStyle: "short"})
         : "وقت الجمع غير متاح";
       const profileLabel = data.research_profile && data.research_profile.label ? data.research_profile.label : "منهج البحث العام";
-      metaBox.textContent = "منهج المرصد: " + profileLabel
+      const depthLabel = data.research_depth === "deep" ? "بحث موسّع" : "بحث متوازن";
+      metaBox.textContent = "مستوى البحث: " + depthLabel
+        + " · منهج المرصد: " + profileLabel
         + " · " + (data.cached ? "نتيجة محفوظة من بحث سابق" : "بحث مباشر جديد")
         + " · جُمعت المصادر: " + retrievedLabel
         + " · حاول المرصد قراءة صفحات المصادر والعثور على نسخ بديلة عند تعذّر الأصل."
