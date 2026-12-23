@@ -419,6 +419,7 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertTrue(second["cached"])
         self.assertEqual(second["answer"], first["answer"])
         self.assertEqual(second["retrieved_at"], first["retrieved_at"])
+        self.assertEqual(second["research_depth"], first["research_depth"])
         post.assert_not_called()
 
     def test_citation_validation_accepts_arabic_digits(self):
