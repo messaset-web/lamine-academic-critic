@@ -263,6 +263,9 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["domain"], "journal.example")
         self.assertEqual(result["sources"][0]["page_status"], "accessible")
         self.assertEqual(result["sources"][0]["citation_number"], 1)
+        self.assertIn("evidence_role", result["sources"][0])
+        self.assertIn("peer_review_status", result["sources"][0])
+        self.assertIn("attribution_status", result["sources"][0])
         self.assertTrue(result["retrieved_at"])
         self.assertEqual(post.call_count, 3)
 
