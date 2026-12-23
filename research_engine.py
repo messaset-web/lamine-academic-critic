@@ -610,6 +610,7 @@ def _get_cached_result(key):
             "research_profile": dict(value.get("research_profile") or {}),
             "coverage_summary": dict(value.get("coverage_summary") or {}),
             "evidence_graph": dict(value.get("evidence_graph") or {}),
+            "research_depth": value.get("research_depth", "balanced"),
             "retrieved_at": value["retrieved_at"],
             "searched": True,
             "cached": True,
@@ -625,6 +626,7 @@ def _store_cached_result(key, value):
             "research_profile": dict(value.get("research_profile") or {}),
             "coverage_summary": dict(value.get("coverage_summary") or {}),
             "evidence_graph": dict(value.get("evidence_graph") or {}),
+            "research_depth": value.get("research_depth", "balanced"),
             "retrieved_at": value["retrieved_at"],
         })
         _CACHE.move_to_end(key)
