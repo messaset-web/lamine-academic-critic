@@ -521,6 +521,55 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(len(second_read["evidence_graph"]["edges"]), 1)
         self.assertEqual(second_read["sources"][0]["metadata"]["tags"], ["أدب"])
 
+    def test_cache_expires_entries_after_configured_ttl(self):
+        from research_engine import _CACHE, _CACHE_TTL, _get_cached_result, _store_cached_result
+
+        _CACHE.clear()
+        value = {
+            "answer": "نتيجة [1]",
+            "sources": [],
+            "search_queries": [],
+            "research_profile": {},
+            "coverage_summary": {},
+            "evidence_graph": {},
+            "research_depth": "balanced",
+            "retrieved_at": "2026-12-23T00:00:00+00:00",
+        }
+        with patch("research_engine.time.time", return_value=1000):
+            _store_cached_result("ttl-test", value)
+        with patch("research_engine.time.time", return_value=1000 + _CACHE_TTL - 1):
+            self.assertIsNotNone(_get_cached_result("ttl-test"))
+        with patch("research_engine.time.time", return_value=1000 + _CACHE_TTL + 1):
+            self.assertIsNone(_get_cached_result("ttl-test"))
+        self.assertNotIn("ttl-test", _CACHE)
+
+    def test_cache_uses_lru_order_when_capacity_is_reached(self):
+        from research_engine import _CACHE, _CACHE_LIMIT, _get_cached_result, _store_cached_result
+
+        _CACHE.clear()
+        def value(answer):
+            return {
+                "answer": answer,
+                "sources": [],
+                "search_queries": [],
+                "research_profile": {},
+                "coverage_summary": {},
+                "evidence_graph": {},
+                "research_depth": "balanced",
+                "retrieved_at": "2026-12-23T00:00:00+00:00",
+            }
+
+        with patch("research_engine.time.time", return_value=1000):
+            for index in range(_CACHE_LIMIT):
+                _store_cached_result("lru-" + str(index), value(str(index)))
+            self.assertEqual(_get_cached_result("lru-0")["answer"], "0")
+            _store_cached_result("lru-new", value("new"))
+
+        self.assertNotIn("lru-1", _CACHE)
+        self.assertIn("lru-0", _CACHE)
+        self.assertIn("lru-new", _CACHE)
+        self.assertEqual(len(_CACHE), _CACHE_LIMIT)
+
     def test_citation_validation_accepts_arabic_digits(self):
         from research_engine import _validate_citations
         _validate_citations("تؤكد الدراسة [١] ذلك، وتضيف دراسة أخرى [2].", 2)
