@@ -582,6 +582,15 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ComparativeAnalysisPromptTests(unittest.TestCase):
+    def test_prompt_requires_source_linked_agreement_and_disagreement(self):
+        from research_engine import ANALYSIS_PROMPT
+        self.assertIn("مواضع الاتفاق", ANALYSIS_PROMPT)
+        self.assertIn("مواضع الاختلاف", ANALYSIS_PROMPT)
+        self.assertIn("لا تنشئ خلافاً مصطنعاً", ANALYSIS_PROMPT)
+        self.assertIn("اربط كل موقف وحجة بإحالة مصدرية محددة", ANALYSIS_PROMPT)
+
+
 class EvidenceGraphTests(unittest.TestCase):
     def test_graph_uses_only_explicit_metadata_and_marks_author_uncertainty(self):
         from research_engine import _build_evidence_graph
