@@ -611,6 +611,21 @@ class EvidenceGraphTests(unittest.TestCase):
         self.assertIn("لا تثبت الهوية", author_edges[0]["basis"])
         self.assertIn("لا تستنتج انتماءً", graph["basis"])
 
+    def test_graph_links_only_explicit_doi_and_isbn_identifiers(self):
+        from research_engine import _build_evidence_graph
+
+        graph = _build_evidence_graph([
+            {"title": "دراسة موثقة", "doi": "10.1234/example", "isbn": "9780306406157"},
+            {"title": "دراسة بلا معرفات"},
+        ])
+        doi_nodes = [node for node in graph["nodes"] if node["type"] == "doi"]
+        isbn_nodes = [node for node in graph["nodes"] if node["type"] == "isbn"]
+        self.assertEqual([node["label"] for node in doi_nodes], ["10.1234/example"])
+        self.assertEqual([node["label"] for node in isbn_nodes], ["9780306406157"])
+        self.assertTrue(any(edge["relation"] == "يحمل معرّف DOI" for edge in graph["edges"]))
+        self.assertTrue(any(edge["relation"] == "يحمل رقم ISBN" for edge in graph["edges"]))
+        self.assertIn("لم يُتحقق", next(edge["basis"] for edge in graph["edges"] if edge["relation"] == "يحمل معرّف DOI"))
+
     def test_graph_limits_sources_and_reports_truncation(self):
         from research_engine import _build_evidence_graph
         graph = _build_evidence_graph([
