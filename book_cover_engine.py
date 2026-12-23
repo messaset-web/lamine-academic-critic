@@ -104,8 +104,40 @@ def generate_book_cover(manuscript, title="", genre=""):
             detail = json.dumps(errors, ensure_ascii=False)[:700] or (response.text or "")[:700]
         except Exception:
             detail = (response.text or "")[:700]
-        logger.warning("Book cover Cloudflare failed: http_status=%s detail=%s", response.status_code, detail)
-        raise BookCoverError(f"رفضت خدمة توليد الصور الطلب (HTTP {response.status_code}). {detail[:400]}", 502)
+
+        # Distinguish an invalid/expired token from a valid token lacking
+        # Workers AI permission or access to the configured account.
+        auth_hint = ""
+        if response.status_code == 401:
+            try:
+                verify = requests.get(
+                    "https://api.cloudflare.com/client/v4/user/tokens/verify",
+                    headers={"Authorization": f"Bearer {token}"},
+                    timeout=15,
+                )
+                verify_payload = verify.json() if verify.content else {}
+                token_status = (
+                    verify_payload.get("result", {}).get("status", "")
+                    if isinstance(verify_payload, dict) else ""
+                )
+                if verify.status_code == 200 and verify_payload.get("success") and token_status == "active":
+                    auth_hint = (
+                        " رمز Cloudflare صالح، لكن لا يملك صلاحية Workers AI المطلوبة "
+                        "أو لا يملك وصولاً إلى الحساب المحدد في CLOUDFLARE_ACCOUNT_ID."
+                    )
+                else:
+                    auth_hint = " تعذّر التحقق من الرمز؛ قد يكون غير صالح أو منتهي الصلاحية."
+            except requests.RequestException:
+                auth_hint = " تعذّر التحقق من حالة الرمز لدى Cloudflare."
+
+        logger.warning(
+            "Book cover Cloudflare failed: http_status=%s auth_hint=%s detail=%s",
+            response.status_code, auth_hint, detail
+        )
+        raise BookCoverError(
+            f"رفضت خدمة توليد الصور الطلب (HTTP {response.status_code}).{auth_hint} {detail[:300]}",
+            502,
+        )
     try:
         payload = response.json()
     except ValueError:
