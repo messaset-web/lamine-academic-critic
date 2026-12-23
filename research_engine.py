@@ -556,6 +556,27 @@ def _expand_literary_search_query(query):
     return query + " " + " ".join(selected[:32])
 
 
+
+def _build_search_queries(query, profile, depth):
+    """Create a small, auditable query set; deep mode adds one complementary route."""
+    primary = _expand_literary_search_query(query)
+    queries = [primary]
+    if depth == "deep":
+        profile_terms = {
+            "bibliography": "فهرسة الكتب ISBN ناشر طبعات catalogues bibliography books",
+            "current": "مصادر رسمية بيانات صحفية مواقع دور النشر الجوائز الثقافية",
+            "comparison": "دراسات مقارنة أبحاث أكاديمية comparative literary studies",
+            "critical": "مقالات نقدية دراسات محكمة literary criticism scholarly articles",
+            "historical": "مصادر تاريخية دراسات جامعية تاريخ الأدب intellectual history",
+            "conceptual": "أبحاث فلسفية دراسات نظرية philosophy theory scholarly papers",
+            "academic_survey": "دراسات أكاديمية رسائل جامعية كتب ومقالات scholarly studies",
+        }
+        complementary = query + " " + profile_terms.get(profile.get("id"), profile_terms["academic_survey"])
+        if _cache_key(complementary) != _cache_key(primary):
+            queries.append(complementary)
+    return queries
+
+
 def _get_cached_result(key):
     with _CACHE_LOCK:
         item = _CACHE.get(key)
@@ -772,45 +793,49 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
 
     research_profile = _research_profile(query)
     method_instruction = _research_method_instruction(research_profile)
-    search_query = _expand_literary_search_query(query)
-
-    try:
-        search_response = reject_redirect(requests.post(
-            TAVILY_SEARCH_URL,
-            headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
-            json={
-                "query": search_query,
-                "search_depth": "advanced" if depth == "deep" else "basic",
-                "topic": "general",
-                "max_results": 10 if depth == "deep" else 6,
-                "include_answer": False,
-                "include_raw_content": False,
-                "include_published_date": True,
-                "include_images": False,
-            },
-            timeout=45,
-            allow_redirects=False,
-        ))
-    except requests.Timeout as exc:
-        raise LiteraryResearchError("استغرق البحث عن المصادر وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
-    except requests.RequestException as exc:
-        raise LiteraryResearchError("تعذر الاتصال بمحرك Tavily للبحث حالياً.", 502) from exc
-
-    if search_response.status_code >= 400:
+    search_queries = _build_search_queries(query, research_profile, depth)
+    raw_results = []
+    for query_index, search_query in enumerate(search_queries):
         try:
-            detail = str(search_response.json().get("detail") or search_response.json().get("message") or "لم يرسل Tavily تفاصيل إضافية.")[:350]
-        except Exception:
-            detail = (search_response.text or "لم يرسل Tavily تفاصيل إضافية.")[:350]
-        if search_response.status_code in (401, 403):
-            raise LiteraryResearchError("مفتاح Tavily غير صحيح أو لا يملك صلاحية البحث. راجع متغير TAVILY_API_KEY.", 503)
-        if search_response.status_code == 429:
-            raise LiteraryResearchError("وصل حساب Tavily إلى حد الطلبات أو رصيد البحث المتاح. لن نفعّل خطة مدفوعة تلقائياً؛ تحقق من رصيدك المجاني.", 429)
-        raise LiteraryResearchError("تعذر إكمال البحث عبر Tavily: " + detail, 502)
+            search_response = reject_redirect(requests.post(
+                TAVILY_SEARCH_URL,
+                headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
+                json={
+                    "query": search_query,
+                    "search_depth": "advanced" if depth == "deep" else "basic",
+                    "topic": "general",
+                    "max_results": 10 if depth == "deep" and query_index == 0 else (6 if depth == "deep" else 6),
+                    "include_answer": False,
+                    "include_raw_content": False,
+                    "include_published_date": True,
+                    "include_images": False,
+                },
+                timeout=45,
+                allow_redirects=False,
+            ))
+        except requests.Timeout as exc:
+            raise LiteraryResearchError("استغرق البحث عن المصادر وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
+        except requests.RequestException as exc:
+            raise LiteraryResearchError("تعذر الاتصال بمحرك Tavily للبحث حالياً.", 502) from exc
 
-    try:
-        search_payload = search_response.json()
-    except ValueError as exc:
-        raise LiteraryResearchError("وصل رد غير مفهوم من محرك Tavily.", 502) from exc
+        if search_response.status_code >= 400:
+            try:
+                detail = str(search_response.json().get("detail") or search_response.json().get("message") or "لم يرسل Tavily تفاصيل إضافية.")[:350]
+            except Exception:
+                detail = (search_response.text or "لم يرسل Tavily تفاصيل إضافية.")[:350]
+            if search_response.status_code in (401, 403):
+                raise LiteraryResearchError("مفتاح Tavily غير صحيح أو لا يملك صلاحية البحث. راجع متغير TAVILY_API_KEY.", 503)
+            if search_response.status_code == 429:
+                raise LiteraryResearchError("وصل حساب Tavily إلى حد الطلبات أو رصيد البحث المتاح. لن نفعّل خطة مدفوعة تلقائياً؛ تحقق من رصيدك المجاني.", 429)
+            raise LiteraryResearchError("تعذر إكمال البحث عبر Tavily: " + detail, 502)
+
+        try:
+            payload = search_response.json()
+        except ValueError as exc:
+            raise LiteraryResearchError("وصل رد غير مفهوم من محرك Tavily.", 502) from exc
+        raw_results.extend(payload.get("results", []) if isinstance(payload, dict) and isinstance(payload.get("results"), list) else [])
+
+    search_payload = {"results": raw_results}
 
     sources = _normalize_tavily_sources(search_payload)
     sources = _rank_sources_by_relevance(query, sources)
@@ -909,7 +934,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         "answer": answer,
         "sources": public_sources,
         "researcher_map": _build_researcher_map(ordered_sources),
-        "search_queries": [search_query],
+        "search_queries": list(search_queries),
         "research_profile": research_profile,
         "research_depth": depth,
         "retrieved_at": _utc_timestamp(),
