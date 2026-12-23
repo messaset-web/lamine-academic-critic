@@ -486,6 +486,41 @@ class LiteraryResearchTests(unittest.TestCase):
         self.assertEqual(repeated["answer"], second["answer"])
         post.assert_not_called()
 
+    def test_cached_nested_metadata_is_isolated_from_mutation(self):
+        from research_engine import _CACHE, _get_cached_result, _store_cached_result
+
+        _CACHE.clear()
+        original = {
+            "answer": "نتيجة [1]",
+            "sources": [{"title": "مصدر", "metadata": {"tags": ["أدب"]}}],
+            "search_queries": ["بحث أدبي"],
+            "research_profile": {"labels": ["نقد"]},
+            "coverage_summary": {"domains": ["journal.example"]},
+            "evidence_graph": {
+                "nodes": [{"id": "source:1", "label": "مصدر"}],
+                "edges": [{"from": "source:1", "to": "domain:1"}],
+            },
+            "research_depth": "balanced",
+            "retrieved_at": "2026-12-23T00:00:00+00:00",
+        }
+
+        _store_cached_result("nested-copy-test", original)
+        original["coverage_summary"]["domains"].append("mutated.example")
+        original["evidence_graph"]["nodes"][0]["label"] = "تعديل خارجي"
+
+        first_read = _get_cached_result("nested-copy-test")
+        self.assertEqual(first_read["coverage_summary"]["domains"], ["journal.example"])
+        self.assertEqual(first_read["evidence_graph"]["nodes"][0]["label"], "مصدر")
+
+        first_read["coverage_summary"]["domains"].append("mutated-by-reader.example")
+        first_read["evidence_graph"]["edges"].clear()
+        first_read["sources"][0]["metadata"]["tags"].append("تعديل")
+
+        second_read = _get_cached_result("nested-copy-test")
+        self.assertEqual(second_read["coverage_summary"]["domains"], ["journal.example"])
+        self.assertEqual(len(second_read["evidence_graph"]["edges"]), 1)
+        self.assertEqual(second_read["sources"][0]["metadata"]["tags"], ["أدب"])
+
     def test_citation_validation_accepts_arabic_digits(self):
         from research_engine import _validate_citations
         _validate_citations("تؤكد الدراسة [١] ذلك، وتضيف دراسة أخرى [2].", 2)
