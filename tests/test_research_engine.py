@@ -588,7 +588,7 @@ class ComparativeAnalysisPromptTests(unittest.TestCase):
         self.assertIn("مواضع الاتفاق", ANALYSIS_PROMPT)
         self.assertIn("مواضع الاختلاف", ANALYSIS_PROMPT)
         self.assertIn("لا تنشئ خلافاً مصطنعاً", ANALYSIS_PROMPT)
-        self.assertIn("اربط كل موقف وحجة بإحالة مصدرية محددة", ANALYSIS_PROMPT)
+        self.assertIn("اربط كل موقف وحجة وإسناد واقعي بإحالة مصدرية محددة", ANALYSIS_PROMPT)
 
 
 class EvidenceGraphTests(unittest.TestCase):
