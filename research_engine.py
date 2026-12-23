@@ -606,6 +606,7 @@ def _store_cached_result(key, value):
             "sources": [dict(source) for source in value["sources"]],
             "search_queries": list(value["search_queries"]),
             "research_profile": dict(value.get("research_profile") or {}),
+            "coverage_summary": dict(value.get("coverage_summary") or {}),
             "retrieved_at": value["retrieved_at"],
         })
         _CACHE.move_to_end(key)
