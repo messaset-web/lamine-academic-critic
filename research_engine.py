@@ -720,14 +720,18 @@ def _utc_timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def run_literary_research(query, api_key, model=None):
+def run_literary_research(query, api_key, model=None, depth="balanced"):
     query = str(query or "").strip()
     if len(query) < 4:
         raise LiteraryResearchError("اكتب سؤالاً أو موضوعاً أوضح للبحث.", 400)
     if len(query) > 1200:
         raise LiteraryResearchError("السؤال طويل جداً. اختصره إلى 1200 حرف كحد أقصى.", 413)
 
-    cache_key = _cache_key(query)
+    depth = str(depth or "balanced").strip().lower()
+    if depth not in ("balanced", "deep"):
+        depth = "balanced"
+
+    cache_key = _cache_key(query) + "|" + depth
     cached = _get_cached_result(cache_key)
     if cached is not None:
         return cached
@@ -776,9 +780,9 @@ def run_literary_research(query, api_key, model=None):
             headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
             json={
                 "query": search_query,
-                "search_depth": "basic",
+                "search_depth": "advanced" if depth == "deep" else "basic",
                 "topic": "general",
-                "max_results": 6,
+                "max_results": 10 if depth == "deep" else 6,
                 "include_answer": False,
                 "include_raw_content": False,
                 "include_published_date": True,
@@ -907,6 +911,7 @@ def run_literary_research(query, api_key, model=None):
         "researcher_map": _build_researcher_map(ordered_sources),
         "search_queries": [search_query],
         "research_profile": research_profile,
+        "research_depth": depth,
         "retrieved_at": _utc_timestamp(),
         "searched": True,
         "cached": False,
