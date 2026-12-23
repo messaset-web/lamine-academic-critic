@@ -437,12 +437,15 @@ def literary_research():
     if not isinstance(data, dict):
         return jsonify({"error": "صيغة الطلب غير صحيحة."}), 400
     query = data.get("query", "")
+    depth = data.get("depth", "balanced")
     if not isinstance(query, str):
         return jsonify({"error": "اكتب سؤال البحث كنص."}), 400
+    if not isinstance(depth, str) or depth not in ("balanced", "deep"):
+        return jsonify({"error": "مستوى البحث غير صالح."}), 400
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     model = os.getenv("GEMINI_RESEARCH_MODEL", "gemini-3.5-flash-lite").strip()
     try:
-        result = run_literary_research(query, api_key, model)
+        result = run_literary_research(query, api_key, model, depth=depth)
         return jsonify(result)
     except LiteraryResearchError as exc:
         return jsonify({"error": str(exc)}), exc.status_code
