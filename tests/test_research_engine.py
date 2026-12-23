@@ -582,6 +582,21 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class SearchQueryPlanningTests(unittest.TestCase):
+    def test_balanced_mode_uses_one_search_query(self):
+        from research_engine import _build_search_queries, _research_profile
+        query = "دراسات نقدية حول الرواية الجزائرية"
+        self.assertEqual(len(_build_search_queries(query, _research_profile(query), "balanced")), 1)
+
+    def test_deep_mode_adds_a_complementary_profile_query(self):
+        from research_engine import _build_search_queries, _research_profile
+        query = "دراسات نقدية حول الرواية الجزائرية"
+        queries = _build_search_queries(query, _research_profile(query), "deep")
+        self.assertEqual(len(queries), 2)
+        self.assertIn(query, queries[0])
+        self.assertIn("مقالات نقدية", queries[1])
+
+
 class ResearchProfileTests(unittest.TestCase):
     def test_selects_bibliographic_workflow(self):
         from research_engine import _research_profile
