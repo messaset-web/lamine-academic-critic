@@ -24,6 +24,10 @@ def classify_research_source(source):
     body = _normalise(source.get("page_content") or source.get("content"))
     text = (title + " " + body[:9000]).strip()
     document_type = _normalise(source.get("document_type"))
+    # Primary-work labels must come from title or explicit document metadata.
+    # Body-only mentions are common in reviews and research articles and are
+    # not evidence that the page itself contains the original literary work.
+    primary_identity = " ".join((title, document_type))
     has_journal_metadata = any(
         str(source.get(key) or "").strip()
         for key in ("journal", "volume", "issue", "pages", "institution")
@@ -58,8 +62,15 @@ def classify_research_source(source):
     )
     opinion_markers = ("مقال راي", "وجهه نظر", "رأي الكاتب", "opinion", "commentary", "مدونه")
 
-    if any(marker in text for marker in primary_markers):
-        role, priority, confidence = "نص أصلي أو طبعة محققة محتملة", 0, "قرائن نصية صريحة"
+    explicit_primary_types = (
+        "نص اصلي", "متن ادبي", "ديوان شعر", "روايه كامله",
+        "مسرحيه كامله", "قصيده كامله", "طبعه محققه",
+    )
+    if (
+        any(marker in primary_identity for marker in primary_markers)
+        or any(marker in document_type for marker in explicit_primary_types)
+    ):
+        role, priority, confidence = "نص أصلي أو طبعة محققة محتملة", 0, "قرائن صريحة في العنوان أو بيانات الوثيقة"
     elif any(marker in text for marker in thesis_markers) or "رساله جامعيه" in document_type:
         role, priority, confidence = "رسالة جامعية أو أطروحة محتملة", 1, "قرائن نصية صريحة"
     elif (
