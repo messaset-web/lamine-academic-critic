@@ -6,6 +6,7 @@ import re
 import time
 import threading
 import copy
+import unicodedata
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from collections import OrderedDict
@@ -397,13 +398,19 @@ def _normalize_tavily_sources(payload):
     return sources
 
 
-def _research_tokens(value):
-    """Normalize Arabic/Latin query terms for lightweight, deterministic ranking."""
-    value = str(value or "").casefold()
+def _normalize_research_text(value):
+    """Apply one consistent Unicode and Arabic normalization path to queries and sources."""
+    value = unicodedata.normalize("NFKC", str(value or "")).casefold()
     value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
-    value = value.translate(str.maketrans({
-        "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه",
+    return value.translate(str.maketrans({
+        "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
+        "ى": "ي", "ة": "ه",
     }))
+
+
+def _research_tokens(value):
+    """Return normalized Arabic/Latin terms for deterministic relevance ranking."""
+    value = _normalize_research_text(value)
     stop_words = {
         "من", "في", "عن", "على", "الى", "إلى", "مع", "هذا", "هذه",
         "ذلك", "تلك", "حول", "بين", "بعد", "قبل", "ما", "هل", "هو",
@@ -417,11 +424,7 @@ def _research_tokens(value):
 
 def _research_phrase(value):
     """Return ordered, normalized meaningful terms for conservative phrase matching."""
-    value = str(value or "").casefold()
-    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
-    value = value.translate(str.maketrans({
-        "أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه",
-    }))
+    value = _normalize_research_text(value)
     stop_words = {
         "من", "في", "عن", "على", "الى", "إلى", "مع", "هذا", "هذه",
         "ذلك", "تلك", "حول", "بين", "بعد", "قبل", "ما", "هل", "هو",
