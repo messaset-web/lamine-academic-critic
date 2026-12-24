@@ -791,3 +791,198 @@ body::after{
 .arabic-lesson-summary{margin-top:12px!important;padding:9px 11px;border-radius:8px;background:#e9efe7;color:#294d40}
 .arabic-lesson-quiz{margin-top:18px!important;padding-top:12px!important;border-top:1px solid #e1d5bf}
 @media(max-width:600px){.arabic-lesson-view{font-size:14px;line-height:1.95}.arabic-lesson-simple{padding:11px}.arabic-lesson-simple h4{font-size:16px}}
+
+
+/* مكتبة علوم العربية: ورق عاجي واضح بإطار أكاديمي هادئ */
+.arabic-library{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  margin-top:26px;
+  padding:clamp(16px,3.5vw,28px);
+  border:1px solid #d8b66f;
+  border-radius:18px;
+  background:
+    radial-gradient(circle at 8% 8%,rgba(193,157,91,.13) 0 1px,transparent 2px),
+    radial-gradient(circle at 92% 92%,rgba(193,157,91,.12) 0 1px,transparent 2px),
+    linear-gradient(145deg,#0b4845,#062e30 72%,#05282a);
+  box-shadow:inset 0 1px 0 #fff8d8,0 5px 0 #06302d,0 10px 20px #00191866;
+}
+.arabic-library::before{
+  content:"";
+  position:absolute;
+  inset:7px;
+  z-index:-1;
+  border:1px solid rgba(226,193,125,.28);
+  border-radius:12px;
+  pointer-events:none;
+}
+.arabic-library-label{
+  margin:0 0 9px!important;
+  color:#f5dda5!important;
+  font-family:Amiri,serif;
+  font-size:19px!important;
+  font-weight:700;
+}
+#arabicLibraryLesson{
+  min-height:50px;
+  color:#183b35;
+  background:linear-gradient(180deg,#fffdf6,#eee4d0);
+  border:1px solid #c5a66c;
+  box-shadow:inset 0 1px 2px #fff,0 2px 0 #8d7044;
+  font-weight:600;
+}
+#arabicLibraryLesson:focus-visible{
+  outline:3px solid #f0cf83;
+  outline-offset:3px;
+}
+#arabicLibraryLesson option{background:#fffdf6;color:#183b35}
+#arabicLibraryLesson optgroup{background:#eee4d0;color:#31594d}
+.arabic-lesson-view{
+  position:relative;
+  margin-top:18px;
+  padding:clamp(20px,4vw,38px);
+  overflow:hidden;
+  color:#26352e;
+  background:
+    linear-gradient(90deg,transparent 0 97%,rgba(158,126,75,.10) 97% 97.25%,transparent 97.25%),
+    radial-gradient(ellipse at 100% 0%,rgba(204,182,137,.15),transparent 42%),
+    linear-gradient(145deg,#fffdf7 0%,#f7f0e2 58%,#eee3ce 100%);
+  border:1px solid #c7aa73;
+  border-radius:13px;
+  box-shadow:0 4px 0 #8d7044,0 10px 22px #001b1a55,inset 0 0 0 5px rgba(255,255,255,.42);
+  font-family:"IBM Plex Sans Arabic",sans-serif;
+  font-size:15px;
+  line-height:2.05;
+}
+.arabic-lesson-view[hidden]{display:none!important}
+.arabic-lesson-view::before{
+  content:"";
+  position:absolute;
+  top:12px;right:12px;left:12px;
+  height:3px;
+  border-radius:4px;
+  background:linear-gradient(90deg,transparent,#c6a66a 18%,#0c6658 50%,#c6a66a 82%,transparent);
+  opacity:.72;
+}
+.arabic-lesson-view .arabic-lesson-meta{
+  display:inline-block;
+  margin:8px 0 7px;
+  padding:3px 12px;
+  border:1px solid #c5ad7c;
+  border-radius:20px;
+  color:#31594d;
+  background:#e8efdf;
+  font-size:11px;
+  font-weight:700;
+}
+.arabic-lesson-view>h3{
+  margin:5px 0 15px;
+  padding-bottom:12px;
+  border-bottom:1px solid #d7c8a8;
+  color:#174d42;
+  font-family:Amiri,serif;
+  font-size:clamp(27px,5vw,36px);
+  line-height:1.5;
+}
+.arabic-lesson-view p{margin:7px 0;color:#303a33}
+.arabic-lesson-view .arabic-lesson-goal{
+  margin:14px 0 20px;
+  padding:12px 15px;
+  border-right:3px solid #b18a4c;
+  border-radius:7px;
+  background:#f0eadb;
+  color:#35483d;
+}
+.arabic-lesson-view>section{
+  margin:17px 0 0;
+  padding:13px 15px;
+  border:1px solid #e2d7c1;
+  border-radius:9px;
+  background:rgba(255,255,255,.52);
+}
+.arabic-lesson-view h4{
+  margin:0 0 6px;
+  color:#176052;
+  font-family:Amiri,serif;
+  font-size:21px;
+  line-height:1.6;
+}
+.arabic-lesson-view .arabic-lesson-simple{
+  margin:18px 0;
+  padding:17px;
+  border:1px solid #c9b27f;
+  border-radius:11px;
+  background:linear-gradient(145deg,#f4f0df,#eaf0e5);
+  box-shadow:inset 0 1px 0 #fff;
+}
+.arabic-lesson-view .arabic-lesson-simple h4{color:#165346}
+.arabic-lesson-view .arabic-lesson-simple h5{
+  margin:13px 0 4px;
+  color:#765b32;
+  font-size:14px;
+}
+.arabic-lesson-view ol{padding-right:24px;margin:7px 0}
+.arabic-lesson-view li{padding-right:3px;margin:5px 0;color:#303a33}
+.arabic-lesson-view .arabic-lesson-summary{
+  margin-top:13px;
+  padding:10px 12px;
+  border-radius:7px;
+  background:#e3eadb;
+  color:#244a3b;
+}
+.arabic-lesson-view .arabic-lesson-quiz{
+  border-color:#cbb783;
+  background:linear-gradient(145deg,#f5efdf,#e9e2cf);
+}
+.arabic-lesson-view .arabic-quiz-choice{
+  display:block;
+  width:100%;
+  margin:8px 0;
+  padding:10px 13px;
+  border:1px solid #c4ad7c;
+  border-radius:8px;
+  background:#fffdf7;
+  color:#24443a;
+  text-align:right;
+  box-shadow:0 2px 0 #d1c19e;
+  font:inherit;
+  font-size:14px;
+}
+.arabic-lesson-view .arabic-quiz-choice:hover:not(:disabled),
+.arabic-lesson-view .arabic-quiz-choice:focus-visible{
+  border-color:#176052;
+  background:#edf3e9;
+  transform:translateY(-1px);
+}
+.arabic-lesson-view .arabic-quiz-choice:disabled{opacity:.7;cursor:default}
+.arabic-lesson-view .arabic-quiz-feedback{
+  margin:12px 0 0;
+  padding:10px 12px;
+  border-radius:8px;
+  background:#e7eddf;
+  color:#244a3b;
+  font-weight:600;
+}
+.arabic-lesson-view .arabic-quiz-feedback:empty{display:none}
+.arabic-lesson-view .arabic-quiz-feedback[data-correct="false"]{
+  background:#f4e7dc;
+  color:#783f2c;
+}
+.arabic-lesson-view .arabic-lesson-refs{
+  margin-top:18px;
+  padding:12px 14px;
+  border-top:1px solid #d7c8a8;
+  color:#62543e;
+  font-size:12px;
+}
+@media(max-width:600px){
+  .arabic-library{margin-top:20px;padding:13px 11px;border-radius:14px}
+  .arabic-lesson-view{padding:19px 14px;font-size:14px;line-height:2}
+  .arabic-lesson-view>section{padding:11px}
+  .arabic-lesson-view h4{font-size:19px}
+  .arabic-lesson-view .arabic-lesson-simple{padding:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  .arabic-lesson-view .arabic-quiz-choice{transition:none}
+}
