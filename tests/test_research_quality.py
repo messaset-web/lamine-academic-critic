@@ -109,5 +109,56 @@ class EvidenceRoleTests(unittest.TestCase):
         self.assertEqual(ranked[-1]["page_status"], "unavailable")
 
 
+
+
+    def test_criticism_queries_prioritize_research_over_primary_texts(self):
+        sources = [
+            {
+                "title": "النص الكامل للديوان",
+                "page_content": "النص الكامل للقصائد في طبعة محققة",
+                "page_status": "accessible",
+            },
+            {
+                "title": "دراسة نقدية في بنية الديوان",
+                "page_content": "الملخص والمنهجية ونتائج الدراسة والمراجع",
+                "page_status": "accessible",
+            },
+        ]
+        ranked = rank_research_sources("دراسة نقدية وتحليل أدبي للديوان", sources)
+        self.assertEqual(ranked[0]["evidence_role"], "دراسة أو مقالة بحثية محتملة")
+
+    def test_primary_text_queries_prioritize_original_texts(self):
+        sources = [
+            {
+                "title": "دراسة نقدية",
+                "page_content": "الملخص والمنهجية ونتائج الدراسة والمراجع",
+                "page_status": "accessible",
+            },
+            {
+                "title": "النص الكامل للقصيدة",
+                "page_content": "النص الكامل للقصيدة في طبعة محققة",
+                "page_status": "accessible",
+            },
+        ]
+        ranked = rank_research_sources("أريد النص الكامل للقصيدة", sources)
+        self.assertEqual(ranked[0]["evidence_role"], "نص أصلي أو طبعة محققة محتملة")
+
+    def test_concept_queries_prioritize_reference_sources(self):
+        sources = [
+            {
+                "title": "دراسة بحثية",
+                "page_content": "الملخص والمنهجية ونتائج الدراسة والمراجع",
+                "page_status": "accessible",
+            },
+            {
+                "title": "معجم المصطلحات الأدبية",
+                "page_content": "معجم يشرح المصطلحات والمفاهيم",
+                "page_status": "accessible",
+            },
+        ]
+        ranked = rank_research_sources("تعريف مفهوم التناص", sources)
+        self.assertEqual(ranked[0]["evidence_role"], "مرجع أو مادة موسوعية محتملة")
+
+
 if __name__ == "__main__":
     unittest.main()
