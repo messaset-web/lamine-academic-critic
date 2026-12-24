@@ -38,7 +38,7 @@ def classify_research_source(source):
     # A primary text requires explicit evidence that the page presents the work,
     # not merely an article discussing the work.
     primary_markers = (
-        "النص الكامل للروايه", "النص الكامل للديوان", "النص الكامل للقصيده",
+        "النص الكامل للروايه", "النص الكامل للديوان", "النص الكامل للقصيده", "النص الكامل للقصائد",
         "النص الكامل للمسرحيه", "طبعه محققه",
         "روايه كامله", "مسرحيه كامله", "full text of the novel",
         "critical edition of", "complete text of",
