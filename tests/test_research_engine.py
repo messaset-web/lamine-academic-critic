@@ -915,3 +915,33 @@ class ComparativeEvidencePromptTests(unittest.TestCase):
         self.assertIn("لم يتضمن نصاً مقروءاً يدعم الادعاء", ANALYSIS_PROMPT)
         self.assertIn("عنوان الصفحة أو مقتطف غير كافٍ", ANALYSIS_PROMPT)
         self.assertIn("لا تنشئ أرقام إحالات أو مراجع جديدة", ANALYSIS_PROMPT)
+
+
+class ArabicResearchNormalizationTests(unittest.TestCase):
+    def test_tokens_normalize_taa_marbuta_and_alef_wasla_consistently(self):
+        from research_engine import _research_tokens
+
+        self.assertEqual(
+            _research_tokens("الرواية الأدبية"),
+            _research_tokens("الروايه الادبيه"),
+        )
+        self.assertEqual(
+            _research_tokens("ٱلأدب الأندلسي"),
+            _research_tokens("الادب الاندلسي"),
+        )
+
+    def test_phrase_matching_uses_the_same_arabic_normalization(self):
+        from research_engine import _research_phrase
+
+        self.assertEqual(
+            _research_phrase("الرواية الجزائرية"),
+            _research_phrase("الروايه الجزائريه"),
+        )
+
+    def test_unicode_compatibility_forms_are_normalized_before_tokenization(self):
+        from research_engine import _research_tokens
+
+        self.assertEqual(
+            _research_tokens("ﻻ أدب"),
+            _research_tokens("لا ادب"),
+        )
