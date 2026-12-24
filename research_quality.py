@@ -68,7 +68,7 @@ def classify_research_source(source):
     )
     if (
         any(marker in primary_identity for marker in primary_markers)
-        or any(marker in document_type for marker in explicit_primary_types)
+        or any(marker in primary_identity for marker in explicit_primary_types)
     ):
         role, priority, confidence = "نص أصلي أو طبعة محققة محتملة", 0, "قرائن صريحة في العنوان أو بيانات الوثيقة"
     elif any(marker in text for marker in thesis_markers) or "رساله جامعيه" in document_type:
