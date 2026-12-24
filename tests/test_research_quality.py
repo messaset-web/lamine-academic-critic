@@ -160,5 +160,38 @@ class EvidenceRoleTests(unittest.TestCase):
         self.assertEqual(ranked[0]["evidence_role"], "مرجع أو مادة موسوعية محتملة")
 
 
+    def test_secondary_article_body_mention_does_not_make_it_primary(self):
+        result = classify_research_source({
+            "title": "دراسة نقدية في الرواية الجزائرية",
+            "page_content": (
+                "تتناول الدراسة النص الكامل للرواية بوصفه موضوعاً للتحليل، "
+                "وتناقش بنيته السردية وشخصياته ومنهج قراءته. "
+                "الملخص والمنهجية ونتائج الدراسة والمراجع."
+            ),
+            "page_status": "accessible",
+        })
+        self.assertEqual(result["evidence_role"], "دراسة أو مقالة بحثية محتملة")
+
+    def test_explicit_document_type_can_identify_primary_text(self):
+        result = classify_research_source({
+            "title": "مختارات شعرية",
+            "document_type": "نص أصلي",
+            "page_content": "مادة شعرية.",
+            "page_status": "accessible",
+        })
+        self.assertEqual(result["evidence_role"], "نص أصلي أو طبعة محققة محتملة")
+
+    def test_secondary_article_mentioning_critical_edition_is_not_primary(self):
+        result = classify_research_source({
+            "title": "دراسة في تحقيق النصوص التراثية",
+            "page_content": (
+                "تشرح الدراسة أهمية الطبعة المحققة في ضبط الروايات، "
+                "وتقارن مناهج المحققين. الملخص والمنهجية ونتائج الدراسة."
+            ),
+            "page_status": "accessible",
+        })
+        self.assertEqual(result["evidence_role"], "دراسة أو مقالة بحثية محتملة")
+
+
 if __name__ == "__main__":
     unittest.main()
