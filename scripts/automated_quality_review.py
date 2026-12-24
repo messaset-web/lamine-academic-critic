@@ -67,8 +67,35 @@ def gemini_patch() -> str:
     )
     with urllib.request.urlopen(req, timeout=90) as response:
         data = json.loads(response.read().decode())
-    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-    return "\n".join(p.get("text", "") for p in parts).strip()
+    return extract_gemini_text(data)
+
+
+def extract_gemini_text(data: dict) -> str:
+    """Accept only a complete, non-blocked Gemini text candidate."""
+    if not isinstance(data, dict):
+        raise ValueError("استجابة Gemini ليست كائناً صالحاً.")
+    feedback = data.get("promptFeedback") or {}
+    if feedback.get("blockReason"):
+        raise ValueError("حظر Gemini الطلب وفق سياسة السلامة.")
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        raise ValueError("لم تُرجع Gemini مرشحاً قابلاً للمعالجة.")
+    candidate = candidates[0]
+    if not isinstance(candidate, dict):
+        raise ValueError("بنية مرشح Gemini غير صالحة.")
+    finish_reason = candidate.get("finishReason")
+    if finish_reason != "STOP":
+        raise ValueError(f"استجابة Gemini غير مكتملة أو مرفوضة: {finish_reason or 'سبب غير معروف'}.")
+    content = candidate.get("content")
+    parts = content.get("parts") if isinstance(content, dict) else None
+    if not isinstance(parts, list):
+        raise ValueError("محتوى استجابة Gemini غير صالح.")
+    texts = [part["text"] for part in parts
+             if isinstance(part, dict) and isinstance(part.get("text"), str)]
+    answer = "\n".join(texts).strip()
+    if not answer:
+        raise ValueError("استجابة Gemini لا تحتوي نصاً.")
+    return answer
 
 
 def extract_patch(answer: str) -> str:
