@@ -6,7 +6,7 @@ const file = "static/arabic-learning-library.js";
 let source = fs.readFileSync(file, "utf8");
 const anchor = '  const root=document.getElementById("arabicLibrary");';
 assert.ok(source.includes(anchor), "library bootstrap anchor must exist");
-source = source.replace(anchor, "  globalThis.__LESSONS__ = lessons;\n  globalThis.__SIMPLE_GUIDES__ = simpleGuides;\n" + anchor);
+source = source.replace(anchor, "  globalThis.__LESSONS__ = lessons;\n  globalThis.__SIMPLE_GUIDES__ = simpleGuides;\n  globalThis.__DEEP_LESSONS__ = deepLessons;\n" + anchor);
 const context = { document: { getElementById: () => null } };
 vm.runInNewContext(source, context, { filename: file });
 const lessons = context.__LESSONS__;
@@ -16,6 +16,17 @@ assert.ok(lessons.length >= 100, "curriculum must contain at least 100 substanti
 const ids = new Set();
 const fields = new Set();
 const simpleGuides = context.__SIMPLE_GUIDES__;
+const deepLessons = context.__DEEP_LESSONS__;
+assert.ok(deepLessons && Object.keys(deepLessons).length >= 12, "foundational lessons need full deep-dive content");
+for (const [id, lesson] of Object.entries(deepLessons)) {
+  assert.ok(lessons.some(item => item.id === id), `deep lesson references unknown curriculum item: ${id}`);
+  assert.ok(Array.isArray(lesson.sections) && lesson.sections.length >= 3, `${id} needs conceptual sections`);
+  assert.ok(Array.isArray(lesson.worked) && lesson.worked.length >= 2, `${id} needs at least two worked analyses`);
+  assert.ok(lesson.practice && lesson.answer && lesson.takeaway, `${id} needs applied practice, explained answer and methodological takeaway`);
+  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer;
+  assert.ok(depth.length >= 1000, `${id} is too brief to count as a deep lesson`);
+}
+
 assert.ok(simpleGuides && Object.keys(simpleGuides).length >= 58, "core lessons need dedicated simplified walkthroughs");
 for (const [id, guide] of Object.entries(simpleGuides)) {
   assert.ok(lessons.some(lesson => lesson.id === id), `simplified walkthrough references unknown lesson: ${id}`);
