@@ -4,6 +4,17 @@ let step=1,doc=null,busy=false,activeStage=null;const input=$("bookManuscript"),
 const val=id=>(($(id)||{}).value||"").trim(),esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sizes={A5:[148,210],A4:[210,297],B5:[176,250]},fonts={Amiri:'"Amiri","Noto Naskh Arabic",serif',"Noto Naskh Arabic":'"Noto Naskh Arabic","Amiri",serif',serif:'Georgia,"Times New Roman",serif'};
 const txt=()=>input.value.replace(/\r\n?/g,"\n"),fail=s=>error.textContent=s||"";
+let coverSource="default",coverDataUrl=""; // book-cover-art-type.book-cover-type-top and book-cover-art-type.book-cover-type-bottom are supported.
+function buildArtPrompt(){
+ const brief=val("bookArtBrief"),direction=val("bookArtDirection")||"top";
+ if(!brief)throw Error("اكتب فكرة الغلاف أولاً.");
+ return "Create an original premium literary book-cover artwork in a vertical 2:3 portrait composition.\n"+
+ "THE BOOK'S CORE: "+brief+"\n"+
+ "Use indirect philosophical symbolism, one memorable visual metaphor, restrained composition, refined texture, sophisticated light and a coherent palette. Avoid literal illustration, clichés, clutter, watermarks, logos, mockups, borders and lettering.\n"+
+ "Leave calm readable negative space at the "+(direction==="top"?"top":"bottom")+" for Arabic typography added later by the book-layout software. Do not generate any text, letters or numbers. Deliver clean print-quality full-bleed artwork.";
+}
+function copyArtPrompt(){try{const p=buildArtPrompt();if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(p).then(()=>$("bookArtStatus").textContent="نُسخ وصف الغلاف. افتح ChatGPT وأرفقه لإنشاء الصورة.").catch(()=>$("bookArtStatus").textContent="تعذر النسخ التلقائي.")}else $("bookArtStatus").textContent="ميزة النسخ غير متاحة في هذا المتصفح."}catch(e){fail(e.message)}}
+
 function count(){ $("bookCharCount").textContent=input.value.length.toLocaleString("ar")+" حرف";if($("bookWordCount"))$("bookWordCount").textContent=(txt()?txt().split(/\s+/u).length:0).toLocaleString("ar")+" كلمة"}
 function go(n){step=Math.max(1,Math.min(4,n));root.querySelectorAll("[data-book-panel]").forEach(p=>p.classList.toggle("hidden",+p.dataset.bookPanel!==step));root.querySelectorAll("[data-book-step]").forEach(p=>{let k=+p.dataset.bookStep;p.classList.toggle("active",k===step);p.classList.toggle("complete",k<step);if(p.tagName==="BUTTON")p.disabled=k>step});$("bookBack").disabled=step===1;$("bookNext").classList.toggle("hidden",step===4);$("bookStepStatus").textContent="المرحلة "+step.toLocaleString("ar")+" من ٤";fail("");if(step===4)render()}
 function parse(s){let out=[],lines=[];function flush(){if(lines.length){out.push({type:"p",text:lines.join("\n")});lines=[]}}s.split("\n").forEach(line=>{let t=line.trim(),h=t.match(/^#{1,3}\s+(.+)$/u);if(!t){flush();return}if(h||/^(الفصل|الباب|المبحث|المطلب|القسم|الجزء|تمهيد|مقدمة|خاتمة|ملحق|chapter|part)(\s|:|$)/u.test(t)){flush();out.push({type:"h",text:h?h[1]:t})}else lines.push(line)});flush();return out}
@@ -14,7 +25,7 @@ const paragraph=(t,continuation=false)=>{let p=document.createElement("p");p.tex
 function compose(){if(txt().trim().length<30)throw Error("أضف مخطوطاً لا يقل عن ٣٠ حرفاً.");if(!val("bookTitle"))throw Error("أدخل عنوان الكتاب.");let c=config(),stage=document.createElement("div"),style=document.createElement("style");style.textContent=pageCss(c);stage.style.cssText="position:fixed;left:-20000px;top:0;width:"+c.w+"mm;visibility:hidden";stage.append(style);document.body.append(stage);activeStage=stage;
 let front=[],body=[],back=[],chapters=[],current=null,chapter="";function frontPage(kind,title,html){let p=makePage(kind,title,c,true);p.content.innerHTML=html;stage.append(p.sheet);front.push(p)}
 let title=val("bookTitle"),author=val("bookAuthor"),meta=[val("bookGenre"),val("bookPublisher"),val("bookYear")].filter(Boolean).join(" · ");
-frontPage("book-cover","",'<div class="book-frame"><h1>'+esc(title)+'</h1>'+(val("bookSubtitle")?'<p class="subtitle">'+esc(val("bookSubtitle"))+'</p>':'')+(author?'<p class="author">'+esc(author)+'</p>':'')+(meta?'<p>'+esc(meta)+'</p>':'')+'</div>');
+if(coverSource==="imported"&&coverDataUrl){let pos=val("bookArtDirection")==="bottom"?"bottom":"top";frontPage("book-cover book-cover-art","",'<img class="book-cover-art-image" src="'+coverDataUrl+'" alt="غلاف الكتاب"><div class="book-cover-art-type book-cover-type-'+pos+'"><h1>'+esc(title)+'</h1>'+(val("bookSubtitle")?'<p class="subtitle">'+esc(val("bookSubtitle"))+'</p>':'')+(author?'<p class="author">'+esc(author)+'</p>':'')+'</div>')}else frontPage("book-cover","",'<div class="book-frame"><h1>'+esc(title)+'</h1>'+(val("bookSubtitle")?'<p class="subtitle">'+esc(val("bookSubtitle"))+'</p>':'')+(author?'<p class="author">'+esc(author)+'</p>':'')+(meta?'<p>'+esc(meta)+'</p>':'')+'</div>');
 frontPage("book-front book-copy","",'<p>© '+new Date().getFullYear()+' '+esc(author)+'</p><p>جميع الحقوق محفوظة للمؤلف ما لم يذكر خلاف ذلك.</p><p>LAMINE ACADEMIC CRITIC · استوديو تنسيق الكتب</p>');
 if(val("bookDedication"))frontPage("book-front book-dedication","إهداء",'<h2>إهداء</h2><p>'+esc(val("bookDedication"))+'</p>');
 if(val("bookIntro"))frontPage("book-front","مقدمة",'<h2>مقدمة</h2><p>'+esc(val("bookIntro"))+'</p>');
@@ -34,4 +45,20 @@ input.addEventListener("input",()=>{count();doc=null});
 $("bookQuickPreview").onclick=()=>{if(!val("bookTitle"))return fail("اكتب عنوان الكتاب أولاً.");if(txt().length<30)return fail("أضف نص الكتاب أولاً (٣٠ حرفاً على الأقل).");go(4)};
 root.querySelectorAll("button[data-book-step]").forEach(p=>p.addEventListener("click",()=>{let n=+p.dataset.bookStep;if(n<step)go(n)}));root.querySelectorAll("[data-book-return]").forEach(p=>p.addEventListener("click",()=>go(+p.dataset.bookReturn)));$("bookBack").onclick=()=>go(step-1);$("bookNext").onclick=()=>{if(step===1&&!val("bookTitle"))return fail("اكتب عنوان الكتاب أولاً.");if(step===1&&txt().length<30)return fail("أضف مخطوطاً لا يقل عن ٣٠ حرفاً.");go(step+1)};$("bookPrint").onclick=printBook;
 let file=$("bookFile");$("bookChooseFile").onclick=()=>file.click();file.onchange=async()=>{let f=file.files&&file.files[0];if(!f)return;let btn=$("bookChooseFile");btn.disabled=true;$("bookFileStatus").textContent="جارٍ استخراج النص...";try{if(f.size>20*1024*1024)throw Error("حجم الملف يتجاوز ٢٠ ميغابايت.");let fd=new FormData();fd.append("file",f,f.name);let r=await fetch("/api/extract-document",{method:"POST",body:fd}),d=await r.json();if(!r.ok)throw Error(d.error||"تعذر استخراج النص.");const extracted=String(d.text||"");if(input.value.trim()&&input.value!==extracted&&!window.confirm("سيحل النص المستخرج محل المخطوطة الموجودة في الحقل. هل تريد المتابعة؟")){$("bookFileStatus").textContent="أُلغِي الاستيراد؛ بقيت المخطوطة الحالية دون تغيير.";return}input.value=extracted;count();doc=null;$("bookFileStatus").textContent="استُخرج "+(Number(d.characters)||extracted.length).toLocaleString("ar")+" حرفاً من "+f.name+". راجع النص المستخرج مقابل الملف الأصلي قبل التنسيق؛ الاستخراج لا يضمن حفظ تنسيق Word أو PDF."}catch(e){fail(e.message);$("bookFileStatus").textContent="لم يتغير المخطوط الحالي."}finally{btn.disabled=false;file.value=""}};
+
+$("bookArtCopyPrompt").onclick=copyArtPrompt;
+$("bookArtOpenChatGPT").onclick=()=>{try{buildArtPrompt();copyArtPrompt();window.open("https://chatgpt.com/","_blank","noopener,noreferrer")}catch(e){fail(e.message)}};
+const artFile=$("bookArtImageFile");$("bookArtImport").onclick=()=>artFile.click();
+artFile.onchange=()=>{const file=artFile.files&&artFile.files[0];if(!file)return;const status=$("bookArtStatus");try{
+if(!["image/png","image/jpeg","image/webp"].includes(file.type))throw Error("اختر صورة PNG أو JPEG أو WebP.");
+if(file.size>15*1024*1024)throw Error("حجم الصورة يتجاوز ١٥ ميغابايت.");
+const reader=new FileReader();reader.onload=()=>{const probe=new Image();probe.onload=()=>{const ratio=probe.naturalWidth/probe.naturalHeight;
+if(probe.naturalWidth<900||probe.naturalHeight<1350){status.textContent="دقة الصورة منخفضة؛ الحد الأدنى ٩٠٠ × ١٣٥٠ بكسل.";return}
+if(ratio<0.62||ratio>0.78){status.textContent="نسبة الصورة غير مناسبة؛ استخدم غلافاً رأسياً قريباً من ٢:٣.";return}
+if(probe.naturalWidth*probe.naturalHeight>12000000){status.textContent="عدد بكسلات الصورة مرتفع جداً؛ قلّل أبعادها.";return}
+coverDataUrl=String(reader.result);coverSource="imported";doc=null;status.textContent="تم استيراد الغلاف وسيظهر في المعاينة والطباعة.";if(step===4)render()};
+probe.onerror=()=>status.textContent="تعذرت قراءة الصورة.";probe.src=String(reader.result)};
+reader.onerror=()=>status.textContent="تعذرت قراءة الملف.";reader.readAsDataURL(file)
+}catch(e){status.textContent=e.message}finally{artFile.value=""}};
+
 count();go(1)})();
