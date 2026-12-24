@@ -1,6 +1,31 @@
 import unittest
 
-from scripts.automated_quality_review import extract_patch
+from scripts.automated_quality_review import extract_gemini_text, extract_patch
+
+
+class GeminiResponseTests(unittest.TestCase):
+    def test_complete_text_response_is_accepted(self):
+        data = {"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "NO_CHANGE"}]}}]}
+        self.assertEqual(extract_gemini_text(data), "NO_CHANGE")
+
+    def test_truncated_response_is_rejected(self):
+        data = {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "partial"}]}}]}
+        with self.assertRaises(ValueError):
+            extract_gemini_text(data)
+
+    def test_safety_block_is_rejected(self):
+        data = {"promptFeedback": {"blockReason": "SAFETY"}, "candidates": []}
+        with self.assertRaises(ValueError):
+            extract_gemini_text(data)
+
+    def test_missing_candidate_is_rejected(self):
+        with self.assertRaises(ValueError):
+            extract_gemini_text({"candidates": []})
+
+    def test_empty_candidate_text_is_rejected(self):
+        data = {"candidates": [{"finishReason": "STOP", "content": {"parts": []}}]}
+        with self.assertRaises(ValueError):
+            extract_gemini_text(data)
 
 
 class ExtractPatchTests(unittest.TestCase):
