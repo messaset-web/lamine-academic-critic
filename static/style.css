@@ -776,3 +776,18 @@ body::after{
 .arabic-lesson-view[hidden]{display:none}
 .arabic-lesson-view{margin-top:12px;padding:14px;border:1px solid #d4c3a1;border-radius:12px;background:#fffdf8;color:#26332d;line-height:1.9}
 .arabic-lesson-view>h3{font-size:22px}
+
+/* Clear teaching layout for Arabic lesson walkthroughs */
+.arabic-lesson-view{font-size:15px;line-height:2}
+.arabic-lesson-view>section{margin:14px 0;padding:0 2px}
+.arabic-lesson-view>section h4{margin:0 0 5px;color:#36584a;font-size:16px}
+.arabic-lesson-view>section p{margin:0 0 8px;line-height:2}
+.arabic-lesson-simple{margin:14px 0 18px;padding:14px;border:1px solid #d8c59e;border-right:4px solid #9a7947;border-radius:10px;background:#f7f1e5}
+.arabic-lesson-simple h4{margin:0 0 8px;color:#294d40;font-size:18px}
+.arabic-lesson-simple h5{margin:13px 0 5px;color:#74572e;font-size:14px}
+.arabic-lesson-simple p{margin:0;line-height:2}
+.arabic-lesson-simple ol{margin:4px 0 8px;padding-right:22px}
+.arabic-lesson-simple li{margin:4px 0;padding-right:2px;line-height:1.9}
+.arabic-lesson-summary{margin-top:12px!important;padding:9px 11px;border-radius:8px;background:#e9efe7;color:#294d40}
+.arabic-lesson-quiz{margin-top:18px!important;padding-top:12px!important;border-top:1px solid #e1d5bf}
+@media(max-width:600px){.arabic-lesson-view{font-size:14px;line-height:1.95}.arabic-lesson-simple{padding:11px}.arabic-lesson-simple h4{font-size:16px}}
