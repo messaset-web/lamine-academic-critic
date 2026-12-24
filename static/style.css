@@ -1041,6 +1041,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(max-width:620px){
  .topbar{gap:8px;padding-inline:12px}
  .quick-access-trigger{font-size:0;min-width:42px}
+ .quick-access-trigger::before{content:"⌕";font-size:22px;line-height:1}
  .quick-access-trigger kbd{display:none}
  .sound-toggle{font-size:11px;padding:8px}
  .hero{padding-top:25px}
