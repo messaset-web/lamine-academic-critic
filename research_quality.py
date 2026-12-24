@@ -133,12 +133,31 @@ def rank_research_sources(query, sources):
     bibliography_query = any(term in query_text for term in (
         "isbn", "ببليوغرافيا", "فهرس", "دار النشر", "الطبعه", "اصدارات", "مؤلفات", "كتب",
     ))
-    # The source type that best answers the question changes with the task:
-    # news leads for current events; books/catalogues lead for bibliography.
+    criticism_query = any(term in query_text for term in (
+        "نقد", "دراسه نقديه", "تحليل ادبي", "قراءات نقديه", "مقاربه نقديه",
+        "مدارس النقد", "نظريه ادبيه", "literary criticism", "critical analysis",
+    ))
+    primary_text_query = any(term in query_text for term in (
+        "النص الكامل", "النص الاصلي", "القصيده كامله", "الروايه كامله",
+        "اقرا القصيده", "متن القصيده", "full text", "original text",
+    ))
+    conceptual_query = any(term in query_text for term in (
+        "تعريف", "ما معنى", "مفهوم", "مصطلح", "معجم", "قاموس",
+        "definition", "meaning of", "concept of",
+    ))
+    # Match evidence roles to the research task, not one universal hierarchy:
+    # current reporting, bibliography, criticism, primary texts and definitions
+    # require different evidence mixes.
     if current_query:
         priority_order = {5: 0, 2: 1, 1: 2, 0: 3, 3: 4, 4: 5, 6: 6, 7: 7}
     elif bibliography_query:
         priority_order = {3: 0, 0: 1, 2: 2, 1: 3, 4: 4, 5: 5, 6: 6, 7: 7}
+    elif criticism_query:
+        priority_order = {2: 0, 1: 1, 0: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7}
+    elif primary_text_query:
+        priority_order = {0: 0, 3: 1, 1: 2, 2: 3, 4: 4, 5: 5, 6: 6, 7: 7}
+    elif conceptual_query:
+        priority_order = {4: 0, 2: 1, 1: 2, 3: 3, 0: 4, 5: 5, 6: 6, 7: 7}
     else:
         priority_order = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7}
     indexed = []
