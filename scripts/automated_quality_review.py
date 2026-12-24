@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -148,6 +149,54 @@ def api(method: str, path: str, body: dict) -> dict:
     return json.loads(raw.decode()) if raw else {}
 
 
+
+def check_runs_state(check_runs: list[dict]) -> tuple[str, str]:
+    """Return pending, success, or failure without trusting incomplete CI data."""
+    if not isinstance(check_runs, list) or not check_runs:
+        return "pending", "لم تظهر فحوص CI بعد."
+    unfinished = [item for item in check_runs if item.get("status") != "completed"]
+    if unfinished:
+        names = ", ".join(str(item.get("name", "فحص مجهول")) for item in unfinished)
+        return "pending", "فحوص قيد التنفيذ: " + names
+    unsuccessful = [item for item in check_runs if item.get("conclusion") != "success"]
+    if unsuccessful:
+        details = ", ".join(
+            f"{item.get('name', 'فحص مجهول')}: {item.get('conclusion') or 'بلا نتيجة'}"
+            for item in unsuccessful
+        )
+        return "failure", "فشلت أو لم تنجح الفحوص المطلوبة: " + details
+    return "success", "اجتازت جميع فحوص CI."
+    
+
+def api_get(path: str) -> dict:
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{REPOSITORY}/{path}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=30) as response:
+        return json.loads(response.read().decode())
+
+
+def wait_for_pull_request_checks(sha: str, *, timeout_seconds: int = 480, interval_seconds: int = 15) -> str:
+    """Wait for every check on the proposed commit; fail closed on errors or timeout."""
+    deadline = time.monotonic() + timeout_seconds
+    last_detail = "لم تظهر فحوص CI بعد."
+    while time.monotonic() < deadline:
+        payload = api_get(f"commits/{sha}/check-runs")
+        state, detail = check_runs_state(payload.get("check_runs"))
+        last_detail = detail
+        if state == "success":
+            return detail
+        if state == "failure":
+            raise RuntimeError(detail)
+        time.sleep(min(interval_seconds, max(1, deadline - time.monotonic())))
+    raise TimeoutError("انتهت مهلة انتظار فحوص CI؛ لم يحدث دمج. " + last_detail)
+
 def main() -> int:
     if not API_KEY or not GITHUB_TOKEN:
         write_report("متوقف بأمان", "مفتاح Gemini أو صلاحية GitHub Actions غير متاحة. لم تُجرَ أي تغييرات.")
@@ -196,7 +245,8 @@ def main() -> int:
             "head": branch, "base": "main",
             "body": "تحسين محدود اقترحه نظام المراجعة الآلية واجتاز اختبارات الانحدار وفحص الصياغة داخل التشغيل نفسه.\n\nالنطاق محصور في ملفات محرك البحث الأدبي المسموح بها.",
         })
-        api("PATCH", "pulls/" + str(pr["number"]), {"draft": False})
+        # Do not merge until GitHub reports every PR check completed successfully.
+        checks_summary = wait_for_pull_request_checks(pr["head"]["sha"])
         merged = api("PUT", f"pulls/{pr['number']}/merge", {
             "merge_method": "squash",
             "sha": pr["head"]["sha"],
@@ -204,7 +254,7 @@ def main() -> int:
         if not merged.get("merged"):
             write_report("اجتاز الاختبارات ولم يُدمج", f"اجتازت الرقعة الاختبارات، لكن GitHub لم يدمج PR #{pr['number']}: {merged.get('message', 'سبب غير محدد')}.\n\n{pr.get('html_url', '')}")
             return 1
-        write_report("دُمج بنجاح", f"اجتازت الرقعة اختبارات الانحدار وفحص الصياغة، ثم دُمجت تلقائياً في main.\n\n- طلب الدمج: {pr.get('html_url')}\n- معرّف دمج GitHub: {merged.get('sha')}\n- النشر: يبدأ عبر النشر التلقائي في Render؛ لا يُعلن نجاحه إلا بعد التحقق من حالة Render.")
+        write_report("دُمج بنجاح", f"اجتازت الرقعة اختبارات الانحدار وفحوص GitHub المطلوبة، ثم دُمجت تلقائياً في main.\n\n- طلب الدمج: {pr.get('html_url')}\n- فحوص CI: {checks_summary}\n- معرّف دمج GitHub: {merged.get('sha')}\n- النشر: يبدأ عبر النشر التلقائي في Render؛ لا يُعلن نجاحه إلا بعد التحقق من حالة Render.")
         return 0
     except Exception as exc:
         write_report("توقف آمن", f"لم يكتمل مسار التغيير. نوع الخطأ: {type(exc).__name__}. لم تُنفّذ أي أوامر مولدة من النموذج.")
