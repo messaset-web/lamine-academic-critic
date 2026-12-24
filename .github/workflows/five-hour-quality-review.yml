@@ -5,6 +5,7 @@ on:
     # GitHub cron is UTC; runs at 00:00, 05:00, 10:00, 15:00 and 20:00 UTC.
     - cron: "0 */5 * * *"
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
@@ -22,7 +23,6 @@ jobs:
       - name: Check out main
         uses: actions/checkout@v4
         with:
-          ref: main
           persist-credentials: false
 
       - name: Set up Python
