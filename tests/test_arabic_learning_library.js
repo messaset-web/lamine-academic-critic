@@ -16,7 +16,7 @@ assert.ok(lessons.length >= 100, "curriculum must contain at least 100 substanti
 const ids = new Set();
 const fields = new Set();
 const simpleGuides = context.__SIMPLE_GUIDES__;
-assert.ok(simpleGuides && Object.keys(simpleGuides).length >= 15, "core lessons need dedicated simplified walkthroughs");
+assert.ok(simpleGuides && Object.keys(simpleGuides).length >= 38, "core lessons need dedicated simplified walkthroughs");
 for (const [id, guide] of Object.entries(simpleGuides)) {
   assert.ok(lessons.some(lesson => lesson.id === id), `simplified walkthrough references unknown lesson: ${id}`);
   assert.ok(guide.simple && guide.example && guide.mistake && guide.summary, `${id} needs a plain explanation, worked example, common mistake and summary`);
