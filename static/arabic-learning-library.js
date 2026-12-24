@@ -348,12 +348,17 @@
   const field=root.querySelector("#arabicLibraryField"), lesson=root.querySelector("#arabicLibraryLesson"), view=root.querySelector("#arabicLessonView");
   const fields=[...new Set(lessons.map(x=>x.field))];
   field.innerHTML=fields.map(x=>'<option value="'+x+'">'+x+'</option>').join("");
-  function render(){
+  function populateLessons(selectedId){
     const list=lessons.filter(x=>x.field===field.value);
     lesson.innerHTML=list.map(x=>'<option value="'+x.id+'">'+x.title+' · '+x.level+'</option>').join("");
+    const selected=list.find(x=>x.id===selectedId)||list[0];
+    if(selected) lesson.value=selected.id;
+    return selected;
+  }
+  function render(){
+    const list=lessons.filter(x=>x.field===field.value);
     const item=list.find(x=>x.id===lesson.value)||list[0];
     if(!item)return;
-    lesson.value=item.id;
     view.innerHTML='<div class="arabic-lesson-meta">'+item.field+' · '+item.level+'</div><h3>'+item.title+'</h3><p class="arabic-lesson-goal"><strong>هدف الدرس:</strong> '+item.goal+'</p>'+item.body.map(([h,p])=>'<section><h4>'+h+'</h4><p>'+p+'</p></section>').join('')+'<section class="arabic-lesson-quiz"><h4>اختبر فهمك</h4><p>'+item.quiz.q+'</p>'+item.quiz.choices.map((c,i)=>'<button type="button" class="arabic-quiz-choice" data-choice="'+i+'">'+c+'</button>').join('')+'<p class="arabic-quiz-feedback" aria-live="polite"></p></section><p class="arabic-lesson-refs"><strong>مراجع للاستزادة:</strong> '+item.refs+'</p>';
     view.querySelectorAll(".arabic-quiz-choice").forEach(btn=>btn.addEventListener("click",()=>{
       const correct=Number(btn.dataset.choice)===item.quiz.answer;
@@ -363,5 +368,7 @@
       view.querySelectorAll(".arabic-quiz-choice").forEach(b=>b.disabled=true);
     }));
   }
-  field.addEventListener("change",render); lesson.addEventListener("change",render); render();
+  field.addEventListener("change",()=>{populateLessons();render()});
+  lesson.addEventListener("change",render);
+  populateLessons(); render();
 })();
