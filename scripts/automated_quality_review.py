@@ -150,22 +150,42 @@ def api(method: str, path: str, body: dict) -> dict:
 
 
 
+REQUIRED_CHECKS = {
+    "test (3.10)",
+    "test (3.11)",
+    "test (3.14)",
+    "Test and (on schedule/manual run) improve safely",
+}
+
+
 def check_runs_state(check_runs: list[dict]) -> tuple[str, str]:
-    """Return pending, success, or failure without trusting incomplete CI data."""
+    """Require every expected CI check to appear and succeed."""
     if not isinstance(check_runs, list) or not check_runs:
         return "pending", "لم تظهر فحوص CI بعد."
-    unfinished = [item for item in check_runs if item.get("status") != "completed"]
+    by_name = {}
+    for item in check_runs:
+        if isinstance(item, dict) and isinstance(item.get("name"), str):
+            by_name.setdefault(item["name"], []).append(item)
+    missing = sorted(REQUIRED_CHECKS - set(by_name))
+    if missing:
+        return "pending", "فحوص أساسية لم تظهر بعد: " + ", ".join(missing)
+    duplicates = sorted(name for name in REQUIRED_CHECKS if len(by_name[name]) != 1)
+    if duplicates:
+        return "failure", "تكرار أسماء الفحوص الأساسية: " + ", ".join(duplicates)
+    unfinished = [item for name in REQUIRED_CHECKS for item in by_name[name]
+                  if item.get("status") != "completed"]
     if unfinished:
-        names = ", ".join(str(item.get("name", "فحص مجهول")) for item in unfinished)
-        return "pending", "فحوص قيد التنفيذ: " + names
-    unsuccessful = [item for item in check_runs if item.get("conclusion") != "success"]
+        names = ", ".join(item["name"] for item in unfinished)
+        return "pending", "فحوص أساسية قيد التنفيذ: " + names
+    unsuccessful = [item for name in REQUIRED_CHECKS for item in by_name[name]
+                    if item.get("conclusion") != "success"]
     if unsuccessful:
         details = ", ".join(
-            f"{item.get('name', 'فحص مجهول')}: {item.get('conclusion') or 'بلا نتيجة'}"
+            f"{item['name']}: {item.get('conclusion') or 'بلا نتيجة'}"
             for item in unsuccessful
         )
-        return "failure", "فشلت أو لم تنجح الفحوص المطلوبة: " + details
-    return "success", "اجتازت جميع فحوص CI."
+        return "failure", "فشلت أو لم تنجح الفحوص الأساسية: " + details
+    return "success", "اجتازت الفحوص الأساسية الأربعة جميعها."
     
 
 def api_get(path: str) -> dict:

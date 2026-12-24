@@ -29,20 +29,36 @@ class GeminiResponseTests(unittest.TestCase):
 
 
 class CheckRunsStateTests(unittest.TestCase):
+    REQUIRED = ("test (3.10)", "test (3.11)", "test (3.14)",
+                "Test and (on schedule/manual run) improve safely")
+
+    def checks(self, *, status="completed", conclusion="success"):
+        return [{"name": name, "status": status, "conclusion": conclusion}
+                for name in self.REQUIRED]
+
     def test_empty_checks_remain_pending(self):
         self.assertEqual(check_runs_state([])[0], "pending")
 
-    def test_running_check_remains_pending(self):
-        checks = [{"name": "python tests", "status": "in_progress"}]
+    def test_missing_required_check_remains_pending(self):
+        checks = self.checks()[:-1]
         self.assertEqual(check_runs_state(checks)[0], "pending")
 
-    def test_all_successful_checks_pass(self):
-        checks = [{"name": "python tests", "status": "completed", "conclusion": "success"}]
-        self.assertEqual(check_runs_state(checks)[0], "success")
+    def test_running_required_check_remains_pending(self):
+        checks = self.checks()
+        checks[0]["status"] = "in_progress"
+        self.assertEqual(check_runs_state(checks)[0], "pending")
 
-    def test_failed_or_skipped_check_blocks_merge(self):
-        checks = [{"name": "python tests", "status": "completed", "conclusion": "success"},
-                  {"name": "security", "status": "completed", "conclusion": "skipped"}]
+    def test_all_required_successful_checks_pass(self):
+        self.assertEqual(check_runs_state(self.checks())[0], "success")
+
+    def test_failed_or_skipped_required_check_blocks_merge(self):
+        checks = self.checks()
+        checks[1]["conclusion"] = "skipped"
+        self.assertEqual(check_runs_state(checks)[0], "failure")
+
+    def test_duplicate_required_check_blocks_merge(self):
+        checks = self.checks()
+        checks.append(dict(checks[0]))
         self.assertEqual(check_runs_state(checks)[0], "failure")
 
 
