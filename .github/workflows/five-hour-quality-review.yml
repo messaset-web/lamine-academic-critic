@@ -12,7 +12,8 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: lamine-five-hour-autonomous-improvement
+  # Keep PR validation independent from the scheduled job that opened the PR.
+  group: lamine-five-hour-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'scheduled' }}
   cancel-in-progress: false
 
 jobs:
