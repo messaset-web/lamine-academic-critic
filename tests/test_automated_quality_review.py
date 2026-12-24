@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.automated_quality_review import extract_gemini_text, extract_patch
+from scripts.automated_quality_review import check_runs_state, extract_gemini_text, extract_patch
 
 
 class GeminiResponseTests(unittest.TestCase):
@@ -26,6 +26,24 @@ class GeminiResponseTests(unittest.TestCase):
         data = {"candidates": [{"finishReason": "STOP", "content": {"parts": []}}]}
         with self.assertRaises(ValueError):
             extract_gemini_text(data)
+
+
+class CheckRunsStateTests(unittest.TestCase):
+    def test_empty_checks_remain_pending(self):
+        self.assertEqual(check_runs_state([])[0], "pending")
+
+    def test_running_check_remains_pending(self):
+        checks = [{"name": "python tests", "status": "in_progress"}]
+        self.assertEqual(check_runs_state(checks)[0], "pending")
+
+    def test_all_successful_checks_pass(self):
+        checks = [{"name": "python tests", "status": "completed", "conclusion": "success"}]
+        self.assertEqual(check_runs_state(checks)[0], "success")
+
+    def test_failed_or_skipped_check_blocks_merge(self):
+        checks = [{"name": "python tests", "status": "completed", "conclusion": "success"},
+                  {"name": "security", "status": "completed", "conclusion": "skipped"}]
+        self.assertEqual(check_runs_state(checks)[0], "failure")
 
 
 class ExtractPatchTests(unittest.TestCase):
