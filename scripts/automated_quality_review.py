@@ -161,6 +161,7 @@ def main() -> int:
             "head": branch, "base": "main",
             "body": "تحسين محدود اقترحه نظام المراجعة الآلية واجتاز اختبارات الانحدار وفحص الصياغة داخل التشغيل نفسه.\n\nالنطاق محصور في ملفات محرك البحث الأدبي المسموح بها.",
         })
+        api("PATCH", "pulls/" + str(pr["number"]), {"draft": False})
         merged = api("PUT", f"pulls/{pr['number']}/merge", {
             "merge_method": "squash",
             "sha": pr["head"]["sha"],
