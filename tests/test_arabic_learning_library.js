@@ -6,7 +6,7 @@ const file = "static/arabic-learning-library.js";
 let source = fs.readFileSync(file, "utf8");
 const anchor = '  const root=document.getElementById("arabicLibrary");';
 assert.ok(source.includes(anchor), "library bootstrap anchor must exist");
-source = source.replace(anchor, "  globalThis.__LESSONS__ = lessons;\n" + anchor);
+source = source.replace(anchor, "  globalThis.__LESSONS__ = lessons;\n  globalThis.__SIMPLE_GUIDES__ = simpleGuides;\n" + anchor);
 const context = { document: { getElementById: () => null } };
 vm.runInNewContext(source, context, { filename: file });
 const lessons = context.__LESSONS__;
@@ -15,6 +15,13 @@ assert.ok(lessons.length >= 100, "curriculum must contain at least 100 substanti
 
 const ids = new Set();
 const fields = new Set();
+const simpleGuides = context.__SIMPLE_GUIDES__;
+assert.ok(simpleGuides && Object.keys(simpleGuides).length >= 15, "core lessons need dedicated simplified walkthroughs");
+for (const [id, guide] of Object.entries(simpleGuides)) {
+  assert.ok(lessons.some(lesson => lesson.id === id), `simplified walkthrough references unknown lesson: ${id}`);
+  assert.ok(guide.simple && guide.example && guide.mistake && guide.summary, `${id} needs a plain explanation, worked example, common mistake and summary`);
+  assert.ok(Array.isArray(guide.steps) && guide.steps.length >= 3, `${id} needs step-by-step teaching`);
+}
 for (const [index, lesson] of lessons.entries()) {
   assert.ok(lesson.id && typeof lesson.id === "string", `lesson ${index} needs an id`);
   assert.ok(!ids.has(lesson.id), `duplicate lesson id: ${lesson.id}`);
