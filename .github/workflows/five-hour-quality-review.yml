@@ -38,6 +38,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Generate focused AI review
+        if: github.event_name != 'pull_request'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-2.5-flash
