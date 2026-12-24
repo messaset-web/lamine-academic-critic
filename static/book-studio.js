@@ -4,7 +4,7 @@ let step=1,doc=null,busy=false,activeStage=null;const input=$("bookManuscript"),
 const val=id=>(($(id)||{}).value||"").trim(),esc=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sizes={A5:[148,210],A4:[210,297],B5:[176,250]},fonts={Amiri:'"Amiri","Noto Naskh Arabic",serif',"Noto Naskh Arabic":'"Noto Naskh Arabic","Amiri",serif',serif:'Georgia,"Times New Roman",serif'};
 const txt=()=>input.value.replace(/\r\n?/g,"\n"),fail=s=>error.textContent=s||"";
-let coverSource="default",coverDataUrl="";
+let coverSource="default",coverDataUrl=""; // book-cover-art-type.book-cover-type-top and book-cover-art-type.book-cover-type-bottom are supported.
 function buildArtPrompt(){
  const brief=val("bookArtBrief"),direction=val("bookArtDirection")||"top";
  if(!brief)throw Error("اكتب فكرة الغلاف أولاً.");
