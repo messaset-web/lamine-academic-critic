@@ -74,21 +74,29 @@ def gemini_patch() -> str:
 def extract_patch(answer: str) -> str:
     if answer.strip() == "NO_CHANGE":
         return ""
-    match = re.search(r"```(?:diff)?\s*\n(.*?)\n```", answer, re.S)
+    match = re.fullmatch(r"\s*```diff\s*\n(.*?)\n```\s*", answer, re.S)
     if not match:
-        raise ValueError("لم يُرجع النموذج رقعة diff واضحة.")
+        raise ValueError("يجب أن تتضمن إجابة النموذج كتلة diff واحدة فقط دون نص إضافي.")
     patch = match.group(1).strip() + "\n"
     if len(patch) > MAX_PATCH_CHARS:
         raise ValueError("الرقعة أكبر من الحد المسموح.")
     if any(x in patch for x in ("GIT binary patch", "new file mode", "deleted file mode", "rename from", "rename to")):
         raise ValueError("الرقعة تتضمن إنشاء/حذف/نقل ملفات.")
+    headers = [line for line in patch.splitlines() if line.startswith("--- ") or line.startswith("+++ ")]
+    if not headers or len(headers) % 2:
+        raise ValueError("ترويسات ملفات الرقعة غير مكتملة.")
     paths = []
-    for line in patch.splitlines():
-        if line.startswith("--- a/") or line.startswith("+++ b/"):
-            path = line[6:]
-            if path != "/dev/null":
-                paths.append(path)
+    for index in range(0, len(headers), 2):
+        old_header, new_header = headers[index:index + 2]
+        if not old_header.startswith("--- a/") or not new_header.startswith("+++ b/"):
+            raise ValueError("صيغة مسارات الرقعة غير مسموح بها.")
+        old_path, new_path = old_header[6:], new_header[6:]
+        if old_path != new_path or old_path.startswith("/") or ".." in old_path.split("/"):
+            raise ValueError("مسار الملف في الرقعة غير صالح.")
+        paths.append(old_path)
     changed = set(paths)
+    if len(paths) != len(changed):
+        raise ValueError("تكرار مسارات الملفات داخل الرقعة غير مسموح.")
     if not changed or not changed.issubset(ALLOWLIST) or len(changed) > MAX_CHANGED_FILES:
         raise ValueError("الرقعة تحاول تغيير ملفات خارج النطاق المسموح.")
     if len(patch.splitlines()) > MAX_DIFF_LINES:
