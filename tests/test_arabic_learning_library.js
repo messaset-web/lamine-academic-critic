@@ -17,7 +17,7 @@ const ids = new Set();
 const fields = new Set();
 const simpleGuides = context.__SIMPLE_GUIDES__;
 const deepLessons = context.__DEEP_LESSONS__;
-assert.ok(deepLessons && Object.keys(deepLessons).length >= 23, "foundational lessons need full deep-dive content");
+assert.ok(deepLessons && Object.keys(deepLessons).length >= 31, "foundational lessons need full deep-dive content");
 for (const [id, lesson] of Object.entries(deepLessons)) {
   assert.ok(lessons.some(item => item.id === id), `deep lesson references unknown curriculum item: ${id}`);
   assert.ok(Array.isArray(lesson.sections) && lesson.sections.length >= 3, `${id} needs conceptual sections`);
