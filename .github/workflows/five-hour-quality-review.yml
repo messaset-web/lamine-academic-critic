@@ -1,0 +1,62 @@
+name: Five-hour LAMINE autonomous improvement
+
+on:
+  schedule:
+    # GitHub cron uses UTC and may be delayed during high load.
+    - cron: "0 */5 * * *"
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: lamine-five-hour-autonomous-improvement
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    name: Test and (on schedule/manual run) improve safely
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install test dependencies
+        run: python -m pip install -r requirements.txt reportlab
+
+      - name: Run regression tests for pull requests
+        if: github.event_name == 'pull_request'
+        run: python -m unittest discover -s tests -v
+
+      - name: Run bounded AI improvement cycle
+        if: github.event_name != 'pull_request'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GEMINI_MODEL: gemini-2.5-flash
+        run: python scripts/automated_quality_review.py
+
+      - name: Publish Arabic report
+        if: always() && hashFiles('quality-review.md') != ''
+        run: cat quality-review.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload report
+        if: always() && hashFiles('quality-review.md') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: lamine-autonomous-report-${{ github.run_number }}
+          path: quality-review.md
+          retention-days: 30
