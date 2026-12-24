@@ -999,3 +999,55 @@ body::after{
 .arabic-lesson-practice summary{margin-top:9px;color:#245346;font-weight:700;cursor:pointer}
 .arabic-lesson-practice details[open] p{margin-top:8px;padding-top:8px;border-top:1px solid #d8c9a9}
 @media(max-width:600px){.arabic-lesson-deep{padding:10px}.arabic-lesson-deep>h4{font-size:17px}}
+
+
+/* Interface refinement: fewer visible prompts, clearer hierarchy, calmer workspace. */
+.topbar{backdrop-filter:blur(14px);background:rgba(5,39,40,.94);border-bottom:1px solid rgba(218,190,130,.28)}
+.wrap{max-width:1120px}
+.hero{padding-block:clamp(28px,5vw,58px) 34px}
+.hero .intro{max-width:620px;margin-inline:auto}
+.panel,.critical-memory,.research-lab,.language-tools,.book-studio{border:1px solid rgba(201,174,121,.32);box-shadow:0 16px 42px rgba(0,18,18,.22)}
+.panel{padding:clamp(17px,3vw,30px)}
+.panel>label{margin-top:17px}
+.panel textarea#literaryText{min-height:220px}
+.file-upload-row{gap:10px}
+.file-upload-row .hint{font-size:11px;opacity:.7}
+.research-lab,.language-tools,.book-studio,.critical-memory{padding:clamp(16px,3vw,28px)}
+.research-heading h2,.book-studio-heading h2{margin-bottom:8px}
+.research-form textarea{min-height:112px}
+.tool-grid{gap:18px}
+.tool-card{padding:clamp(15px,2.6vw,24px);border-radius:16px}
+.tool-card h3{margin:6px 0 16px}
+.tool-card>label{margin-top:14px}
+.tool-context{min-height:76px}
+.quiet-advanced{margin:12px 0;padding:0;border:1px solid rgba(184,155,104,.45);border-radius:11px;background:rgba(255,255,255,.035)}
+.quiet-advanced>summary{padding:10px 13px;color:#d9c79f;font-size:13px;font-weight:700;cursor:pointer;list-style:none}
+.quiet-advanced>summary::-webkit-details-marker{display:none}
+.quiet-advanced>summary::after{content:"＋";float:left;opacity:.8}
+.quiet-advanced[open]>summary::after{content:"−"}
+.quiet-advanced>label,.quiet-advanced>select,.quiet-advanced>textarea{margin:0 12px 12px;width:calc(100% - 24px)}
+.book-metadata-options{margin-bottom:16px}
+.book-metadata-options .book-fields{padding:12px 12px 0}
+.book-metadata-options>label{display:block;margin:12px}
+.book-metadata-options .book-short-text{width:calc(100% - 24px);margin:0 12px 12px}
+.book-quick-hint,.memory-description{display:none!important}
+.book-help{font-size:11px;opacity:.72}
+.book-stage{padding:clamp(15px,3vw,26px)}
+.book-stage>h3{margin-top:0}
+.book-steps{gap:8px}
+.book-steps .book-step{flex:1;min-width:0}
+button,input,select,textarea{transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #e2c27f;outline-offset:2px}
+@media(max-width:620px){
+ .topbar{gap:8px;padding-inline:12px}
+ .quick-access-trigger{font-size:0;min-width:42px}
+ .quick-access-trigger kbd{display:none}
+ .sound-toggle{font-size:11px;padding:8px}
+ .hero{padding-top:25px}
+ .principles{gap:8px;font-size:11px}
+ .panel textarea#literaryText{min-height:190px}
+ .book-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .book-steps .book-step{width:100%}
+ .research-form textarea{min-height:96px}
+}
+@media(prefers-reduced-motion:reduce){button,input,select,textarea{transition:none}}
