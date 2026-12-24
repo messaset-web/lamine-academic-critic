@@ -768,3 +768,11 @@ body::after{
 .arabic-quiz-feedback[data-correct="false"]{color:#8a4c30}
 .arabic-lesson-refs{padding-top:10px;border-top:1px solid #e5dccb;color:#625744;font-size:12px}
 @media(max-width:600px){.arabic-library-selectors{grid-template-columns:1fr;gap:8px}.arabic-library{padding:13px}.arabic-lesson-view{padding:13px;font-size:14px}}
+
+/* Minimal single-field lesson access */
+.arabic-library{margin:14px 0 8px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit}
+.arabic-library-label{display:block;margin:0 0 7px;font-weight:700;color:inherit}
+.arabic-library select{display:block;width:100%;min-height:46px;padding:9px 12px;border:1px solid #b89b68;border-radius:10px;background:#fffdf7;color:#203a33;font:inherit}
+.arabic-lesson-view[hidden]{display:none}
+.arabic-lesson-view{margin-top:12px;padding:14px;border:1px solid #d4c3a1;border-radius:12px;background:#fffdf8;color:#26332d;line-height:1.9}
+.arabic-lesson-view>h3{font-size:22px}

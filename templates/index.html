@@ -156,17 +156,12 @@
           <div id="grammarResult" class="tool-result" aria-live="polite"></div>
         </section>
       </div>
-      <section class="arabic-library" id="arabicLibrary" aria-labelledby="arabicLibraryTitle">
-        <div class="arabic-library-heading">
-          <span class="tool-kicker">مكتبة تعليمية منظمة</span>
-          <h3 id="arabicLibraryTitle">مكتبة علوم اللغة العربية</h3>
-          <p>دروس متدرجة بشرح واضح وأمثلة وتطبيقات، مع مراجع تراثية للاستزادة.</p>
-        </div>
-        <div class="arabic-library-selectors">
-          <label>المجال<select id="arabicLibraryField" aria-label="مجال الدروس"></select></label>
-          <label>الدرس<select id="arabicLibraryLesson" aria-label="اختيار الدرس"></select></label>
-        </div>
-        <article id="arabicLessonView" class="arabic-lesson-view" aria-live="polite"></article>
+      <section class="arabic-library" id="arabicLibrary" aria-label="دروس علوم اللغة العربية">
+        <label class="arabic-library-label" for="arabicLibraryLesson">دروس علوم اللغة العربية</label>
+        <select id="arabicLibraryLesson" aria-label="اختر درساً">
+          <option value="">اختر درساً من المكتبة…</option>
+        </select>
+        <article id="arabicLessonView" class="arabic-lesson-view" aria-live="polite" hidden></article>
       </section>
     </section>
 
@@ -245,6 +240,6 @@
       installButton.hidden = true;
     });
   </script>
-  <script src="{{ url_for('static', filename='arabic-learning-library.js') }}?v=36"></script>
+  <script src="{{ url_for('static', filename='arabic-learning-library.js') }}?v=38"></script>
 </body>
 </html>
