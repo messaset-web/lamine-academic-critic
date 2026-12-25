@@ -161,11 +161,10 @@ def enrich_sources_with_recovery(sources, api_key):
             failed.append(source)
 
     # Recovery is intentionally bounded to avoid burning the free search allowance.
-    candidates = []
-    for source in failed[:3]:
+    def find_candidate(source):
         title = str(source.get("title") or "").strip()
         if not title:
-            continue
+            return None
         search_payload = _api_post(
             TAVILY_SEARCH_URL,
             api_key,
@@ -182,7 +181,7 @@ def enrich_sources_with_recovery(sources, api_key):
         )
         search_results = search_payload.get("results")
         if not isinstance(search_results, list):
-            continue
+            return None
         best = None
         best_score = 0.0
         seen_candidate_urls = set()
@@ -201,22 +200,31 @@ def enrich_sources_with_recovery(sources, api_key):
             score = _title_similarity(title, result.get("title"))
             if score < 0.76:
                 continue
-            # When Tavily supplies a snippet, use it to reject a title lookalike
-            # before spending an extraction slot. Missing snippets retain the
-            # previous title-only selection behavior.
             snippet = result.get("content")
             if isinstance(snippet, str) and snippet.strip() and not _content_supports_title(title, snippet):
                 continue
             if score > best_score:
                 best = result
                 best_score = score
-        if best:
-            candidates.append({
-                "source": source,
-                "url": _safe_source_url(best.get("url")),
-                "title": str(best.get("title") or "").strip()[:240],
-                "score": best_score,
-            })
+        if not best:
+            return None
+        return {
+            "source": source,
+            "url": _safe_source_url(best.get("url")),
+            "title": str(best.get("title") or "").strip()[:240],
+            "score": best_score,
+        }
+
+    # Keep the recovery budget capped at three title searches. Independent
+    # lookups run concurrently; executor.map preserves input order for stable
+    # ranking and citation numbering. Validation and extraction remain unchanged.
+    recovery_sources = failed[:3]
+    if len(recovery_sources) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=len(recovery_sources)) as executor:
+            candidates = [candidate for candidate in executor.map(find_candidate, recovery_sources) if candidate]
+    else:
+        candidates = [candidate for candidate in (find_candidate(source) for source in recovery_sources) if candidate]
 
     alternate_pages = _extract_pages([item["url"] for item in candidates], api_key)
     for candidate in candidates:
