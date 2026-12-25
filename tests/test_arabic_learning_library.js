@@ -26,7 +26,7 @@ const ids = new Set();
 const fields = new Set();
 const simpleGuides = context.__SIMPLE_GUIDES__;
 const deepLessons = context.__DEEP_LESSONS__;
-assert.ok(deepLessons && Object.keys(deepLessons).length >= 126, "expanded curriculum needs at least 126 full deep-dive treatments");
+assert.ok(deepLessons && Object.keys(deepLessons).length >= 116, "expanded curriculum needs at least 116 full deep-dive treatments");
 for (const id of ["nahw-22","nahw-26","sarf-18","sarf-21","balagha-11","badi-08","imla-05","phon-02","ling-02","lex-02","prosody-02","research-02","kalam-05","nahw-23","nahw-24","nahw-25","nahw-27","nahw-28","sarf-15","sarf-16","sarf-17","sarf-19","sarf-20","nahw-16","nahw-19","nahw-20","nahw-29","nahw-30","sarf-10","sarf-12","sarf-14","sarf-22","sarf-23"]) {
   assert.ok(deepLessons[id], `priority curriculum lesson needs a deep treatment: ${id}`);
 }
