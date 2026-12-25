@@ -588,7 +588,7 @@ if (grammarButton) {
       const queries = Array.isArray(data.search_queries) ? data.search_queries : [];
       if (queries.length) queriesBox.textContent = "استعلامات البحث: " + queries.join(" · ");
       resultBox.classList.remove("hidden");
-      resultBox.scrollIntoView({behavior: "smooth", block: "start"});
+      resultBox.scrollIntoView({behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
     } catch (error) {
       errorBox.textContent = error.message || "حدث خطأ أثناء البحث.";
     } finally {
@@ -784,6 +784,16 @@ if (grammarButton) {
   ];
   const normalize = value => String(value || "").toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").trim();
   const close = () => { panel.classList.add("hidden"); panel.setAttribute("aria-hidden","true"); trigger.setAttribute("aria-expanded","false"); };
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const revealSection = (section, target) => {
+    if (!section) return;
+    section.scrollIntoView({behavior:reduceMotion.matches ? "auto" : "smooth",block:"start"});
+    section.classList.remove("section-arrival");
+    window.requestAnimationFrame(() => {
+      section.classList.add("section-arrival");
+      if (target && typeof target.focus === "function") target.focus({preventScroll:true});
+    });
+  };
   const searchTopic = () => {
     const query = input.value.trim();
     if (query.length < 2) return;
@@ -792,8 +802,10 @@ if (grammarButton) {
     const section = document.getElementById("researchLab");
     close();
     if (field) field.value = query;
-    if (section) section.scrollIntoView({behavior:"smooth",block:"start"});
-    if (form) window.setTimeout(() => { if (typeof form.requestSubmit === "function") form.requestSubmit(); }, 220);
+    if (section) revealSection(section, field);
+    if (form && typeof form.requestSubmit === "function") {
+      window.requestAnimationFrame(() => form.requestSubmit());
+    }
   };
   const render = () => {
     const query = normalize(input.value);
@@ -830,7 +842,7 @@ if (grammarButton) {
       const detail=document.createElement("small"); detail.textContent=item.detail; copy.append(title,detail);
       const arrow=document.createElement("span"); arrow.className="quick-access-arrow"; arrow.setAttribute("aria-hidden","true"); arrow.textContent="←";
       button.append(number,copy,arrow);
-      button.addEventListener("click",()=>{ close(); const section=document.getElementById(item.section); const target=document.getElementById(item.target); if(section) section.scrollIntoView({behavior:"smooth",block:"start"}); if(target&&target.focus) window.setTimeout(()=>target.focus({preventScroll:true}),180); });
+      button.addEventListener("click",()=>{ close(); const section=document.getElementById(item.section); const target=document.getElementById(item.target); revealSection(section,target); });
       results.append(button);
     });
   };
