@@ -1051,3 +1051,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  .research-form textarea{min-height:96px}
 }
 @media(prefers-reduced-motion:reduce){button,input,select,textarea{transition:none}}
+
+
+/* Deep curriculum: clear hierarchy for analysis, pitfalls and extension. */
+.arabic-lesson-deep{margin:18px 0;padding:clamp(14px,2.5vw,22px);border:1px solid #d8c7a7;border-radius:14px;background:linear-gradient(145deg,#fffdf8,#f8f3e8)}
+.arabic-lesson-deep>h4{margin:17px 0 8px;padding-bottom:6px;border-bottom:1px solid #e5dac4;color:#284d40;font-size:19px}
+.arabic-lesson-deep>h4:first-child{margin-top:0}
+.arabic-lesson-deep section{padding:9px 12px;border-radius:9px;background:rgba(255,255,255,.68)}
+.arabic-lesson-deep section h5{margin:0 0 5px;color:#805b2b;font-size:16px}
+.arabic-lesson-method{border-inline-start:3px solid #718f79}
+.arabic-lesson-method ol,.arabic-lesson-pitfalls ul{margin:6px 0;padding-inline-start:24px}
+.arabic-lesson-method li,.arabic-lesson-pitfalls li{padding:3px 0}
+.arabic-lesson-pitfalls{border-inline-start:3px solid #bd9870;background:#fbf2e9!important}
+.arabic-lesson-extension{border-inline-start:3px solid #9b8655;background:#f4f0e3!important}
+.arabic-lesson-practice{margin-top:16px!important;padding:14px!important;border:1px solid #d4c29c;background:#f7f1e5!important}
+.arabic-lesson-practice details{margin-top:10px;padding:10px;border-radius:8px;background:#fffdf8}
+.arabic-lesson-practice summary{color:#315b48;font-weight:700;cursor:pointer}
+@media(max-width:600px){.arabic-lesson-deep{padding:12px}.arabic-lesson-deep section{padding:8px}}

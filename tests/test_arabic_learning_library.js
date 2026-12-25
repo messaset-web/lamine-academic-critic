@@ -17,12 +17,17 @@ const ids = new Set();
 const fields = new Set();
 const simpleGuides = context.__SIMPLE_GUIDES__;
 const deepLessons = context.__DEEP_LESSONS__;
-assert.ok(deepLessons && Object.keys(deepLessons).length >= 31, "foundational lessons need full deep-dive content");
+assert.ok(deepLessons && Object.keys(deepLessons).length >= 52, "foundational lessons need full deep-dive content");
 for (const [id, lesson] of Object.entries(deepLessons)) {
   assert.ok(lessons.some(item => item.id === id), `deep lesson references unknown curriculum item: ${id}`);
   assert.ok(Array.isArray(lesson.sections) && lesson.sections.length >= 3, `${id} needs conceptual sections`);
   assert.ok(Array.isArray(lesson.worked) && lesson.worked.length >= 2, `${id} needs at least two worked analyses`);
   assert.ok(lesson.practice && lesson.answer && lesson.takeaway, `${id} needs applied practice, explained answer and methodological takeaway`);
+  if (lesson.analysisSteps) {
+    assert.ok(lesson.analysisSteps.length >= 3, `${id} needs a practical analysis sequence`);
+    assert.ok(lesson.pitfalls && lesson.pitfalls.length >= 2, `${id} needs common conceptual pitfalls`);
+    assert.ok(lesson.extension && lesson.extension.length >= 80, `${id} needs an extension that deepens transfer`);
+  }
   const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer;
   assert.ok(depth.length >= 1000, `${id} is too brief to count as a deep lesson`);
 }
