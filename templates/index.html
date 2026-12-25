@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=49">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=50">
 </head>
 <body>
   <header class="topbar">
@@ -158,12 +158,31 @@
           <div id="grammarResult" class="tool-result" aria-live="polite"></div>
         </section>
       </div>
-      <section class="arabic-library" id="arabicLibrary" aria-label="دروس علوم اللغة العربية">
-        <label class="arabic-library-label" for="arabicLibraryLesson">دروس علوم اللغة العربية</label>
-        <select id="arabicLibraryLesson" aria-label="اختر درساً">
-          <option value="">اختر درساً من المكتبة…</option>
-        </select>
-        <article id="arabicLessonView" class="arabic-lesson-view" aria-live="polite" hidden></article>
+      <section class="arabic-library" id="arabicLibrary" aria-label="مكتبة علوم اللغة العربية">
+        <header class="arabic-library-heading">
+          <h3>مكتبة علوم اللغة العربية</h3>
+          <p>اختر العلم أولاً، ثم افتح الدرس الخاص به.</p>
+        </header>
+        <div class="arabic-library-track">
+          <section class="arabic-library-discipline" aria-labelledby="nahwLibraryTitle">
+            <h4 id="nahwLibraryTitle">أولاً: مكتبة النحو</h4>
+            <label for="nahwLessonSelect">دروس النحو</label>
+            <select id="nahwLessonSelect" aria-label="اختر درساً في النحو"><option value="">اختر درساً نحوياً…</option></select>
+            <article id="nahwLessonView" class="arabic-lesson-view" aria-live="polite" hidden></article>
+          </section>
+          <section class="arabic-library-discipline" aria-labelledby="sarfLibraryTitle">
+            <h4 id="sarfLibraryTitle">ثانياً: مكتبة الصرف</h4>
+            <label for="sarfLessonSelect">دروس الصرف</label>
+            <select id="sarfLessonSelect" aria-label="اختر درساً في الصرف"><option value="">اختر درساً صرفياً…</option></select>
+            <article id="sarfLessonView" class="arabic-lesson-view" aria-live="polite" hidden></article>
+          </section>
+          <section class="arabic-library-discipline arabic-library-other" aria-labelledby="otherArabicLibraryTitle">
+            <h4 id="otherArabicLibraryTitle">بقية علوم اللغة</h4>
+            <label for="otherArabicLessonSelect">مسارات أخرى</label>
+            <select id="otherArabicLessonSelect" aria-label="اختر درساً من بقية علوم اللغة"><option value="">اختر درساً…</option></select>
+            <article id="otherArabicLessonView" class="arabic-lesson-view" aria-live="polite" hidden></article>
+          </section>
+        </div>
       </section>
     </section>
 
@@ -242,6 +261,6 @@
       installButton.hidden = true;
     });
   </script>
-  <script src="{{ url_for('static', filename='arabic-learning-library.js') }}?v=43"></script>
+  <script src="{{ url_for('static', filename='arabic-learning-library.js') }}?v=44"></script>
 </body>
 </html>
