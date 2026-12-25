@@ -200,11 +200,11 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
   .language-tools,
   .book-studio,
   .research-lab,
-  .critical-memory {
+   {
     box-shadow:0 3px 0 #06302d,0 6px 12px #00191866,inset 0 1px 0 #fff8c8;
   }
   .tool-card,
-  .memory-item {
+   {
     box-shadow:inset 0 1px 0 #ffffff18;
   }
   .portrait-frame {
