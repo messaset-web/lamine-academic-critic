@@ -65,7 +65,10 @@ for (const [index, lesson] of lessons.entries()) {
   assert.ok(Number.isInteger(lesson.quiz.answer) && lesson.quiz.answer >= 0 && lesson.quiz.answer < lesson.quiz.choices.length, `${lesson.id} has an invalid quiz answer`);
   assert.ok(lesson.quiz.why, `${lesson.id} needs an explanatory answer`);
 }
-for (const id of ["nahw-46","nahw-47","nahw-48","nahw-49","nahw-50","sarf-31","sarf-32","sarf-33","sarf-34","sarf-35"]) {\n  assert.ok(lessons.some(item => item.id === id && item.body.length >= 5 && item.quiz?.why), `new classified lesson is incomplete: ${id}`);\n}\nfor (const required of ["النحو", "الصرف", "البلاغة", "البلاغة والبيان", "البديع", "الإملاء والكتابة", "الأصوات وفقه اللغة", "اللسانيات وعلم اللغة", "المعجم وفقه اللغة", "العروض والقافية", "علم الكلام", "مناهج البحث اللغوي"]) {
+for (const id of ["nahw-46","nahw-47","nahw-48","nahw-49","nahw-50","sarf-31","sarf-32","sarf-33","sarf-34","sarf-35"]) {
+  assert.ok(lessons.some(item => item.id === id && item.body.length >= 5 && item.quiz?.why), `new classified lesson is incomplete: ${id}`);
+}
+for (const required of ["النحو", "الصرف", "البلاغة", "البلاغة والبيان", "البديع", "الإملاء والكتابة", "الأصوات وفقه اللغة", "اللسانيات وعلم اللغة", "المعجم وفقه اللغة", "العروض والقافية", "علم الكلام", "مناهج البحث اللغوي"]) {
   assert.ok(fields.has(required), `missing curriculum path: ${required}`);
 }
 process.stdout.write(`Validated ${lessons.length} lessons across ${fields.size} learning paths.\\n`);
