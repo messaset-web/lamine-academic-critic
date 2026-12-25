@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 from research_engine import (
     LiteraryResearchError,
     _normalize_tavily_sources,
+    _source_relevance_score,
     run_literary_research,
 )
 
@@ -116,6 +117,22 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 429)
         self.assertEqual(post.call_count, 1)
 
+
+
+class RelevanceMatchingTests(unittest.TestCase):
+    def test_arabic_joined_words_in_titles_are_still_matched(self):
+        score = _source_relevance_score(
+            "تحولات الرواية الجزائرية المعاصرة",
+            {"title": "منطق السرد فيالروايةالجزائريةالمعاصرة", "content": ""},
+        )
+        self.assertGreater(score, 0)
+
+    def test_short_substrings_do_not_create_false_relevance(self):
+        score = _source_relevance_score(
+            "فن",
+            {"title": "الفلسفة المعاصرة", "content": ""},
+        )
+        self.assertEqual(score, 0)
 
 
 class TavilyParsingTests(unittest.TestCase):
