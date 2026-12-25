@@ -118,6 +118,83 @@ class MultiProviderFallbackTests(unittest.TestCase):
         self.assertEqual(post.call_count, 1)
 
 
+    @patch.dict(os.environ, {
+        "GROQ_API_KEY": "groq-test",
+        "OPENROUTER_API_KEY": "router-test",
+        "OPENROUTER_MODEL": "openrouter/free",
+        "CLOUDFLARE_API_TOKEN": "cf-test",
+        "CLOUDFLARE_ACCOUNT_ID": "account-test",
+        "CLOUDFLARE_MODEL": "@cf/zai-org/glm-4.7-flash",
+    }, clear=False)
+    @patch("research_engine.requests.post")
+    def test_cloudflare_is_last_free_fallback_after_groq_and_openrouter(self, post):
+        from research_engine import _call_gemini
+
+        def failed(status):
+            response = Mock()
+            response.status_code = status
+            response.json.return_value = {"error": {"message": "unavailable"}}
+            response.text = ""
+            return response
+
+        cloudflare = Mock()
+        cloudflare.status_code = 200
+        cloudflare.json.return_value = {
+            "choices": [{"message": {"content": "تحليل عبر Cloudflare"}}]
+        }
+        post.side_effect = [failed(429), failed(503), failed(429), cloudflare]
+
+        result = _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input")
+        self.assertEqual(result, "تحليل عبر Cloudflare")
+        self.assertEqual(post.call_count, 4)
+        call = post.call_args_list[3]
+        self.assertEqual(
+            call.args[0],
+            "https://api.cloudflare.com/client/v4/accounts/account-test/ai/v1/chat/completions",
+        )
+        self.assertEqual(call.kwargs["headers"]["Authorization"], "Bearer cf-test")
+        self.assertEqual(call.kwargs["json"]["model"], "@cf/zai-org/glm-4.7-flash")
+        self.assertEqual(call.kwargs["json"]["options"], {"rejectIfBusy": True})
+
+    @patch.dict(os.environ, {
+        "GROQ_API_KEY": "",
+        "OPENROUTER_API_KEY": "",
+        "CLOUDFLARE_API_TOKEN": "cf-test",
+        "CLOUDFLARE_ACCOUNT_ID": "account-test",
+        "CLOUDFLARE_MODEL": "@cf/zai-org/glm-5.3-flash",
+    }, clear=False)
+    @patch("research_engine.requests.post")
+    def test_cloudflare_paid_or_restricted_model_is_never_called(self, post):
+        from research_engine import _call_gemini
+
+        quota = Mock()
+        quota.status_code = 429
+        quota.json.return_value = {"error": {"message": "quota"}}
+        post.return_value = quota
+
+        with self.assertRaises(LiteraryResearchError):
+            _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input")
+        self.assertEqual(post.call_count, 1)
+
+    @patch.dict(os.environ, {
+        "GROQ_API_KEY": "",
+        "OPENROUTER_API_KEY": "",
+        "CLOUDFLARE_API_TOKEN": "cf-test",
+        "CLOUDFLARE_ACCOUNT_ID": "",
+    }, clear=False)
+    @patch("research_engine.requests.post")
+    def test_cloudflare_is_skipped_until_both_credentials_are_configured(self, post):
+        from research_engine import _call_gemini
+
+        quota = Mock()
+        quota.status_code = 429
+        quota.json.return_value = {"error": {"message": "quota"}}
+        post.return_value = quota
+
+        with self.assertRaises(LiteraryResearchError):
+            _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input")
+        self.assertEqual(post.call_count, 1)
+
 
 class RelevanceMatchingTests(unittest.TestCase):
     def test_arabic_joined_words_in_titles_are_still_matched(self):
