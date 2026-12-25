@@ -1068,3 +1068,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .arabic-lesson-practice details{margin-top:10px;padding:10px;border-radius:8px;background:#fffdf8}
 .arabic-lesson-practice summary{color:#315b48;font-weight:700;cursor:pointer}
 @media(max-width:600px){.arabic-lesson-deep{padding:12px}.arabic-lesson-deep section{padding:8px}}
+
+
+/* Distinct, uncluttered learning tracks for grammar and morphology */
+.arabic-library-track{display:grid;grid-template-columns:1fr;gap:16px;margin-top:12px}
+.arabic-library-discipline{min-width:0;padding:16px;border:1px solid #cdb98f;border-radius:14px;background:rgba(255,253,247,.72)}
+.arabic-library-discipline>h4{margin:0 0 10px;color:#17443a;font:700 22px/1.5 Amiri,serif}
+.arabic-library-discipline>label{display:block;margin:0 0 6px;color:#31534a;font-weight:700}
+.arabic-library-discipline>select{width:100%;min-width:0;min-height:48px;padding:10px 12px;border:1px solid #b89b68;border-radius:10px;background:#fffdf7;color:#203a33;font:inherit}
+.arabic-library-discipline .arabic-lesson-view{margin-top:14px}
+.arabic-library-other{background:rgba(239,232,216,.62)}
+@media(min-width:760px){.arabic-library-track{grid-template-columns:1fr 1fr}.arabic-library-other{grid-column:1/-1}}
