@@ -772,14 +772,14 @@ if (grammarButton) {
   const results = document.getElementById("quickAccessResults");
   if (!trigger || !panel || !input || !results) return;
   const actions = [
-    {title:"نقد نص أو قصيدة",detail:"افتح مختبر القراءة والتحليل النقدي",target:"literaryText",section:"literaryText",terms:"نقد نقدي قصيدة شعر نص تحليل تشريح قراءة"},
+    {title:"نقد نص أو قصيدة",detail:"افتح مختبر القراءة والتحليل النقدي",target:"literaryText",section:"literaryWorkspace",terms:"نقد نقدي قصيدة شعر نص تحليل تشريح قراءة"},
     {title:"البحث عن موضوع أو معلومة",detail:"ابحث في الأدب والفلسفة والفكر والثقافة",target:"researchQuery",section:"researchLab",terms:"بحث موضوع معلومة مرصد مصدر دراسة كتاب رواية شاعر فيلسوف"},
     {title:"شرح كلمة أو مفردة",detail:"افتح المعجم العربي مع السياق",target:"dictionaryWord",section:"languageTools",terms:"معجم كلمة مفردة معنى شرح جذر مرادف"},
     {title:"إعراب جملة أو نص",detail:"افتح المختبر النحوي",target:"grammarText",section:"languageTools",terms:"اعراب نحو جملة قواعد نحوية"},
     {title:"استخراج مفردات النص الصعبة",detail:"حلّل مفردات النص الموجود في مختبر النقد",target:"dictionaryTextButton",section:"languageTools",terms:"مفردات صعبة كلمات النص شرح معاني"},
         {title:"فتح مكتبة الدروس",detail:"تعلّم النحو والصرف وعلوم اللغة من دروس منظمة",target:"nahwLessonSelect",section:"arabicLibrary",terms:"درس دروس تعليم مكتبة نحو صرف بلاغة بيان بديع إملاء أصوات لسانيات معجم"},
     {title:"تنسيق كتاب وإخراجه للطباعة",detail:"افتح استوديو الكتب",target:"bookTitle",section:"bookStudio",terms:"كتاب تنسيق pdf طباعة مخطوط غلاف صفحات نشر"},
-        {title:"استيراد ملف Word أو PDF للنقد",detail:"اختر ملفاً لاستخراج نصه في مختبر النقد",target:"chooseDocument",section:"literaryText",terms:"استيراد تحميل ملف وورد pdf وثيقة"},
+        {title:"استيراد ملف Word أو PDF للنقد",detail:"اختر ملفاً لاستخراج نصه في مختبر النقد",target:"chooseDocument",section:"literaryWorkspace",terms:"استيراد تحميل ملف وورد pdf وثيقة"},
     {title:"استيراد مخطوط إلى استوديو الكتب",detail:"أضف ملف Word أو PDF إلى مشروع كتاب",target:"bookChooseFile",section:"bookStudio",terms:"استيراد مخطوط وورد pdf كتاب ملف"}
   ];
   const normalize = value => String(value || "").toLocaleLowerCase("ar").normalize("NFD").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").trim();
