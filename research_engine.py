@@ -258,11 +258,13 @@ def _call_openai_compatible(provider, api_key, model, system_instruction, user_i
 
 def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000):
     """Prefer Gemini, then use configured independent providers only on service failure."""
+    primary_error = None
     try:
         return _call_gemini_primary(
             api_key, model, system_instruction, user_input, max_tokens=max_tokens
         )
-    except LiteraryResearchError as primary_error:
+    except LiteraryResearchError as exc:
+        primary_error = exc
         fallback_statuses = (401, 403, 429, 502, 503, 504)
         if primary_error.status_code not in fallback_statuses:
             raise
@@ -279,7 +281,6 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
             os.getenv("OPENROUTER_MODEL", "openrouter/free").strip(),
         ),
     )
-    fallback_errors = []
     for provider, provider_key, provider_model in providers:
         if not provider_key:
             continue
@@ -289,7 +290,6 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
                 system_instruction, user_input, max_tokens=max_tokens,
             )
         except LiteraryResearchError as exc:
-            fallback_errors.append(exc)
             # Invalid credentials, exhausted quotas, and temporary outages do not
             # block trying the next independently configured provider.
             continue
