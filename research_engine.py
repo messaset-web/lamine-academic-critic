@@ -1,5 +1,6 @@
 """Live, source-grounded literary research using Tavily search and Gemini analysis."""
 import os
+import logging
 import math
 import ipaddress
 import re
@@ -11,6 +12,8 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from collections import OrderedDict
 import requests
+
+logger = logging.getLogger(__name__)
 
 from http_safety import reject_redirect
 from source_recovery import enrich_sources_with_recovery, SourceRecoveryError
@@ -177,6 +180,7 @@ def _call_gemini_primary(api_key, model, system_instruction, user_input, max_tok
         raise LiteraryResearchError("وصل رد غير مفهوم من Gemini.", 502) from exc
     if not text:
         raise LiteraryResearchError("وصل رد فارغ من Gemini.", 502)
+    logger.info("literary_research_provider_success provider=gemini model=%s", model)
     return text
 
 
@@ -265,6 +269,7 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
         )
     except LiteraryResearchError as exc:
         primary_error = exc
+        logger.warning("literary_research_provider_failure provider=gemini status=%s", exc.status_code)
         fallback_statuses = (401, 403, 429, 502, 503, 504)
         if primary_error.status_code not in fallback_statuses:
             raise
@@ -285,11 +290,15 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
         if not provider_key:
             continue
         try:
-            return _call_openai_compatible(
+            result = _call_openai_compatible(
                 provider, provider_key, provider_model,
                 system_instruction, user_input, max_tokens=max_tokens,
             )
+            logger.info("literary_research_provider_success provider=%s model=%s", provider, provider_model)
+            return result
         except LiteraryResearchError as exc:
+            # Never log credentials, prompts, or provider response bodies.
+            logger.warning("literary_research_provider_failure provider=%s status=%s", provider, getattr(exc, "provider_status", exc.status_code))
             # Invalid credentials, exhausted quotas, and temporary outages do not
             # block trying the next independently configured provider.
             continue
@@ -563,10 +572,22 @@ def _source_relevance_score(query, source, term_weights=None):
     content_text = _research_phrase(source.get("content"))
     title = _research_tokens(source.get("title"))
     content = _research_tokens(source.get("content"))
+
+    def covered_terms(source_terms):
+        # Arabic publishers sometimes omit spaces after prepositions/articles.
+        # Match meaningful query terms inside longer tokens, not tiny fragments.
+        return {
+            term for term in terms
+            if term in source_terms
+            or (len(term) >= 4 and any(term in candidate for candidate in source_terms if len(candidate) > len(term)))
+        }
+
+    title_matches = covered_terms(title)
+    content_matches = covered_terms(content)
     weights = {term: max(0.0, float((term_weights or {}).get(term, 1.0))) for term in terms}
     total_weight = sum(weights.values()) or float(len(terms))
-    title_coverage = sum(weights[term] for term in terms & title) / total_weight
-    content_coverage = sum(weights[term] for term in terms & content) / total_weight
+    title_coverage = sum(weights[term] for term in title_matches) / total_weight
+    content_coverage = sum(weights[term] for term in content_matches) / total_weight
     score = round(100 * (0.7 * title_coverage + 0.3 * content_coverage))
 
     phrase = _research_phrase(query)
