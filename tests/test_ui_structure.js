@@ -38,6 +38,12 @@ for (const target of quickAccessTargets) {
 assert.equal((html.match(/<main\b/g) || []).length, 1, "page must retain one primary main landmark");
 assert.equal((html.match(/<\/main>/g) || []).length, 1, "main landmark must be closed exactly once");
 
+// The observatory must ignore repeated submissions while one search is pending.
+assert.ok(app.includes("let researchInFlight = false;"), "research handler must track an in-flight request");
+assert.ok(app.includes("if (researchInFlight) return;"), "research handler must block duplicate submissions");
+assert.ok(app.includes("researchInFlight = true;"), "research handler must lock before starting the request");
+assert.ok(app.includes("researchInFlight = false;"), "research handler must release the lock in finally");
+
 console.log("Workspace landmarks, accessible names, labels, and quick-access targets are valid.");
 
 const mainStart = html.indexOf("<main");
