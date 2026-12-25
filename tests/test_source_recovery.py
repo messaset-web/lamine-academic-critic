@@ -242,5 +242,32 @@ class SourceRecoveryTests(unittest.TestCase):
         self.assertIn("النص الكامل", result[0]["page_content"])
         self.assertEqual(post.call_count, 3)
 
+
+    @patch("source_recovery._extract_pages")
+    @patch("source_recovery._api_post")
+    def test_failed_source_recovery_searches_run_concurrently_with_stable_results(self, api_post, extract_pages):
+        from threading import Barrier
+        barrier = Barrier(2, timeout=2)
+        extract_pages.return_value = {}
+
+        def search(_url, _key, payload):
+            barrier.wait()
+            title = payload["query"]
+            suffix = "one" if "one" in title else "two"
+            return {"results": [{
+                "title": title,
+                "url": "https://repository.example/" + suffix,
+                "content": title + " النص الكامل",
+            }]}
+
+        api_post.side_effect = search
+        result = enrich_sources_with_recovery([
+            {"title": "one study", "url": "https://dead.example/one"},
+            {"title": "two study", "url": "https://dead.example/two"},
+        ], "tvly-test")
+
+        self.assertEqual(len(result), 2)
+        self.assertEqual(api_post.call_count, 2)
+
 if __name__ == "__main__":
     unittest.main()
