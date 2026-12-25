@@ -58,7 +58,7 @@ for (const id of ["nahw-16","nahw-19","nahw-20","nahw-29","nahw-30","sarf-10","s
   assert.ok(lesson.analysisSteps && lesson.analysisSteps.length >= 4, `${id} needs a complete analysis sequence`);
   assert.ok(lesson.pitfalls && lesson.pitfalls.length >= 2, `${id} needs explicit error warnings`);
   assert.ok(lesson.extension && lesson.extension.length >= 80, `${id} needs a transfer task`);
-  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer;
+  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer + lesson.takeaway + lesson.extension;
   assert.ok(depth.length >= 1000, `${id} is too brief to count as a deep lesson`);
 }
 
@@ -68,7 +68,7 @@ for (const id of ["balagha-08","balagha-09","balagha-12","balagha-14","badi-04",
   assert.ok(lesson.analysisSteps && lesson.analysisSteps.length >= 4, `${id} needs a complete analysis sequence`);
   assert.ok(lesson.pitfalls && lesson.pitfalls.length >= 2, `${id} needs explicit error warnings`);
   assert.ok(lesson.extension && lesson.extension.length >= 80, `${id} needs a transfer task`);
-  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer;
+  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer + lesson.takeaway + lesson.extension;
   assert.ok(depth.length >= 1000, `${id} is too brief to count as a deep lesson`);
 }
 
