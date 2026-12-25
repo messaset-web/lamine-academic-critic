@@ -54,3 +54,17 @@ assert.ok(html.indexOf('id="languageTools"') < html.indexOf('id="bookStudio"'), 
 assert.ok(html.includes('id="literaryWorkspaceTitle"'), "literary workspace must have a visible heading");
 assert.ok(app.includes('target:"literaryText",section:"literaryWorkspace"'), "quick access must reveal the complete literary workspace before focusing its input");
 assert.ok(app.includes('target:"chooseDocument",section:"literaryWorkspace"'), "quick file import must reveal the complete literary workspace");
+
+const explicitLabels = new Set([...html.matchAll(/<label\\b[^>]*\\bfor="([^"]+)"/g)].map(match => match[1]));
+const visibleFields = [...html.matchAll(/<(input|textarea|select)\\b([^>]*)>/g)].filter(match => {
+  const attrs = match[2];
+  return !/\\btype="hidden"/.test(attrs) && !/\\bhidden(?:[ =]|$)/.test(attrs);
+});
+for (const field of visibleFields) {
+  const attrs = field[2];
+  const id = attrs.match(/\\bid="([^"]+)"/)?.[1];
+  if (!id) continue;
+  const hasExplicitName = explicitLabels.has(id) || /\\baria-label=/.test(attrs) || /\\baria-labelledby=/.test(attrs);
+  const wrappedCheckbox = /type="checkbox"/.test(attrs) && new RegExp('<label\\\\b[^>]*>[\\\\s\\\\S]*?<input[^>]*\\\\bid="' + id + '"').test(html);
+  assert.ok(hasExplicitName || wrappedCheckbox, "visible form control must have a programmatic label: " + id);
+}
