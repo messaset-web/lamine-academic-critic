@@ -199,12 +199,10 @@ button b{font-size:18px;margin-right:10px}.secondary{background:linear-gradient(
   .panel,
   .language-tools,
   .book-studio,
-  .research-lab,
-   {
+  .research-lab {
     box-shadow:0 3px 0 #06302d,0 6px 12px #00191866,inset 0 1px 0 #fff8c8;
   }
-  .tool-card,
-   {
+  .tool-card {
     box-shadow:inset 0 1px 0 #ffffff18;
   }
   .portrait-frame {
@@ -1006,7 +1004,7 @@ body::after{
 .book-metadata-options .book-fields{padding:12px 12px 0}
 .book-metadata-options>label{display:block;margin:12px}
 .book-metadata-options .book-short-text{width:calc(100% - 24px);margin:0 12px 12px}
-.book-quick-hint,{display:none!important}
+.book-quick-hint {display:none!important}
 .book-help{font-size:11px;opacity:.72}
 .book-stage{padding:clamp(15px,3vw,26px)}
 .book-stage>h3{margin-top:0}
