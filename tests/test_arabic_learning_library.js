@@ -12,8 +12,8 @@ vm.runInNewContext(source, context, { filename: file });
 const lessons = context.__LESSONS__;
 assert.ok(Array.isArray(lessons), "lessons must be an array");
 assert.ok(lessons.length >= 100, "curriculum must contain at least 100 substantive lessons");
-assert.equal(lessons.filter(x => x.field === "النحو").length, 45, "grammar track must remain independently selectable");
-assert.equal(lessons.filter(x => x.field === "الصرف").length, 30, "morphology track must remain independently selectable");
+assert.equal(lessons.filter(x => x.field === "النحو").length, 50, "grammar track must remain independently selectable");
+assert.equal(lessons.filter(x => x.field === "الصرف").length, 35, "morphology track must remain independently selectable");
 assert.ok(!/id="arabicLibraryLesson"/.test(fs.readFileSync("templates/index.html","utf8")), "old mixed lesson selector must be removed");
 const markup = fs.readFileSync("templates/index.html","utf8");
 for (const id of ["nahwLessonSelect","sarfLessonSelect","nahwLessonView","sarfLessonView","otherArabicLessonSelect"]) {
@@ -64,6 +64,9 @@ for (const [index, lesson] of lessons.entries()) {
   assert.ok(lesson.quiz && lesson.quiz.q && Array.isArray(lesson.quiz.choices), `${lesson.id} needs a quiz`);
   assert.ok(Number.isInteger(lesson.quiz.answer) && lesson.quiz.answer >= 0 && lesson.quiz.answer < lesson.quiz.choices.length, `${lesson.id} has an invalid quiz answer`);
   assert.ok(lesson.quiz.why, `${lesson.id} needs an explanatory answer`);
+}
+for (const id of ["nahw-46","nahw-47","nahw-48","nahw-49","nahw-50","sarf-31","sarf-32","sarf-33","sarf-34","sarf-35"]) {
+  assert.ok(lessons.some(item => item.id === id && item.body.length >= 5 && item.quiz?.why), `new classified lesson is incomplete: ${id}`);
 }
 for (const required of ["النحو", "الصرف", "البلاغة", "البلاغة والبيان", "البديع", "الإملاء والكتابة", "الأصوات وفقه اللغة", "اللسانيات وعلم اللغة", "المعجم وفقه اللغة", "العروض والقافية", "علم الكلام", "مناهج البحث اللغوي"]) {
   assert.ok(fields.has(required), `missing curriculum path: ${required}`);
