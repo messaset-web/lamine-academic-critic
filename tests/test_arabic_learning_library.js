@@ -82,6 +82,29 @@ for (const id of ["balagha-08","balagha-09","balagha-12","balagha-14","badi-04",
   assert.ok(depth.length >= 1000, `${id} is too brief to count as a deep lesson`);
 }
 
+
+for (const id of ["lex-01","lex-02","lex-03","lex-04","research-01","research-02","research-03","ling-01","ling-02","ling-03"]) {
+  const lesson = deepLessons[id];
+  assert.ok(lesson, `new lexicography and research lesson needs a deep treatment: ${id}`);
+  assert.ok(lesson.sections && lesson.sections.length >= 4, `${id} needs conceptual coverage`);
+  assert.ok(lesson.worked && lesson.worked.length >= 2, `${id} needs worked examples`);
+  assert.ok(lesson.analysisSteps && lesson.analysisSteps.length >= 5, `${id} needs a complete analysis sequence`);
+  assert.ok(lesson.pitfalls && lesson.pitfalls.length >= 3, `${id} needs explicit pitfalls`);
+  assert.ok(lesson.extension && lesson.extension.length >= 100, `${id} needs a transfer task`);
+  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer + lesson.takeaway + lesson.extension;
+  assert.ok(depth.length >= 1200, `${id} needs substantive depth`);
+}
+
+
+for (const id of ["ling-05","ling-06","phon-01","phon-02"]) {
+  const lesson = deepLessons[id];
+  assert.ok(lesson && lesson.sections.length >= 4 && lesson.worked.length >= 2, `${id} needs full conceptual and worked coverage`);
+  assert.ok(lesson.analysisSteps.length >= 5 && lesson.pitfalls.length >= 3, `${id} needs guided analysis and pitfalls`);
+  assert.ok(lesson.extension.length >= 100, `${id} needs a substantial transfer task`);
+  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer + lesson.takeaway + lesson.extension;
+  assert.ok(depth.length >= 1200, `${id} needs substantive depth`);
+}
+
 assert.ok(simpleGuides && Object.keys(simpleGuides).length >= 58, "core lessons need dedicated simplified walkthroughs");
 for (const [id, guide] of Object.entries(simpleGuides)) {
   assert.ok(lessons.some(lesson => lesson.id === id), `simplified walkthrough references unknown lesson: ${id}`);
