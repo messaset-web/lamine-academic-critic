@@ -1,6 +1,6 @@
-const CACHE_NAME = "lamine-critic-shell-v85";
+const CACHE_NAME = "lamine-critic-shell-v86";
 const CACHE_PREFIX = "lamine-critic-shell-";
-const SHELL = ["/","/static/style.css?v=51","/static/app.js?v=39","/static/lamine-portrait.jpg?v=2","/static/algeria-hero-scene.svg?v=1","/static/book-studio.js?v=17","/static/ui-sounds.js?v=1","/static/arabic-learning-library.js?v=54","/static/app-icon.svg","/static/manifest.webmanifest"];
+const SHELL = ["/","/static/style.css?v=52","/static/app.js?v=40","/static/lamine-portrait.jpg?v=2","/static/algeria-hero-scene.svg?v=1","/static/book-studio.js?v=17","/static/ui-sounds.js?v=1","/static/arabic-learning-library.js?v=54","/static/app-icon.svg","/static/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
