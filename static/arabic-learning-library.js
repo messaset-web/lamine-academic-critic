@@ -1423,6 +1423,24 @@
 
   });
 
+  function lessonUnit(item) {
+    if(item.unit) return item.unit;
+    const match=item.id.match(/-(\\d+)$/);
+    const n=match?Number(match[1]):0;
+    if(item.field==="النحو"){
+      if(n<=4) return "مدخل النحو والإعراب";
+      if(n<=14) return "الأبواب النحوية الأساسية";
+      if(n<=20) return "الجملة والعمل النحوي";
+      if(n<=30) return "التوابع والتراكيب";
+      return "الأبواب المكملة والتطبيق";
+    }
+    if(item.field==="الصرف"){
+      if(n<=10) return "أصول الصرف وبنية الكلمة";
+      if(n<=16) return "التصريف والمشتقات";
+      return "الأبنية والتحولات الصرفية";
+    }
+    return item.field;
+  }
   const root=document.getElementById("arabicLibrary");
   if(!root) return;
   const views = {
@@ -1449,7 +1467,9 @@
   Object.entries(views).forEach(([key,config])=>{
     if(!config.select || !config.view) return;
     const items=lessons.filter(item=>key==="other" ? item.field!=="النحو" && item.field!=="الصرف" : item.field===config.field);
-    config.select.innerHTML='<option value="">اختر درساً…</option>'+items.map(item=>'<option value="'+item.id+'">'+item.title+' · '+item.level+'</option>').join("");
+    const grouped=new Map();
+    items.forEach(item=>{const unit=lessonUnit(item);if(!grouped.has(unit))grouped.set(unit,[]);grouped.get(unit).push(item);});
+    config.select.innerHTML='<option value="">اختر درساً…</option>'+Array.from(grouped.entries()).map(([unit,groupItems])=>'<optgroup label="'+unit+'">'+groupItems.map(item=>'<option value="'+item.id+'">'+item.title+' · '+item.level+'</option>').join('')+'</optgroup>').join('');
     config.select.addEventListener("change",()=>{
       const item=items.find(candidate=>candidate.id===config.select.value);
       renderLesson(item,config.view);
