@@ -190,10 +190,27 @@ def _call_openai_compatible(provider, api_key, model, system_instruction, user_i
         "groq": "https://api.groq.com/openai/v1/chat/completions",
         "openrouter": "https://openrouter.ai/api/v1/chat/completions",
     }
+    if provider == "cloudflare":
+        account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        if not account_id:
+            raise LiteraryResearchError("معرّف حساب Cloudflare غير مضبوط.", 503)
+        endpoints["cloudflare"] = (
+            "https://api.cloudflare.com/client/v4/accounts/"
+            + account_id + "/ai/v1/chat/completions"
+        )
     if provider not in endpoints:
         raise LiteraryResearchError("مزود نموذج غير معروف.", 503)
 
     selected_model = (model or "").strip()
+    if provider == "cloudflare":
+        selected_model = selected_model or "@cf/zai-org/glm-4.7-flash"
+        # Only models confirmed available on Workers Free are allowed here.
+        free_models = {
+            "@cf/zai-org/glm-4.7-flash",
+            "@cf/google/gemma-4-26b-a4b-it",
+        }
+        if selected_model not in free_models:
+            raise LiteraryResearchError("تم إيقاف نموذج Cloudflare لأنه غير مدرج ضمن النماذج المجانية المعتمدة.", 503)
     if provider == "openrouter":
         selected_model = selected_model or "openrouter/free"
         # A hard guard: this application must never send a paid model through OpenRouter.
@@ -209,6 +226,9 @@ def _call_openai_compatible(provider, api_key, model, system_instruction, user_i
         "max_tokens": max_tokens,
         "stream": False,
     }
+    if provider == "cloudflare":
+        # Fail fast on capacity queues; the next provider can then be attempted.
+        payload["options"] = {"rejectIfBusy": True}
     headers = {
         "Authorization": "Bearer " + api_key,
         "Content-Type": "application/json",
@@ -274,7 +294,7 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
         if primary_error.status_code not in fallback_statuses:
             raise
 
-    providers = (
+    providers = [
         (
             "groq",
             os.getenv("GROQ_API_KEY", "").strip(),
@@ -285,7 +305,15 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
             os.getenv("OPENROUTER_API_KEY", "").strip(),
             os.getenv("OPENROUTER_MODEL", "openrouter/free").strip(),
         ),
-    )
+    ]
+    cloudflare_token = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+    cloudflare_account = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    if cloudflare_token and cloudflare_account:
+        providers.append((
+            "cloudflare",
+            cloudflare_token,
+            os.getenv("CLOUDFLARE_MODEL", "@cf/zai-org/glm-4.7-flash").strip(),
+        ))
     for provider, provider_key, provider_model in providers:
         if not provider_key:
             continue
