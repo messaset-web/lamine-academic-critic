@@ -33,6 +33,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Check frontend JavaScript syntax
         run: node --check static/app.js && node --check static/service-worker.js && node --check static/arabic-learning-library.js
+      - name: Validate platform workspace structure and quick access
+        run: node tests/test_ui_structure.js
       - name: Validate Arabic learning curriculum
         run: node tests/test_arabic_learning_library.js
       - name: Install dependencies
