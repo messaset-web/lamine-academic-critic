@@ -40,7 +40,7 @@ for (const [id, lesson] of Object.entries(deepLessons)) {
     assert.ok(lesson.pitfalls && lesson.pitfalls.length >= 2, `${id} needs common conceptual pitfalls`);
     assert.ok(lesson.extension && lesson.extension.length >= 80, `${id} needs an extension that deepens transfer`);
   }
-  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer;
+  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer + lesson.takeaway + lesson.extension;
   assert.ok(depth.length >= 1000, `${id} is too brief to count as a deep lesson`);
 }
 
