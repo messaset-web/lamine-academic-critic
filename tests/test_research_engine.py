@@ -51,6 +51,73 @@ def extract_response(results=None):
     return response
 
 
+class MultiProviderFallbackTests(unittest.TestCase):
+    @patch.dict(os.environ, {"GROQ_API_KEY": "groq-test", "OPENROUTER_API_KEY": ""}, clear=False)
+    @patch("research_engine.requests.post")
+    def test_gemini_quota_falls_back_to_groq(self, post):
+        from research_engine import _call_gemini
+
+        quota = Mock()
+        quota.status_code = 429
+        quota.json.return_value = {"error": {"message": "quota"}}
+        groq = Mock()
+        groq.status_code = 200
+        groq.json.return_value = {"choices": [{"message": {"content": "تحليل احتياطي"}}]}
+        post.side_effect = [quota, groq]
+
+        result = _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input")
+        self.assertEqual(result, "تحليل احتياطي")
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual(post.call_args_list[1].args[0], "https://api.groq.com/openai/v1/chat/completions")
+        self.assertEqual(post.call_args_list[1].kwargs["headers"]["Authorization"], "Bearer groq-test")
+
+    @patch.dict(os.environ, {
+        "GROQ_API_KEY": "groq-test",
+        "OPENROUTER_API_KEY": "router-test",
+        "OPENROUTER_MODEL": "openrouter/free",
+    }, clear=False)
+    @patch("research_engine.requests.post")
+    def test_router_uses_openrouter_free_only_after_groq_is_unavailable(self, post):
+        from research_engine import _call_gemini
+
+        def failed(status):
+            response = Mock()
+            response.status_code = status
+            response.json.return_value = {"error": {"message": "unavailable"}}
+            return response
+
+        router = Mock()
+        router.status_code = 200
+        router.json.return_value = {"choices": [{"message": {"content": "تحليل مجاني"}}]}
+        post.side_effect = [failed(429), failed(503), router]
+
+        result = _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input")
+        self.assertEqual(result, "تحليل مجاني")
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(post.call_args_list[2].args[0], "https://openrouter.ai/api/v1/chat/completions")
+        self.assertEqual(post.call_args_list[2].kwargs["json"]["model"], "openrouter/free")
+
+    @patch.dict(os.environ, {
+        "GROQ_API_KEY": "",
+        "OPENROUTER_API_KEY": "router-test",
+        "OPENROUTER_MODEL": "some-provider/paid-model",
+    }, clear=False)
+    @patch("research_engine.requests.post")
+    def test_openrouter_paid_model_is_never_called(self, post):
+        from research_engine import _call_gemini
+
+        quota = Mock()
+        quota.status_code = 429
+        quota.json.return_value = {"error": {"message": "quota"}}
+        post.return_value = quota
+
+        with self.assertRaises(LiteraryResearchError) as caught:
+            _call_gemini("gemini-test", "gemini-3.5-flash-lite", "system", "input")
+        self.assertEqual(caught.exception.status_code, 429)
+        self.assertEqual(post.call_count, 1)
+
+
+
 class TavilyParsingTests(unittest.TestCase):
     def test_normalizes_sources_and_rejects_unsafe_or_duplicate_urls(self):
         result = _normalize_tavily_sources({"results": [
