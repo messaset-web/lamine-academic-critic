@@ -12,6 +12,9 @@ vm.runInNewContext(source, context, { filename: file });
 const lessons = context.__LESSONS__;
 assert.ok(Array.isArray(lessons), "lessons must be an array");
 assert.ok(lessons.length >= 100, "curriculum must contain at least 100 substantive lessons");
+const titleKeys = lessons.map(item => `${item.field}|${item.title.trim()}`);
+assert.equal(new Set(titleKeys).size, titleKeys.length, "lesson titles must be unique within each learning field; specialize overlapping lessons instead of duplicating them");
+
 assert.equal(lessons.filter(x => x.field === "النحو").length, 55, "grammar track must remain independently selectable");
 assert.equal(lessons.filter(x => x.field === "الصرف").length, 40, "morphology track must remain independently selectable");
 assert.ok(!/id="arabicLibraryLesson"/.test(fs.readFileSync("templates/index.html","utf8")), "old mixed lesson selector must be removed");
