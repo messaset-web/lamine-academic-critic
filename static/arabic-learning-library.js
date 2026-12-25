@@ -1414,14 +1414,12 @@
 
   const root=document.getElementById("arabicLibrary");
   if(!root) return;
-  const lesson=root.querySelector("#arabicLibraryLesson"), view=root.querySelector("#arabicLessonView");
-  const fields=[...new Set(lessons.map(x=>x.field))];
-  lesson.innerHTML='<option value="">اختر درساً من المكتبة…</option>'+fields.map(field=>{
-    const options=lessons.filter(x=>x.field===field).map(x=>'<option value="'+x.id+'">'+x.title+' · '+x.level+'</option>').join("");
-    return '<optgroup label="'+field+'">'+options+'</optgroup>';
-  }).join("");
-  function render(){
-    const item=lessons.find(x=>x.id===lesson.value);
+  const views = {
+    nahw: { select: root.querySelector("#nahwLessonSelect"), view: root.querySelector("#nahwLessonView"), field: "النحو" },
+    sarf: { select: root.querySelector("#sarfLessonSelect"), view: root.querySelector("#sarfLessonView"), field: "الصرف" },
+    other: { select: root.querySelector("#otherArabicLessonSelect"), view: root.querySelector("#otherArabicLessonView"), field: null }
+  };
+  function renderLesson(item, view) {
     if(!item){view.hidden=true;view.innerHTML="";return;}
     view.hidden=false;
     const guide=simpleGuides[item.id];
@@ -1437,6 +1435,13 @@
       view.querySelectorAll(".arabic-quiz-choice").forEach(b=>b.disabled=true);
     }));
   }
-  lesson.addEventListener("change",render);
-  render();
+  Object.entries(views).forEach(([key,config])=>{
+    if(!config.select || !config.view) return;
+    const items=lessons.filter(item=>key==="other" ? item.field!=="النحو" && item.field!=="الصرف" : item.field===config.field);
+    config.select.innerHTML='<option value="">اختر درساً…</option>'+items.map(item=>'<option value="'+item.id+'">'+item.title+' · '+item.level+'</option>').join("");
+    config.select.addEventListener("change",()=>{
+      const item=items.find(candidate=>candidate.id===config.select.value);
+      renderLesson(item,config.view);
+    });
+  });
 })();
