@@ -345,6 +345,7 @@ if (grammarButton) {
   const queriesBox = document.getElementById("researchQueries");
   const metaBox = document.getElementById("researchMeta");
   let lastResearchText = "";
+  let researchInFlight = false;
 
   function safeResearchUrl(value) {
     try {
@@ -357,6 +358,7 @@ if (grammarButton) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const query = queryInput.value.trim();
+    if (researchInFlight) return;
     const depthInput = document.getElementById("researchDepth");
     const depth = depthInput && depthInput.value === "deep" ? "deep" : "balanced";
     errorBox.textContent = "";
@@ -364,6 +366,7 @@ if (grammarButton) {
       errorBox.textContent = "اكتب سؤالاً أو موضوعاً واضحاً للبحث.";
       return;
     }
+    researchInFlight = true;
     searchButton.disabled = true;
     searchButton.textContent = "جارٍ البحث...";
     loadingBox.classList.remove("hidden");
@@ -592,6 +595,7 @@ if (grammarButton) {
     } catch (error) {
       errorBox.textContent = error.message || "حدث خطأ أثناء البحث.";
     } finally {
+      researchInFlight = false;
       loadingBox.classList.add("hidden");
       searchButton.disabled = false;
       searchButton.textContent = "ابدأ البحث المعرفي ←";
