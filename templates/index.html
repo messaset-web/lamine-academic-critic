@@ -42,8 +42,8 @@
       <p class="intro">قراءة أكاديمية صارمة، وتأويل إبداعي منضبط، واعتراض نقدي لا يجامل ولا يتعسّف.</p>
       <div class="principles"><span>لا مجاملة</span><i></i><span>لا أحكام بلا شواهد</span><i></i><span>النص أولاً</span></div>
     </section>
-    <section class="panel">
-      <div class="section-head"><div><span class="number">01 / مادة التحليل</span><h2>أدخل النص</h2></div><span id="count" class="counter">0 حرف</span></div>
+    <section class="panel" id="literaryWorkspace" aria-labelledby="literaryWorkspaceTitle">
+      <div class="section-head"><div><span class="number">01 / مادة التحليل</span><h2 id="literaryWorkspaceTitle">أدخل النص</h2></div><span id="count" class="counter">0 حرف</span></div>
       <label for="kind">طبيعة النص</label>
       <select id="kind"><option>تحديد النوع تلقائياً</option><option>قصيدة عمودية</option><option>قصيدة تفعيلة</option><option>قصيدة نثر</option><option>نص نثري / أدبي</option><option>نص فلسفي</option><option>قصة قصيرة</option><option>مقطع روائي</option></select>
       <label for="depth">مستوى التفصيل</label>
@@ -89,7 +89,7 @@
         </section>
       </div>
     </section>
-  </main>
+
 
 
   <section class="research-lab" id="researchLab" aria-labelledby="researchLabTitle">
@@ -199,8 +199,9 @@
  <section class="book-stage hidden" data-book-panel="4"><h3>رابعاً: معاينة الكتاب وإخراجه</h3><p class="book-help">المعاينة تقريبية. عند الإخراج اختر «حفظ بصيغة PDF» من نافذة الطباعة، أو اختر طابعتك.</p><div class="book-preview-actions"><button type="button" class="secondary" data-book-return="1">تعديل المخطوط</button><button type="button" class="secondary" data-book-return="2">تعديل بيانات الكتاب</button><button type="button" class="secondary" data-book-return="3">تعديل التصميم</button></div><div class="book-preview-wrap"><div id="bookPreview" class="book-preview"></div></div><p id="bookExportNote" class="book-help">المخطوط يبقى في جهازك أثناء التنسيق.</p><button id="bookPrint" class="book-print-button" type="button">إخراج الكتاب · PDF أو طباعة</button></section>
  <div class="book-navigation"><button id="bookBack" class="secondary" type="button" disabled>السابق</button><span id="bookStepStatus" class="book-help">المرحلة ١ من ٤</span><button id="bookNext" type="button">التالي ←</button></div><p id="bookError" class="error" role="alert"></p>
 </section>
+  </main>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=41"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=42"></script>
   <script src="{{ url_for('static', filename='book-studio.js') }}?v=17"></script>
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>
