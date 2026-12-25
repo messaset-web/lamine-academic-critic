@@ -39,3 +39,18 @@ assert.equal((html.match(/<main\b/g) || []).length, 1, "page must retain one pri
 assert.equal((html.match(/<\/main>/g) || []).length, 1, "main landmark must be closed exactly once");
 
 console.log("Workspace landmarks, accessible names, labels, and quick-access targets are valid.");
+
+const mainStart = html.indexOf("<main");
+const mainEnd = html.indexOf("</main>");
+assert.ok(mainStart >= 0 && mainEnd > mainStart, "primary main landmark must wrap its content");
+for (const workspaceId of ["literaryWorkspace", "arabicLibrary", "researchLab", "languageTools", "bookStudio"]) {
+  const workspacePosition = html.indexOf('id="' + workspaceId + '"');
+  assert.ok(workspacePosition > mainStart && workspacePosition < mainEnd, workspaceId + " must be inside the primary main landmark");
+}
+assert.ok(html.indexOf('id="literaryWorkspace"') < html.indexOf('id="arabicLibrary"'), "literary workspace must precede the learning library");
+assert.ok(html.indexOf('id="arabicLibrary"') < html.indexOf('id="researchLab"'), "learning library must precede the observatory");
+assert.ok(html.indexOf('id="researchLab"') < html.indexOf('id="languageTools"'), "observatory must precede language tools");
+assert.ok(html.indexOf('id="languageTools"') < html.indexOf('id="bookStudio"'), "language tools must precede Book Studio");
+assert.ok(html.includes('id="literaryWorkspaceTitle"'), "literary workspace must have a visible heading");
+assert.ok(app.includes('target:"literaryText",section:"literaryWorkspace"'), "quick access must reveal the complete literary workspace before focusing its input");
+assert.ok(app.includes('target:"chooseDocument",section:"literaryWorkspace"'), "quick file import must reveal the complete literary workspace");
