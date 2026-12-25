@@ -129,7 +129,7 @@ def _gemini_text(payload):
     return output_text.strip() if isinstance(output_text, str) else ""
 
 
-def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000):
+def _call_gemini_primary(api_key, model, system_instruction, user_input, max_tokens=7000):
     request_payload = {
         "model": model,
         "system_instruction": system_instruction,
@@ -178,6 +178,124 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
     if not text:
         raise LiteraryResearchError("وصل رد فارغ من Gemini.", 502)
     return text
+
+
+def _call_openai_compatible(provider, api_key, model, system_instruction, user_input, max_tokens=7000):
+    """Call an optional OpenAI-compatible provider without ever enabling paid routing."""
+    endpoints = {
+        "groq": "https://api.groq.com/openai/v1/chat/completions",
+        "openrouter": "https://openrouter.ai/api/v1/chat/completions",
+    }
+    if provider not in endpoints:
+        raise LiteraryResearchError("مزود نموذج غير معروف.", 503)
+
+    selected_model = (model or "").strip()
+    if provider == "openrouter":
+        selected_model = selected_model or "openrouter/free"
+        # A hard guard: this application must never send a paid model through OpenRouter.
+        if selected_model != "openrouter/free" and not selected_model.endswith(":free"):
+            raise LiteraryResearchError("تم إيقاف نموذج OpenRouter لأنه لا يحمل علامة المجانية.", 503)
+
+    payload = {
+        "model": selected_model,
+        "messages": [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": user_input},
+        ],
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    headers = {
+        "Authorization": "Bearer " + api_key,
+        "Content-Type": "application/json",
+    }
+    if provider == "openrouter":
+        headers["HTTP-Referer"] = "https://lamine-academic-critic.onrender.com"
+        headers["X-Title"] = "LAMINE ACADEMIC CRITIC"
+
+    try:
+        response = reject_redirect(requests.post(
+            endpoints[provider],
+            headers=headers,
+            json=payload,
+            timeout=120,
+            allow_redirects=False,
+        ))
+    except requests.Timeout as exc:
+        raise LiteraryResearchError("انتهت مهلة الاتصال بمزود التحليل الاحتياطي.", 504) from exc
+    except requests.RequestException as exc:
+        raise LiteraryResearchError("تعذر الاتصال بمزود التحليل الاحتياطي.", 502) from exc
+
+    if response.status_code >= 400:
+        try:
+            detail = str(response.json().get("error", {}).get("message") or "لم يرسل المزود تفاصيل إضافية.")[:250]
+        except Exception:
+            detail = (response.text or "لم يرسل المزود تفاصيل إضافية.")[:250]
+        error = LiteraryResearchError(
+            "تعذر التحليل عبر المزود الاحتياطي (" + provider + "): " + detail,
+            response.status_code if response.status_code in (401, 403, 429, 502, 503, 504) else 502,
+        )
+        error.provider_status = response.status_code
+        raise error
+
+    try:
+        data = response.json()
+        choices = data.get("choices") or []
+        message = choices[0].get("message") if choices else {}
+        content = message.get("content") if isinstance(message, dict) else ""
+        if isinstance(content, list):
+            content = "\n".join(
+                item.get("text", "") for item in content
+                if isinstance(item, dict) and isinstance(item.get("text"), str)
+            )
+        text = content.strip() if isinstance(content, str) else ""
+    except (ValueError, AttributeError, TypeError, IndexError) as exc:
+        raise LiteraryResearchError("وصل رد غير مفهوم من مزود التحليل الاحتياطي.", 502) from exc
+    if not text:
+        raise LiteraryResearchError("وصل رد فارغ من مزود التحليل الاحتياطي.", 502)
+    return text
+
+
+def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000):
+    """Prefer Gemini, then use configured independent providers only on service failure."""
+    try:
+        return _call_gemini_primary(
+            api_key, model, system_instruction, user_input, max_tokens=max_tokens
+        )
+    except LiteraryResearchError as primary_error:
+        fallback_statuses = (401, 403, 429, 502, 503, 504)
+        if primary_error.status_code not in fallback_statuses:
+            raise
+
+    providers = (
+        (
+            "groq",
+            os.getenv("GROQ_API_KEY", "").strip(),
+            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
+        ),
+        (
+            "openrouter",
+            os.getenv("OPENROUTER_API_KEY", "").strip(),
+            os.getenv("OPENROUTER_MODEL", "openrouter/free").strip(),
+        ),
+    )
+    fallback_errors = []
+    for provider, provider_key, provider_model in providers:
+        if not provider_key:
+            continue
+        try:
+            return _call_openai_compatible(
+                provider, provider_key, provider_model,
+                system_instruction, user_input, max_tokens=max_tokens,
+            )
+        except LiteraryResearchError as exc:
+            fallback_errors.append(exc)
+            # Invalid credentials, exhausted quotas, and temporary outages do not
+            # block trying the next independently configured provider.
+            continue
+
+    # Preserve the primary error so existing API status/message behavior remains stable.
+    raise primary_error
 
 
 def _source_identity_url(value):
