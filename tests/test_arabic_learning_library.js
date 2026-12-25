@@ -26,7 +26,7 @@ const ids = new Set();
 const fields = new Set();
 const simpleGuides = context.__SIMPLE_GUIDES__;
 const deepLessons = context.__DEEP_LESSONS__;
-assert.ok(deepLessons && Object.keys(deepLessons).length >= 126, "expanded curriculum needs at least 116 full deep-dive treatments");
+assert.ok(deepLessons && Object.keys(deepLessons).length >= 130, "expanded curriculum needs at least 130 full deep-dive treatments");
 for (const id of ["nahw-22","nahw-26","sarf-18","sarf-21","balagha-11","badi-08","imla-05","phon-02","ling-02","lex-02","prosody-02","research-02","kalam-05","nahw-23","nahw-24","nahw-25","nahw-27","nahw-28","sarf-15","sarf-16","sarf-17","sarf-19","sarf-20","nahw-16","nahw-19","nahw-20","nahw-29","nahw-30","sarf-10","sarf-12","sarf-14","sarf-22","sarf-23"]) {
   assert.ok(deepLessons[id], `priority curriculum lesson needs a deep treatment: ${id}`);
 }
@@ -91,6 +91,16 @@ for (const id of ["lex-01","lex-02","lex-03","lex-04","research-01","research-02
   assert.ok(lesson.analysisSteps && lesson.analysisSteps.length >= 5, `${id} needs a complete analysis sequence`);
   assert.ok(lesson.pitfalls && lesson.pitfalls.length >= 3, `${id} needs explicit pitfalls`);
   assert.ok(lesson.extension && lesson.extension.length >= 100, `${id} needs a transfer task`);
+  const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer + lesson.takeaway + lesson.extension;
+  assert.ok(depth.length >= 1200, `${id} needs substantive depth`);
+}
+
+
+for (const id of ["ling-05","ling-06","phon-01","phon-02"]) {
+  const lesson = deepLessons[id];
+  assert.ok(lesson && lesson.sections.length >= 4 && lesson.worked.length >= 2, `${id} needs full conceptual and worked coverage`);
+  assert.ok(lesson.analysisSteps.length >= 5 && lesson.pitfalls.length >= 3, `${id} needs guided analysis and pitfalls`);
+  assert.ok(lesson.extension.length >= 100, `${id} needs a substantial transfer task`);
   const depth = lesson.sections.map(x => x.join(" ")).join(" ") + lesson.worked.map(x => x.join(" ")).join(" ") + lesson.practice + lesson.answer + lesson.takeaway + lesson.extension;
   assert.ok(depth.length >= 1200, `${id} needs substantive depth`);
 }
