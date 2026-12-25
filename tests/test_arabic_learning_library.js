@@ -13,7 +13,7 @@ const lessons = context.__LESSONS__;
 assert.ok(Array.isArray(lessons), "lessons must be an array");
 assert.ok(lessons.length >= 100, "curriculum must contain at least 100 substantive lessons");
 assert.equal(lessons.filter(x => x.field === "النحو").length, 45, "grammar track must remain independently selectable");
-assert.equal(lessons.filter(x => x.field === "الصرف").length, 29, "morphology track must remain independently selectable");
+assert.equal(lessons.filter(x => x.field === "الصرف").length, 30, "morphology track must remain independently selectable");
 assert.ok(!/id="arabicLibraryLesson"/.test(fs.readFileSync("templates/index.html","utf8")), "old mixed lesson selector must be removed");
 const markup = fs.readFileSync("templates/index.html","utf8");
 for (const id of ["nahwLessonSelect","sarfLessonSelect","nahwLessonView","sarfLessonView","otherArabicLessonSelect"]) {
