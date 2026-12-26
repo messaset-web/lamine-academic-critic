@@ -714,8 +714,12 @@ def _search_crossref_sources(query, rows=6):
 
 def _search_openalex_sources(query, rows=5):
     api_key = os.getenv("OPENALEX_API_KEY", "").strip()
-    if not api_key:
-        return []
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0",
+    }
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
     try:
         response = reject_redirect(requests.get(
             OPENALEX_SEARCH_URL,
@@ -724,11 +728,7 @@ def _search_openalex_sources(query, rows=5):
                 "per-page": max(1, min(int(rows), 5)),
                 "select": "id,doi,title,publication_year,authorships,primary_location",
             },
-            headers={
-                "Accept": "application/json",
-                "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0",
-                "Authorization": "Bearer " + api_key,
-            },
+            headers=headers,
             timeout=3,
             allow_redirects=False,
         ))
@@ -1526,8 +1526,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         for group in index_groups:
             for item in group:
                 keys = _research_source_match_keys(item)
-                identity = next(iter(sorted(keys)), "")
-                if not identity or identity in seen_index_keys:
+                if not keys or keys & seen_index_keys:
                     continue
                 seen_index_keys.update(keys)
                 sources.append(dict(item))
