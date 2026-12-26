@@ -134,6 +134,44 @@ class EvidenceAuditTests(unittest.TestCase):
         result = critic.audit_quoted_evidence(source, chunks, notes)
         self.assertIn("موضع الأحرف 7–15", result)
 
+class ReportAxisDepthAuditTests(unittest.TestCase):
+    def _report(self):
+        sections = []
+        for index, title in enumerate(critic._CRITIQUE_AXIS_TITLES, 1):
+            sections.extend([
+                f"{index}. {title}",
+                "الحكم: حكم محدد.",
+                "الشاهد: «شاهد نصي واضح»",
+                "التحليل: يفسر الشاهد الحكم.",
+                "الأثر: يوضح أثر الاختيار.",
+            ])
+        return "\n".join(sections)
+
+    def test_detects_four_explicit_elements_in_all_twenty_axes(self):
+        result = critic.audit_report_axis_depth(self._report())
+        self.assertIn("المحاور التي عُثر على عناوينها: 20 من 20", result)
+        self.assertIn("محاور ظهرت فيها العناصر الأربعة صراحة: 20", result)
+        self.assertNotIn("محاور تحتاج مراجعة اكتمال عناصرها", result)
+
+    def test_flags_missing_evidence_and_effect_labels_per_axis(self):
+        report = self._report().replace("الشاهد: «شاهد نصي واضح»", "", 1).replace("الأثر: يوضح أثر الاختيار.", "", 1)
+        result = critic.audit_report_axis_depth(report)
+        self.assertIn("المعجم والدقة الدلالية: ينقص ظهور الشاهد، الأثر", result)
+
+    def test_accepts_explicit_non_applicability_without_forcing_analysis(self):
+        report = self._report().replace(
+            "الحكم: حكم محدد.\nالشاهد: «شاهد نصي واضح»\nالتحليل: يفسر الشاهد الحكم.\nالأثر: يوضح أثر الاختيار.",
+            "لا ينطبق هذا المحور على جنس النص، لسبب محدد.",
+            1,
+        )
+        result = critic.audit_report_axis_depth(report)
+        self.assertIn("محاور صرّح التقرير بعدم انطباقها: 1", result)
+
+    def test_does_not_claim_that_label_presence_proves_quality(self):
+        result = critic.audit_report_axis_depth(self._report())
+        self.assertIn("لا يقيس وحده صحة الاستدلال أو قوته", result)
+
+
 class ReportStructureAuditTests(unittest.TestCase):
     def test_detects_all_twenty_named_axes_and_three_voices(self):
         report = "\n".join(

@@ -429,6 +429,68 @@ def _normalize_report_heading(value):
     return value.strip(" :：-—")
 
 
+def audit_report_axis_depth(report_text):
+    """Check visible reasoning elements within each named critique axis.
+
+    This is a completeness signal, not a semantic quality score: labels can
+    appear while reasoning is weak, and prose may need review if it omits labels.
+    """
+    report_lines = (report_text or "").splitlines()
+    normalized_axes = {
+        _normalize_report_heading(title): title
+        for title in _CRITIQUE_AXIS_TITLES
+    }
+    headings = []
+    for index, line in enumerate(report_lines):
+        normalized = _normalize_report_heading(line)
+        if normalized in normalized_axes:
+            headings.append((index, normalized_axes[normalized]))
+
+    sections = []
+    for position, (line_index, title) in enumerate(headings):
+        end = headings[position + 1][0] if position + 1 < len(headings) else len(report_lines)
+        body = report_lines[line_index + 1:end]
+        # Preserve trailing colons: heading normalization intentionally strips
+        # punctuation, but these colons distinguish explicit field labels.
+        joined = "\n".join(re.sub(r"[*_]", "", line).strip() for line in body)
+        if any(marker in joined for marker in ("لا ينطبق", "غير منطبق")):
+            sections.append((title, "غير منطبق"))
+            continue
+
+        elements = {
+            "الحكم": bool(re.search(r"^الحكم\s*[:：]", joined, re.MULTILINE)),
+            "الشاهد": bool(re.search(r"^(?:الشاهد|شاهد)\s*[:：]", joined, re.MULTILINE)),
+            "التحليل": bool(re.search(r"^(?:التحليل|وجه الاستدلال)\s*[:：]", joined, re.MULTILINE)),
+            "الأثر": bool(re.search(r"^الأثر(?: الفني)?\s*[:：]", joined, re.MULTILINE)),
+        }
+        missing = [name for name, present in elements.items() if not present]
+        sections.append((title, missing))
+
+    complete = sum(1 for _, missing in sections if missing == [])
+    exempt = sum(1 for _, missing in sections if missing == "غير منطبق")
+    lines_out = [
+        "### فحص عمق المحاور",
+        "يتحقق هذا الفحص من ظهور عناصر الحكم والشاهد والتحليل والأثر داخل كل محور؛ ولا يقيس وحده صحة الاستدلال أو قوته.",
+        f"- المحاور التي عُثر على عناوينها: {len(sections)} من 20.",
+        f"- محاور ظهرت فيها العناصر الأربعة صراحة: {complete}.",
+        f"- محاور صرّح التقرير بعدم انطباقها: {exempt}.",
+    ]
+    flagged = [(title, missing) for title, missing in sections if missing and missing != "غير منطبق"]
+    if flagged:
+        lines_out.append("محاور تحتاج مراجعة اكتمال عناصرها:")
+        for title, missing in flagged:
+            lines_out.append(f"- {title}: ينقص ظهور " + "، ".join(missing) + ".")
+    elif len(sections) == 20:
+        lines_out.append("- لم يرصد الفحص نقصاً في العناصر الأربعة الظاهرة.")
+    if len(sections) < 20:
+        lines_out.append("- لم تُلتقط بعض العناوين؛ راجع فحص اكتمال البنية قبل اعتماد التقرير.")
+    lines_out.append(
+        "هذه إشارة تدقيق قابلة للمراجعة وليست درجة جودة: وجود العناصر لا يثبت صحة الحكم، "
+        "وغياب تسمية صريحة لا يعني بالضرورة غياب الفكرة من النثر."
+    )
+    return "\n".join(lines_out)
+
+
 def audit_report_structure(report_text):
     """Check visible coverage of the twenty named critique axes and three voices.
 
