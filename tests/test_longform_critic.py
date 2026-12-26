@@ -134,6 +134,30 @@ class EvidenceAuditTests(unittest.TestCase):
         result = critic.audit_quoted_evidence(source, chunks, notes)
         self.assertIn("موضع الأحرف 7–15", result)
 
+class ReportStructureAuditTests(unittest.TestCase):
+    def test_detects_all_twenty_named_axes_and_three_voices(self):
+        report = "\n".join(
+            f"{index}. {title}"
+            for index, title in enumerate(critic._CRITIQUE_AXIS_TITLES, 1)
+        )
+        report += "\nالناقد الأكاديمي\nالناقد المبدع\nالناقد الخصم"
+        result = critic.audit_report_structure(report)
+        self.assertIn("عناوين المحاور التي عُثر عليها: 20 من 20", result)
+        self.assertIn("ظهرت إشارات الأصوات النقدية الثلاثة", result)
+
+    def test_reports_missing_axis_titles_without_claiming_content_is_absent(self):
+        report = "\n".join(critic._CRITIQUE_AXIS_TITLES[:-1])
+        result = critic.audit_report_structure(report)
+        self.assertIn("عناوين المحاور التي عُثر عليها: 19 من 20", result)
+        self.assertIn("التفرد وما يميز النص فعلياً", result)
+        self.assertIn("ليست حكماً بأن المحتوى غائب", result)
+
+    def test_normalizes_arabic_diacritics_and_heading_numbering(self):
+        report = "## ١- المُعْجَم والدِّقّة الدلالية"
+        result = critic.audit_report_structure(report)
+        self.assertIn("عناوين المحاور التي عُثر عليها: 1 من 20", result)
+
+
 
 class FinalReportEvidenceAuditTests(unittest.TestCase):
     def test_marks_exact_source_quotes_as_verified_with_offsets(self):
