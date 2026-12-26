@@ -3,6 +3,7 @@
 The application never fetches arbitrary publisher URLs itself. Tavily performs extraction,
 which avoids turning the app server into an open URL-fetching/SSRF endpoint.
 """
+import os
 import re
 import ipaddress
 from difflib import SequenceMatcher
@@ -144,7 +145,7 @@ def _extract_pages(urls, api_key):
 
 def _extract_pages_firecrawl(urls):
     """Use Firecrawl only as a bounded, optional extraction fallback."""
-    api_key = __import__("os").getenv("FIRECRAWL_API_KEY", "").strip()
+    api_key = os.getenv("FIRECRAWL_API_KEY", "").strip()
     if not api_key:
         return {}
     urls = list(dict.fromkeys(url for url in (_safe_source_url(item) for item in urls) if url))[:8]
