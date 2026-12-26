@@ -154,7 +154,7 @@ class ReportAxisDepthAuditTests(unittest.TestCase):
         self.assertNotIn("محاور تحتاج مراجعة اكتمال عناصرها", result)
 
     def test_flags_missing_evidence_and_effect_labels_per_axis(self):
-        report = self._report().replace("الشاهد: «شاهد نصي واضح»\nالأثر: يوضح أثر الاختيار.", "", 1)
+        report = self._report().replace("الشاهد: «شاهد نصي واضح»", "", 1).replace("الأثر: يوضح أثر الاختيار.", "", 1)
         result = critic.audit_report_axis_depth(report)
         self.assertIn("المعجم والدقة الدلالية: ينقص ظهور الشاهد، الأثر", result)
 
