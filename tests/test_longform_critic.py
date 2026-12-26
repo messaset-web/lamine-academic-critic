@@ -352,6 +352,26 @@ class ThesisFalsificationPromptTests(unittest.TestCase):
         self.assertIn("عدّلها أو اتركها غير محسومة", prompt)
         self.assertIn("لا تصطنع شاهداً مضاداً", prompt)
 
+    def test_chunk_prompt_tracks_assumptions_and_epistemic_tensions(self):
+        prompt = critic._chunk_prompt("رواية", "شامل", 1, 3, "نص")
+        self.assertIn("الافتراضات الفكرية", prompt)
+        self.assertIn("التوترات المعرفية", prompt)
+        self.assertIn("لا تصنف الصمت أو الغياب دلالة", prompt)
+
+    def test_reduction_prompt_preserves_assumptions_and_alternative_tests(self):
+        prompt = critic._reduce_prompt("رواية", "شامل", ["مذكرة"], 1, 2)
+        self.assertIn("الافتراضات الفكرية الصريحة والضمنية", prompt)
+        self.assertIn("القراءات البديلة التي قد تضعف الافتراضات", prompt)
+        self.assertIn("الرؤية الفكرية المتكونة", prompt)
+
+    def test_final_prompt_requires_assumption_and_epistemic_tension_analysis(self):
+        prompt = critic.build_longform_final_prompt("رواية", "بحثي موسع", "خريطة أدلة")
+        self.assertIn("الافتراضات الفكرية الخفية", prompt)
+        self.assertIn("التوترات المعرفية", prompt)
+        self.assertIn("الرؤية التي ينتجها النص", prompt)
+        self.assertIn("لا تجعل كل ما لم يذكره النص نقصاً", prompt)
+
+
 
 
 
