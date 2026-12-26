@@ -1088,3 +1088,12 @@ main [id], .research-lab[id] { scroll-margin-top: 88px; }
   .quick-access-result { min-height: 44px; padding: 9px 11px; }
   .quick-access-inner input { min-height: 46px; }
 }
+
+
+/* Research source cards: readable summary first, full metadata on demand. */
+.research-source-summary{margin-top:6px;color:#e6d8b8}
+.research-source-details{margin-top:7px;font-size:12px;color:#d8c9a7}
+.research-source-details>summary{display:inline-flex;align-items:center;min-height:34px;cursor:pointer;color:#f0cc7b;font-weight:600;list-style-position:inside}
+.research-source-details[open]{padding:7px 10px;border:1px solid #d4a95633;border-radius:8px;background:#052729}
+.research-source-details>p{margin:6px 0 2px}
+@media(max-width:600px){.research-source-details>summary{min-height:40px}.research-source-item{padding:12px 0}}

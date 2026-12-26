@@ -53,10 +53,10 @@ for (const workspaceId of ["literaryWorkspace", "arabicLibrary", "researchLab", 
   const workspacePosition = html.indexOf('id="' + workspaceId + '"');
   assert.ok(workspacePosition > mainStart && workspacePosition < mainEnd, workspaceId + " must be inside the primary main landmark");
 }
-assert.ok(html.indexOf('id="literaryWorkspace"') < html.indexOf('id="arabicLibrary"'), "literary workspace must precede the learning library");
-assert.ok(html.indexOf('id="arabicLibrary"') < html.indexOf('id="researchLab"'), "learning library must precede the observatory");
+assert.ok(html.indexOf('id="literaryWorkspace"') < html.indexOf('id="researchLab"'), "literary workspace must precede the observatory");
 assert.ok(html.indexOf('id="researchLab"') < html.indexOf('id="languageTools"'), "observatory must precede language tools");
-assert.ok(html.indexOf('id="languageTools"') < html.indexOf('id="bookStudio"'), "language tools must precede Book Studio");
+assert.ok(html.indexOf('id="languageTools"') < html.indexOf('id="arabicLibrary"'), "language tools must precede the learning library");
+assert.ok(html.indexOf('id="arabicLibrary"') < html.indexOf('id="bookStudio"'), "learning library must precede Book Studio");
 assert.ok(html.includes('id="literaryWorkspaceTitle"'), "literary workspace must have a visible heading");
 assert.ok(app.includes('target:"literaryText",section:"literaryWorkspace"'), "quick access must reveal the complete literary workspace before focusing its input");
 assert.ok(app.includes('target:"chooseDocument",section:"literaryWorkspace"'), "quick file import must reveal the complete literary workspace");
@@ -75,3 +75,6 @@ for (const field of visibleFields) {
   const wrappedCheckbox = /type="checkbox"/.test(attrs) && before.lastIndexOf("<label") > before.lastIndexOf("</label>");
   assert.ok(hasExplicitName || wrappedCheckbox, "visible form control must have a programmatic label: " + id);
 }
+
+assert.ok(app.includes("research-source-details"), "source bibliographic metadata must be collapsible");
+assert.ok(app.includes("research-source-summary"), "source cards must show a concise verification summary");
