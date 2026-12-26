@@ -250,7 +250,7 @@ def audit_report_quoted_evidence(source_text, report_text):
     patterns = (
         re.compile(r"«([^»]{4,300})»"),
         re.compile(r"“([^”]{4,300})”"),
-        re.compile(r'"([^"\\n]{4,300})"'),
+        re.compile(r'"([^"]{4,300})"'),
     )
     seen = set()
     verified = []
