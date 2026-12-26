@@ -1498,23 +1498,44 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         (search_query, tavily_key, depth, query_index)
         for query_index, search_query in enumerate(search_queries)
     ]
-    if len(search_jobs) > 1:
-        # Deep mode has two independent routes: overlap network latency without
-        # increasing request count, and retain query order when merging results.
-        with ThreadPoolExecutor(max_workers=min(2, len(search_jobs)), thread_name_prefix="tavily-search") as executor:
-            result_batches = list(executor.map(_search_tavily_query, search_jobs))
-    else:
-        result_batches = [_search_tavily_query(search_jobs[0])]
-    raw_results = [item for batch in result_batches for item in batch]
+    tavily_search_error = None
+    try:
+        if len(search_jobs) > 1:
+            # Deep mode overlaps independent routes without increasing request count.
+            with ThreadPoolExecutor(max_workers=min(2, len(search_jobs)), thread_name_prefix="tavily-search") as executor:
+                result_batches = list(executor.map(_search_tavily_query, search_jobs))
+        else:
+            result_batches = [_search_tavily_query(search_jobs[0])]
+        raw_results = [item for batch in result_batches for item in batch]
+    except LiteraryResearchError as exc:
+        if exc.status_code not in (429, 502, 503, 504):
+            raise
+        tavily_search_error = exc
+        raw_results = []
 
-    search_payload = {"results": raw_results}
-
-    tavily_sources = _normalize_tavily_sources(search_payload)
+    tavily_sources = _normalize_tavily_sources({"results": raw_results})
     expanded_query = _expand_literary_search_query(query)
     crossref_sources, openalex_sources, semantic_scholar_sources = _search_scholarly_index_metadata(expanded_query)
-    sources = _merge_research_sources(
-        tavily_sources, crossref_sources, openalex_sources, semantic_scholar_sources
-    )
+    index_groups = (crossref_sources, openalex_sources, semantic_scholar_sources)
+    if tavily_search_error:
+        # Independent scholarly indexes may keep a narrow academic search alive
+        # when Tavily is unavailable, but only if Firecrawl can read the source pages.
+        if not os.getenv("FIRECRAWL_API_KEY", "").strip():
+            raise tavily_search_error
+        sources, seen_index_keys = [], set()
+        for group in index_groups:
+            for item in group:
+                keys = _research_source_match_keys(item)
+                identity = next(iter(sorted(keys)), "")
+                if not identity or identity in seen_index_keys:
+                    continue
+                seen_index_keys.update(keys)
+                sources.append(dict(item))
+        sources = sources[:10]
+        if not sources:
+            raise tavily_search_error
+    else:
+        sources = _merge_research_sources(tavily_sources, *index_groups)
     sources = _rank_sources_by_relevance(query, sources)
     sources = _diversify_sources_by_domain(sources, max_per_domain=2)
     if not sources:
