@@ -297,8 +297,7 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
     providers = [
         (
             "groq",
-            os.getenv("GROQ_API_KEY", "").strip(),
-            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
+            os.getenv("GROQ_API_KEY", "").strip(),            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
         ),
         (
             "openrouter",
@@ -553,6 +552,206 @@ def _normalize_tavily_sources(payload):
     return sources
 
 
+
+CROSSREF_SEARCH_URL = "https://api.crossref.org/works"
+OPENALEX_SEARCH_URL = "https://api.openalex.org/works"
+
+
+def _first_text(value, limit=500):
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    return str(value or "").strip()[:limit]
+
+
+def _bibliographic_year(record):
+    for field in ("published-print", "published-online", "issued", "created"):
+        date_parts = (record.get(field) or {}).get("date-parts") or []
+        if date_parts and date_parts[0]:
+            try:
+                year = int(date_parts[0][0])
+                if 1000 <= year <= 3000:
+                    return str(year)
+            except (TypeError, ValueError, IndexError):
+                pass
+    return ""
+
+
+def _normalize_crossref_sources(payload):
+    if not isinstance(payload, dict):
+        return []
+    message = payload.get("message")
+    items = message.get("items") if isinstance(message, dict) else None
+    if not isinstance(items, list):
+        return []
+    sources, seen = [], set()
+    for record in items:
+        if not isinstance(record, dict):
+            continue
+        title = _first_text(record.get("title"), 240)
+        doi = str(record.get("DOI") or "").strip()
+        url = _safe_https_url(record.get("URL"))
+        if not url and doi:
+            url = _safe_https_url("https://doi.org/" + doi)
+        identity = _source_identity_url(url)
+        if not title or not identity or identity in seen:
+            continue
+        seen.add(identity)
+        names = []
+        authors = record.get("author") or []
+        for author in authors[:8] if isinstance(authors, list) else []:
+            if isinstance(author, dict):
+                name = " ".join(str(author.get(k) or "").strip() for k in ("given", "family")).strip()
+                if name:
+                    names.append(name)
+        journal = _first_text(record.get("container-title"), 240)
+        publisher = str(record.get("publisher") or "").strip()[:240]
+        year = _bibliographic_year(record)
+        host = (urlsplit(url).hostname or "").lower()
+        domain = host[4:] if host.startswith("www.") else host
+        content = "؛ ".join(v for v in (
+            "سجل فهرسة ببليوغرافي من Crossref",
+            "الدورية: " + journal if journal else "",
+            "الناشر: " + publisher if publisher else "",
+            "السنة: " + year if year else "",
+            "DOI: " + doi if doi else "",
+        ) if v)
+        source = {
+            "title": title, "url": url, "domain": domain[:180],
+            "author": "، ".join(names)[:240],
+            "source_type": "فهرس ببليوغرافي Crossref؛ لا يثبت التحكيم العلمي",
+            "content": content, "published_date": year, "doi": doi,
+            "isbn": _first_text(record.get("ISBN"), 80), "publisher": publisher,
+            "journal": journal, "volume": str(record.get("volume") or "")[:80],
+            "issue": str(record.get("issue") or "")[:80],
+            "pages": str(record.get("page") or "")[:80], "institution": "",
+            "source_provider": "crossref",
+        }
+        source.update(_extract_bibliographic_metadata(source))
+        sources.append(source)
+    return sources
+
+
+def _normalize_openalex_sources(payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        return []
+    sources, seen = [], set()
+    for record in payload["results"]:
+        if not isinstance(record, dict):
+            continue
+        title = str(record.get("title") or "").strip()[:240]
+        doi = str(record.get("doi") or "").strip()
+        location = record.get("primary_location") or {}
+        raw_url = (location.get("landing_page_url") if isinstance(location, dict) else "") or doi
+        url = _safe_https_url(raw_url)
+        if not url and doi.startswith("https://doi.org/"):
+            url = _safe_https_url(doi)
+        identity = _source_identity_url(url)
+        if not title or not identity or identity in seen:
+            continue
+        seen.add(identity)
+        names = []
+        authorships = record.get("authorships") or []
+        for item in authorships[:8] if isinstance(authorships, list) else []:
+            author = item.get("author") if isinstance(item, dict) else {}
+            name = str((author or {}).get("display_name") or "").strip()
+            if name:
+                names.append(name)
+        primary_source = location.get("source") if isinstance(location, dict) else {}
+        journal = str((primary_source or {}).get("display_name") or "").strip()[:240]
+        year = str(record.get("publication_year") or "")
+        host = (urlsplit(url).hostname or "").lower()
+        domain = host[4:] if host.startswith("www.") else host
+        content = "؛ ".join(v for v in (
+            "سجل فهرسة بحثية من OpenAlex",
+            "الدورية أو الوعاء: " + journal if journal else "",
+            "السنة: " + year if year else "",
+            "DOI: " + doi if doi else "",
+        ) if v)
+        source = {
+            "title": title, "url": url, "domain": domain[:180],
+            "author": "، ".join(names)[:240],
+            "source_type": "فهرس بحثي OpenAlex؛ لا يثبت التحكيم العلمي",
+            "content": content, "published_date": year, "doi": doi,
+            "isbn": "", "publisher": "", "journal": journal,
+            "volume": "", "issue": "", "pages": "", "institution": "",
+            "source_provider": "openalex",
+        }
+        source.update(_extract_bibliographic_metadata(source))
+        sources.append(source)
+    return sources
+
+
+def _search_crossref_sources(query, rows=6):
+    try:
+        response = reject_redirect(requests.get(
+            CROSSREF_SEARCH_URL,
+            params={
+                "query.bibliographic": str(query or "")[:500],
+                "rows": max(1, min(int(rows), 8)),
+                "select": "DOI,title,author,published-print,published-online,issued,created,container-title,publisher,type,volume,issue,page,URL,ISBN",
+            },
+            headers={
+                "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0 (https://lamine-academic-critic.onrender.com)",
+                "Accept": "application/json",
+            },
+            timeout=12,
+            allow_redirects=False,
+        ))
+        if response.status_code >= 400:
+            logger.warning("literary_research_index_failure provider=crossref status=%s", response.status_code)
+            return []
+        return _normalize_crossref_sources(response.json())
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        logger.warning("literary_research_index_failure provider=crossref error=%s", type(exc).__name__)
+        return []
+
+
+def _search_openalex_sources(query, rows=5):
+    api_key = os.getenv("OPENALEX_API_KEY", "").strip()
+    if not api_key:
+        return []
+    try:
+        response = reject_redirect(requests.get(
+            OPENALEX_SEARCH_URL,
+            params={
+                "search": str(query or "")[:500],
+                "per-page": max(1, min(int(rows), 5)),
+                "api_key": api_key,
+                "select": "id,doi,title,publication_year,authorships,primary_location",
+            },
+            headers={"Accept": "application/json", "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0"},
+            timeout=12,
+            allow_redirects=False,
+        ))
+        if response.status_code >= 400:
+            logger.warning("literary_research_index_failure provider=openalex status=%s", response.status_code)
+            return []
+        return _normalize_openalex_sources(response.json())
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        logger.warning("literary_research_index_failure provider=openalex error=%s", type(exc).__name__)
+        return []
+
+
+def _merge_research_sources(*groups):
+    merged, positions = [], {}
+    for group in groups:
+        for source in group if isinstance(group, list) else []:
+            if not isinstance(source, dict):
+                continue
+            identity = _source_identity_url(source.get("url"))
+            if not identity:
+                continue
+            if identity not in positions:
+                positions[identity] = len(merged)
+                merged.append(dict(source))
+                continue
+            existing = merged[positions[identity]]
+            for key, value in source.items():
+                if value not in (None, "") and existing.get(key) in (None, ""):
+                    existing[key] = value
+    return merged
+
+
 def _normalize_research_text(value):
     """Apply one consistent Unicode and Arabic normalization path to queries and sources."""
     value = unicodedata.normalize("NFKC", str(value or "")).casefold()
@@ -597,8 +796,7 @@ def _source_relevance_score(query, source, term_weights=None):
     if not terms:
         return 0
     title_text = _research_phrase(source.get("title"))
-    content_text = _research_phrase(source.get("content"))
-    title = _research_tokens(source.get("title"))
+    content_text = _research_phrase(source.get("content"))    title = _research_tokens(source.get("title"))
     content = _research_tokens(source.get("content"))
 
     def covered_terms(source_terms):
@@ -897,8 +1095,7 @@ def _validate_citations(answer, source_count):
 
     invalid = sorted(number for number in numbers if number < 1 or number > source_count)
     if invalid:
-        invalid_text = "، ".join(str(number) for number in invalid)
-        raise LiteraryResearchError(
+        invalid_text = "، ".join(str(number) for number in invalid)        raise LiteraryResearchError(
             "أحال التقرير إلى أرقام مصادر غير موجودة (" + invalid_text + "). أوقف المرصد عرض النتيجة لتجنب توثيق مضلل؛ أعد المحاولة.",
             502,
         )
@@ -1064,11 +1261,6 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         raise LiteraryResearchError("مفتاح Gemini غير مضبوط على الاستضافة.", 503)
 
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
-    if not tavily_key:
-        raise LiteraryResearchError(
-            "محرك البحث الجديد جاهز، لكن لم يُضف مفتاح Tavily بعد إلى متغيرات الاستضافة باسم TAVILY_API_KEY. أضف المفتاح المجاني ثم أعد المحاولة.",
-            503,
-        )
 
     # التصنيف المحلي يوفر استدعاء Gemini في الأسئلة الواضحة؛ الأسئلة الملتبسة فقط
     # تُحال إلى المصنّف الذكي للحفاظ على حدود اختصاص المرصد.
@@ -1096,7 +1288,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     method_instruction = _research_method_instruction(research_profile)
     search_queries = _build_search_queries(query, research_profile, depth)
     raw_results = []
-    for query_index, search_query in enumerate(search_queries):
+    for query_index, search_query in enumerate(search_queries) if tavily_key else []:
         try:
             search_response = reject_redirect(requests.post(
                 TAVILY_SEARCH_URL,
@@ -1138,11 +1330,15 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
 
     search_payload = {"results": raw_results}
 
-    sources = _normalize_tavily_sources(search_payload)
+    tavily_sources = _normalize_tavily_sources(search_payload)
+    expanded_query = _expand_literary_search_query(query)
+    crossref_sources = _search_crossref_sources(expanded_query, rows=6)
+    openalex_sources = _search_openalex_sources(expanded_query, rows=5)
+    sources = _merge_research_sources(tavily_sources, crossref_sources, openalex_sources)
     sources = _rank_sources_by_relevance(query, sources)
     sources = _diversify_sources_by_domain(sources, max_per_domain=2)
     if not sources:
-        raise LiteraryResearchError("لم يعثر Tavily على مصادر ويب صالحة وذات محتوى يمكن التحقق منه. جرّب صياغة أخرى.", 503)
+        raise LiteraryResearchError("لم يعثر البحث على مصادر ببليوغرافية أو صفحات ويب صالحة. جرّب صياغة أخرى.", 503)
 
     try:
         sources = enrich_sources_with_recovery(sources, tavily_key)
@@ -1197,8 +1393,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         "المواد التالية وحدها هي المصادر التي أمكن قراءة محتواها. قد تكون الصفحة الأصلية أو نسخة بديلة مطابقة. "
         "لا تستشهد بأي نتيجة لم يرد محتواها هنا، ولا تستخدم مقتطفات فهرسة البحث لإثبات معلومة.\n\n"
         + "\n\n".join(source_context)
-        + "\n\nاكتب إجابة بحثية موثقة، وضع أرقام الإحالات [1] وما يلزم داخل النص. "
-        "لا تنسب تاريخاً أو مؤلفاً أو اقتباساً إلا إذا ظهر صراحة في محتوى الصفحة المستخرج. "
+        + "\n\nاكتب إجابة بحثية موثقة، وضع أرقام الإحالات [1] وما يلزم داخل النص. "        "لا تنسب تاريخاً أو مؤلفاً أو اقتباساً إلا إذا ظهر صراحة في محتوى الصفحة المستخرج. "
         "إذا لم يثبت المحتوى معلومة، فقل إنها غير متحققة. لا تخترع أي بيانات."
     )
     answer = _call_gemini(api_key, selected_model, ANALYSIS_PROMPT, user_input, max_tokens=7000)
