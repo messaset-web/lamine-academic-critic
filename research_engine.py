@@ -1077,6 +1077,8 @@ def _expand_literary_search_query(query):
     """
     normalized = _cache_key(query)
     expansions = (
+        (("الأدب الجزائري", "الرواية الجزائرية", "الشعر الجزائري", "الجزائر", "algerian literature"),
+         "الأدب الجزائري الرواية الجزائرية الشعر الجزائري القصة الجزائرية المسرح الجزائري أدباء الجزائر النقد الأدبي الجزائري تاريخ الأدب المغاربي Algerian literature Maghrebi literature"),
         (("شعر", "قصيدة", "ديوان", "شاعر", "poetry", "poem"),
          "قصائد دواوين شعراء دراسات شعرية poetry poems verse"),
         (("رواية", "روائي", "سرد", "novel", "fiction", "narrative"),
@@ -1097,8 +1099,7 @@ def _expand_literary_search_query(query):
          "فلسفة جمالية فلسفة الفن مؤلفات الفلاسفة النصوص الأصلية مصادر أولية primary texts original philosophical works aesthetics philosophy literary theory"),
         (("باحث", "دراسة", "دراسات", "بحث", "أطروحة", "رسالة", "research", "thesis"),
          "دراسة أكاديمية مقال علمي مجلة أدبية رسالة جامعية scholarly article academic journal thesis"),
-        (("الأدب الجزائري", "الرواية الجزائرية", "الشعر الجزائري", "الجزائر", "algerian literature"),
-         "الأدب الجزائري الرواية الجزائرية الشعر الجزائري القصة الجزائرية المسرح الجزائري أدباء الجزائر النقد الأدبي الجزائري تاريخ الأدب المغاربي Algerian literature Maghrebi literature"),
+
         (("سيرة", "حياة", "مسيرة", "من هو", "من هي", "الشاعر", "الروائي", "الكاتب", "الفيلسوف", "author biography"),
          "سيرة أدبية فكرية ببليوغرافيا المؤلفات الأعمال الكاملة مقابلات أرشيف نقد التلقي author biography bibliography complete works interviews"),
         (("مدرسة أدبية", "تيار أدبي", "حركة أدبية", "مذهب أدبي", "الرومانسية", "الواقعية", "الرمزية", "السريالية", "الوجودية", "modernism"),
