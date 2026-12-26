@@ -5,7 +5,7 @@ from flask import Flask, render_template, request, jsonify, send_from_directory
 from arabic_tools import arabic_tools_bp
 from poet_identification import poet_identification_bp
 from http_safety import reject_redirect
-from longform_critic import analyze_long_work, audit_report_quoted_evidence, LongFormAnalysisError
+from longform_critic import analyze_long_work, audit_report_quoted_evidence, audit_report_structure, LongFormAnalysisError
 from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOAD_BYTES
 from research_engine import run_literary_research, LiteraryResearchError
 from self_monitor import start_self_monitor, get_monitor_status
@@ -425,7 +425,7 @@ def critique():
             return jsonify({"error": "وصل رد فارغ من النموذج. حاول مرة أخرى."}), 502
         # Verify every quoted passage in the final report against the exact submitted text.
         # This is deterministic and adds no model/API request.
-        result = result.rstrip() + "\n\n" + audit_report_quoted_evidence(poem, result)
+        result = result.rstrip() + "\n\n" + audit_report_structure(result) + "\n\n" + audit_report_quoted_evidence(poem, result)
         return jsonify({"report": result, "model": model})
     except requests.Timeout:
         return jsonify({"error": "استغرق التحليل وقتاً أطول من المتوقع. جرّب نصاً أقصر."}), 504
