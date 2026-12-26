@@ -239,6 +239,55 @@ def audit_quoted_evidence(source_text, chunks, notes):
 
 
 
+
+def audit_report_quoted_evidence(source_text, report_text):
+    """Audit quoted spans in a final critique against the submitted source.
+
+    Exact matching is intentionally conservative: an unmatched span is flagged
+    for human review, not declared fabricated, because it may be a title,
+    technical term, or non-literal paraphrase.
+    """
+    patterns = (
+        re.compile(r"«([^»]{4,300})»"),
+        re.compile(r"“([^”]{4,300})”"),
+        re.compile(r'"([^"\\n]{4,300})"'),
+    )
+    seen = set()
+    verified = []
+    unverified = []
+    for pattern in patterns:
+        for match in pattern.finditer(report_text or ""):
+            quote = match.group(1).strip()
+            if not quote or quote in seen:
+                continue
+            seen.add(quote)
+            position = source_text.find(quote)
+            if position >= 0:
+                verified.append((quote, position + 1, position + len(quote)))
+            else:
+                unverified.append(quote)
+
+    lines = [
+        "### فحص الشواهد الحرفية",
+        "مراجعة آلية لمطابقة المقاطع الموضوعة بين علامتي اقتباس مع النص الأصلي؛ وهي لا تحكم وحدها على صحة التأويل.",
+        f"- مقاطع مطابقة حرفياً: {len(verified)}.",
+        f"- مقاطع لم تطابق النص حرفياً: {len(unverified)}.",
+    ]
+    for quote, start, end in verified[:12]:
+        lines.append(f"- شاهد مطابق، موضع الأحرف {start}–{end}: «{quote}»")
+    if unverified:
+        lines.append(
+            "تحتاج المقاطع التالية إلى مراجعة قبل اعتمادها كشواهد حرفية. "
+            "عدم المطابقة لا يعني بالضرورة الاختلاق؛ فقد تكون عنواناً أو مصطلحاً أو نقلاً غير حرفي:"
+        )
+        for quote in unverified[:8]:
+            lines.append(f"- «{quote}»")
+        if len(unverified) > 8:
+            lines.append(f"- ومقاطع أخرى غير مطابقة عددها {len(unverified) - 8}.")
+    if not seen:
+        lines.append("- لم يتضمن التقرير مقاطع مقتبسة صريحة قابلة للفحص.")
+    return "\\n".join(lines)
+
 def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
     if len(text) > MAX_TEXT_CHARS:
         raise LongFormAnalysisError(
