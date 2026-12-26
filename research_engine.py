@@ -653,6 +653,38 @@ def _rank_sources_by_relevance(query, sources):
     return [item for _, item in ranked]
 
 
+def _gate_sources_by_relevance(query, sources):
+    """Re-score against recovered page text and remove zero-match noise when evidence exists.
+
+    This is a lexical precision guard, not a semantic verdict or source-quality score.
+    If no result matches any query term, keep the set rather than falsely claiming
+    that the search found nothing; downstream evidence checks still apply.
+    """
+    ranked = []
+    for index, source in enumerate(sources if isinstance(sources, list) else []):
+        item = dict(source)
+        snippet_score = item.get("_relevance_score", 0)
+        try:
+            snippet_score = int(snippet_score)
+        except (TypeError, ValueError):
+            snippet_score = 0
+        page_text = item.get("page_content")
+        page_score = _source_relevance_score(
+            query,
+            {"title": item.get("title", ""), "content": page_text if isinstance(page_text, str) else ""},
+        ) if isinstance(page_text, str) and page_text.strip() else 0
+        item["_relevance_score"] = max(snippet_score, page_score)
+        ranked.append((index, item))
+
+    if not any(item["_relevance_score"] > 0 for _, item in ranked):
+        return [item for _, item in ranked]
+
+    # A score of zero means no query term was found in either the result snippet
+    # or the recovered page. Keep every non-zero match, including weak matches,
+    # to avoid an arbitrary cutoff that could erase specialist terminology.
+    return [item for _, item in ranked if item["_relevance_score"] > 0]
+
+
 def _diversify_sources_by_domain(sources, max_per_domain=2):
     """Prefer a spread of publishers without discarding relevant search results."""
     if not isinstance(sources, list) or len(sources) < 2:
@@ -1148,6 +1180,15 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         sources = enrich_sources_with_recovery(sources, tavily_key)
     except SourceRecoveryError as exc:
         raise LiteraryResearchError(str(exc), exc.status_code) from exc
+
+    before_relevance_gate = len(sources)
+    sources = _gate_sources_by_relevance(query, sources)
+    removed_irrelevant = before_relevance_gate - len(sources)
+    if removed_irrelevant:
+        logger.info(
+            "literary_research_relevance_gate removed=%s retained=%s",
+            removed_irrelevant, len(sources),
+        )
 
     for source in sources:
         source.update(_classify_literary_document(source))
