@@ -334,6 +334,26 @@ class CreativeFingerprintPromptTests(unittest.TestCase):
         self.assertIn("لا تمنح درجات رقمية للأصالة", prompt)
 
 
+class ThesisFalsificationPromptTests(unittest.TestCase):
+    def test_chunk_prompt_preserves_local_counterevidence(self):
+        prompt = critic._chunk_prompt("رواية", "شامل", 1, 3, "نص")
+        self.assertIn("أقوى شاهد قد يحدّ أو ينقض", prompt)
+        self.assertIn("لا تنتقِ اعتراضاً ضعيفاً", prompt)
+
+    def test_reduction_prompt_retains_counterevidence_and_scope_limits(self):
+        prompt = critic._reduce_prompt("رواية", "شامل", ["مذكرة"], 1, 2)
+        self.assertIn("الشواهد المضادة للأطروحات الأولية", prompt)
+        self.assertIn("ينقض الحكم أو يضيّق نطاقه", prompt)
+
+    def test_final_prompt_requires_a_real_falsification_test(self):
+        prompt = critic.build_longform_final_prompt("رواية", "بحثي موسع", "خريطة أدلة")
+        self.assertIn("اختبار الأطروحة المضاد", prompt)
+        self.assertIn("أقوى شاهد قد ينقضها", prompt)
+        self.assertIn("عدّلها أو اتركها غير محسومة", prompt)
+        self.assertIn("لا تصطنع شاهداً مضاداً", prompt)
+
+
+
 
 if __name__ == "__main__":
     unittest.main()
