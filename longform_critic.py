@@ -286,7 +286,89 @@ def audit_report_quoted_evidence(source_text, report_text):
             lines.append(f"- ومقاطع أخرى غير مطابقة عددها {len(unverified) - 8}.")
     if not seen:
         lines.append("- لم يتضمن التقرير مقاطع مقتبسة صريحة قابلة للفحص.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
+
+
+_CRITIQUE_AXIS_TITLES = (
+    "المعجم والدقة الدلالية",
+    "النحو والتركيب وبناء الجملة",
+    "الأسلوب والصوت والخصوصية",
+    "الانزياح اللغوي ووظيفته",
+    "الاستعارة والتشبيه والعلاقات البلاغية",
+    "الصورة الشعرية والتخييل والحسّية",
+    "الرمز وتعدد الدلالة",
+    "الإيقاع والموسيقى والوزن إن انطبق",
+    "البنية الكلية وهندسة النص",
+    "التماسك والانتقالات والعلاقات بين الأجزاء",
+    "التطور الداخلي والحركة الدلالية",
+    "الافتتاح والخاتمة ووظيفة كل منهما",
+    "الرؤية الفكرية ومقدار تبلورها",
+    "العمق الفلسفي والأسئلة والافتراضات",
+    "الأصالة والحوار مع المألوف والتناص المحتمل دون جزم غير مسند",
+    "الطبقات الدلالية والتأويلات الممكنة",
+    "الخيال وخصوبة توليد الصور",
+    "التوتر والمفارقة والصراع الداخلي",
+    "الأثر الجمالي الناتج عن الصنعة النصية",
+    "التفرد وما يميز النص فعلياً",
+)
+
+
+def _normalize_report_heading(value):
+    value = re.sub(r"[\u064b-\u065f\u0670ـ]", "", value or "")
+    value = value.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي"}))
+    value = re.sub(r"^\s*#{1,6}\s*", "", value)
+    value = re.sub(r"[*_]", "", value)
+    value = re.sub(r"^\s*(?:المحور\s*)?[0-9٠-٩]{1,2}\s*[-.)ـ:：]\s*", "", value)
+    value = re.sub(r"^\s*المحور\s+", "", value)
+    value = re.sub(r"\s+", " ", value)
+    return value.strip(" :：-—")
+
+
+def audit_report_structure(report_text):
+    """Check visible coverage of the twenty named critique axes and three voices.
+
+    This is a heading-presence check only. It does not claim to measure the
+    depth or correctness of the analysis within any section.
+    """
+    headings = [
+        _normalize_report_heading(line)
+        for line in (report_text or "").splitlines()
+        if line.strip()
+    ]
+    normalized_headings = [heading for heading in headings if heading]
+    normalized_axes = [
+        _normalize_report_heading(title) for title in _CRITIQUE_AXIS_TITLES
+    ]
+    missing_axes = [
+        title for title, normalized_title in zip(_CRITIQUE_AXIS_TITLES, normalized_axes)
+        if not any(normalized_title in heading for heading in normalized_headings)
+    ]
+    report = _normalize_report_heading(report_text or "")
+    voices = {
+        "الأكاديمي": "الاكاديمي" in report,
+        "المبدع": "المبدع" in report,
+        "الخصم": "الخصم" in report,
+    }
+    missing_voices = [name for name, present in voices.items() if not present]
+    lines = [
+        "### فحص اكتمال بنية التقرير",
+        "هذا فحص آلي لظهور العناوين والأصوات فقط؛ لا يقيس عمق التحليل ولا يحكم على جودة المعالجة.",
+        f"- عناوين المحاور التي عُثر عليها: {len(_CRITIQUE_AXIS_TITLES) - len(missing_axes)} من 20.",
+    ]
+    if missing_axes:
+        lines.append("عناوين لم تظهر بصيغة واضحة، وتحتاج إلى مراجعة التغطية:")
+        lines.extend(f"- {title}" for title in missing_axes)
+    else:
+        lines.append("- ظهرت عناوين المحاور العشرين.")
+    if missing_voices:
+        lines.append("أصوات نقدية لم يظهر عنوانها بوضوح: " + "، ".join(missing_voices) + ".")
+    else:
+        lines.append("- ظهرت إشارات الأصوات النقدية الثلاثة.")
+    lines.append(
+        "قد يكون محور أو صوت مدمجاً داخل عنوان آخر؛ لذلك فهذه إشارة مراجعة بنيوية "
+        "وليست حكماً بأن المحتوى غائب."
+    )
+    return "\n".join(lines)
 
 def analyze_long_work(text, kind, depth, api_key, model, system_prompt):
     if len(text) > MAX_TEXT_CHARS:
