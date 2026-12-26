@@ -94,3 +94,4 @@ assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookBackBlurb")[^>]*\bplaceholder
 assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookArtBrief")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookArtBrief");
 assert.ok(!html.includes("تُبنى القراءات الثلاث ثم تُوازن قبل الحكم"), "remove explanatory loading microcopy");
 assert.ok(!html.includes("تُفحص حداثة المعلومات وتُجمع الإحالات"), "remove explanatory search loading microcopy");
+assert.ok(!/<input\\b(?=[^>]*\\bid="bookAuthor")[^>]*\\bplaceholder=/.test(html), "author field must not repeat its label");
