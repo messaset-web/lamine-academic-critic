@@ -1235,6 +1235,33 @@ class ResearchProfileTests(unittest.TestCase):
         instruction = _research_method_instruction(profile)
         self.assertIn("لا تملأها بالتخمين", instruction)
 
+    def test_selects_author_research_profile(self):
+        from research_engine import _research_profile, _research_method_instruction
+        profile = _research_profile("سيرة ومسيرة الروائي وأعماله الكاملة")
+        self.assertEqual(profile["id"], "author")
+        self.assertIn("ملفاً موثقاً", _research_method_instruction(profile))
+
+    def test_selects_literary_movement_profile(self):
+        from research_engine import _research_profile
+        self.assertEqual(_research_profile("تاريخ الحركة الرمزية ومدرستها الأدبية")["id"], "movement")
+
+    def test_selects_translation_and_reception_profile(self):
+        from research_engine import _research_profile
+        self.assertEqual(_research_profile("دراسات الترجمة الأدبية والتلقي")["id"], "translation")
+
+    def test_algerian_literature_expansion_adds_regional_discovery_terms(self):
+        from research_engine import _expand_literary_search_query
+        expanded = _expand_literary_search_query("الرواية الجزائرية")
+        self.assertIn("Algerian literature", expanded)
+        self.assertIn("مغاربي", expanded)
+
+    def test_translation_profile_builds_a_specific_deep_route(self):
+        from research_engine import _build_search_queries, _research_profile
+        query = "دراسات الترجمة الأدبية والتلقي"
+        queries = _build_search_queries(query, _research_profile(query), "deep")
+        self.assertEqual(len(queries), 2)
+        self.assertIn("translation studies", queries[1])
+
 
 class SourceEvidenceSummaryTests(unittest.TestCase):
     def test_summary_distinguishes_access_from_relevance(self):
