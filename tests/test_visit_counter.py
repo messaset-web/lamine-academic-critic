@@ -45,9 +45,9 @@ class VisitCounterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(get_visit_count(), 0)
 
-    def test_visit_cookie_is_http_only_and_limited_to_thirty_minutes(self):
+    def test_visit_cookie_is_http_only_and_session_scoped(self):
         response = self.client.get("/")
         cookie = response.headers.get("Set-Cookie", "")
         self.assertIn("lamine_visit_seen=1", cookie)
         self.assertIn("HttpOnly", cookie)
-        self.assertIn("Max-Age=1800", cookie)
+        self.assertNotIn("Max-Age=", cookie)

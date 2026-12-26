@@ -10,7 +10,7 @@ from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOA
 from research_engine import run_literary_research, LiteraryResearchError
 from self_monitor import start_self_monitor, get_monitor_status
 from comparison_engine import compare_texts, ComparisonError
-from visit_counter import increment_visit_count, get_visit_count
+from visit_counter import increment_visit_count, get_visit_count, get_daily_visit_count, get_visit_storage_status
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
@@ -366,7 +366,7 @@ def index():
     response = make_response(render_template("index.html", visit_count=get_visit_count()))
     if is_new_visit:
         response.set_cookie(
-            "lamine_visit_seen", "1", max_age=1800, httponly=True,
+            "lamine_visit_seen", "1", httponly=True,
             secure=request.is_secure, samesite="Lax", path="/"
         )
     return response
@@ -611,7 +611,11 @@ def service_worker():
 
 @app.get("/health")
 def health():
-    return jsonify({"status": "ok", "self_monitor": get_monitor_status()})
+    return jsonify({"status": "ok", "self_monitor": get_monitor_status(), "visit_counter_storage": get_visit_storage_status()})
+
+@app.get("/api/visit-stats")
+def visit_stats():
+    return jsonify({"total": get_visit_count(), "today": get_daily_visit_count(), "storage": get_visit_storage_status()})
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "10000"))
