@@ -297,7 +297,8 @@ def _call_gemini(api_key, model, system_instruction, user_input, max_tokens=7000
     providers = [
         (
             "groq",
-            os.getenv("GROQ_API_KEY", "").strip(),            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
+            os.getenv("GROQ_API_KEY", "").strip(),
+            os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
         ),
         (
             "openrouter",
@@ -796,7 +797,8 @@ def _source_relevance_score(query, source, term_weights=None):
     if not terms:
         return 0
     title_text = _research_phrase(source.get("title"))
-    content_text = _research_phrase(source.get("content"))    title = _research_tokens(source.get("title"))
+    content_text = _research_phrase(source.get("content"))
+    title = _research_tokens(source.get("title"))
     content = _research_tokens(source.get("content"))
 
     def covered_terms(source_terms):
@@ -1095,7 +1097,8 @@ def _validate_citations(answer, source_count):
 
     invalid = sorted(number for number in numbers if number < 1 or number > source_count)
     if invalid:
-        invalid_text = "، ".join(str(number) for number in invalid)        raise LiteraryResearchError(
+        invalid_text = "، ".join(str(number) for number in invalid)
+        raise LiteraryResearchError(
             "أحال التقرير إلى أرقام مصادر غير موجودة (" + invalid_text + "). أوقف المرصد عرض النتيجة لتجنب توثيق مضلل؛ أعد المحاولة.",
             502,
         )
@@ -1261,6 +1264,11 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         raise LiteraryResearchError("مفتاح Gemini غير مضبوط على الاستضافة.", 503)
 
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+    if not tavily_key:
+        raise LiteraryResearchError(
+            "محرك البحث الجديد جاهز، لكن لم يُضف مفتاح Tavily بعد إلى متغيرات الاستضافة باسم TAVILY_API_KEY. أضف المفتاح المجاني ثم أعد المحاولة.",
+            503,
+        )
 
     # التصنيف المحلي يوفر استدعاء Gemini في الأسئلة الواضحة؛ الأسئلة الملتبسة فقط
     # تُحال إلى المصنّف الذكي للحفاظ على حدود اختصاص المرصد.
@@ -1288,7 +1296,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     method_instruction = _research_method_instruction(research_profile)
     search_queries = _build_search_queries(query, research_profile, depth)
     raw_results = []
-    for query_index, search_query in enumerate(search_queries) if tavily_key else []:
+    for query_index, search_query in enumerate(search_queries):
         try:
             search_response = reject_redirect(requests.post(
                 TAVILY_SEARCH_URL,
@@ -1338,7 +1346,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     sources = _rank_sources_by_relevance(query, sources)
     sources = _diversify_sources_by_domain(sources, max_per_domain=2)
     if not sources:
-        raise LiteraryResearchError("لم يعثر البحث على مصادر ببليوغرافية أو صفحات ويب صالحة. جرّب صياغة أخرى.", 503)
+        raise LiteraryResearchError("لم يعثر Tavily على مصادر ويب صالحة وذات محتوى يمكن التحقق منه. جرّب صياغة أخرى.", 503)
 
     try:
         sources = enrich_sources_with_recovery(sources, tavily_key)
@@ -1393,7 +1401,8 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         "المواد التالية وحدها هي المصادر التي أمكن قراءة محتواها. قد تكون الصفحة الأصلية أو نسخة بديلة مطابقة. "
         "لا تستشهد بأي نتيجة لم يرد محتواها هنا، ولا تستخدم مقتطفات فهرسة البحث لإثبات معلومة.\n\n"
         + "\n\n".join(source_context)
-        + "\n\nاكتب إجابة بحثية موثقة، وضع أرقام الإحالات [1] وما يلزم داخل النص. "        "لا تنسب تاريخاً أو مؤلفاً أو اقتباساً إلا إذا ظهر صراحة في محتوى الصفحة المستخرج. "
+        + "\n\nاكتب إجابة بحثية موثقة، وضع أرقام الإحالات [1] وما يلزم داخل النص. "
+        "لا تنسب تاريخاً أو مؤلفاً أو اقتباساً إلا إذا ظهر صراحة في محتوى الصفحة المستخرج. "
         "إذا لم يثبت المحتوى معلومة، فقل إنها غير متحققة. لا تخترع أي بيانات."
     )
     answer = _call_gemini(api_key, selected_model, ANALYSIS_PROMPT, user_input, max_tokens=7000)
