@@ -1331,6 +1331,49 @@ def _utc_timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _search_tavily_query(args):
+    """Run one independent Tavily query; safe to execute in a small worker pool."""
+    search_query, tavily_key, depth, query_index = args
+    try:
+        response = reject_redirect(requests.post(
+            TAVILY_SEARCH_URL,
+            headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
+            json={
+                "query": search_query,
+                "search_depth": "advanced" if depth == "deep" else "basic",
+                "topic": "general",
+                "max_results": 10 if depth == "deep" and query_index == 0 else 6,
+                "include_answer": False,
+                "include_raw_content": False,
+                "include_published_date": True,
+                "include_images": False,
+            },
+            timeout=45,
+            allow_redirects=False,
+        ))
+    except requests.Timeout as exc:
+        raise LiteraryResearchError("استغرق البحث عن المصادر وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
+    except requests.RequestException as exc:
+        raise LiteraryResearchError("تعذر الاتصال بمحرك Tavily للبحث حالياً.", 502) from exc
+
+    if response.status_code >= 400:
+        try:
+            detail = str(response.json().get("detail") or response.json().get("message") or "لم يرسل Tavily تفاصيل إضافية.")[:350]
+        except Exception:
+            detail = (response.text or "لم يرسل Tavily تفاصيل إضافية.")[:350]
+        if response.status_code in (401, 403):
+            raise LiteraryResearchError("مفتاح Tavily غير صحيح أو لا يملك صلاحية البحث. راجع متغير TAVILY_API_KEY.", 503)
+        if response.status_code == 429:
+            raise LiteraryResearchError("وصل حساب Tavily إلى حد الطلبات أو رصيد البحث المتاح. لن نفعّل خطة مدفوعة تلقائياً؛ تحقق من رصيدك المجاني.", 429)
+        raise LiteraryResearchError("تعذر إكمال البحث عبر Tavily: " + detail, 502)
+
+    try:
+        payload = response.json()
+    except ValueError as exc:
+        raise LiteraryResearchError("وصل رد غير مفهوم من محرك Tavily.", 502) from exc
+    return payload.get("results", []) if isinstance(payload, dict) and isinstance(payload.get("results"), list) else []
+
+
 def run_literary_research(query, api_key, model=None, depth="balanced"):
     query = str(query or "").strip()
     if len(query) < 4:
@@ -1384,46 +1427,18 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     research_profile = _research_profile(query)
     method_instruction = _research_method_instruction(research_profile)
     search_queries = _build_search_queries(query, research_profile, depth)
-    raw_results = []
-    for query_index, search_query in enumerate(search_queries):
-        try:
-            search_response = reject_redirect(requests.post(
-                TAVILY_SEARCH_URL,
-                headers={"Authorization": "Bearer " + tavily_key, "Content-Type": "application/json"},
-                json={
-                    "query": search_query,
-                    "search_depth": "advanced" if depth == "deep" else "basic",
-                    "topic": "general",
-                    "max_results": 10 if depth == "deep" and query_index == 0 else (6 if depth == "deep" else 6),
-                    "include_answer": False,
-                    "include_raw_content": False,
-                    "include_published_date": True,
-                    "include_images": False,
-                },
-                timeout=45,
-                allow_redirects=False,
-            ))
-        except requests.Timeout as exc:
-            raise LiteraryResearchError("استغرق البحث عن المصادر وقتاً أطول من المتوقع. حاول مجدداً.", 504) from exc
-        except requests.RequestException as exc:
-            raise LiteraryResearchError("تعذر الاتصال بمحرك Tavily للبحث حالياً.", 502) from exc
-
-        if search_response.status_code >= 400:
-            try:
-                detail = str(search_response.json().get("detail") or search_response.json().get("message") or "لم يرسل Tavily تفاصيل إضافية.")[:350]
-            except Exception:
-                detail = (search_response.text or "لم يرسل Tavily تفاصيل إضافية.")[:350]
-            if search_response.status_code in (401, 403):
-                raise LiteraryResearchError("مفتاح Tavily غير صحيح أو لا يملك صلاحية البحث. راجع متغير TAVILY_API_KEY.", 503)
-            if search_response.status_code == 429:
-                raise LiteraryResearchError("وصل حساب Tavily إلى حد الطلبات أو رصيد البحث المتاح. لن نفعّل خطة مدفوعة تلقائياً؛ تحقق من رصيدك المجاني.", 429)
-            raise LiteraryResearchError("تعذر إكمال البحث عبر Tavily: " + detail, 502)
-
-        try:
-            payload = search_response.json()
-        except ValueError as exc:
-            raise LiteraryResearchError("وصل رد غير مفهوم من محرك Tavily.", 502) from exc
-        raw_results.extend(payload.get("results", []) if isinstance(payload, dict) and isinstance(payload.get("results"), list) else [])
+    search_jobs = [
+        (search_query, tavily_key, depth, query_index)
+        for query_index, search_query in enumerate(search_queries)
+    ]
+    if len(search_jobs) > 1:
+        # Deep mode has two independent routes: overlap network latency without
+        # increasing request count, and retain query order when merging results.
+        with ThreadPoolExecutor(max_workers=min(2, len(search_jobs)), thread_name_prefix="tavily-search") as executor:
+            result_batches = list(executor.map(_search_tavily_query, search_jobs))
+    else:
+        result_batches = [_search_tavily_query(search_jobs[0])]
+    raw_results = [item for batch in result_batches for item in batch]
 
     search_payload = {"results": raw_results}
 
