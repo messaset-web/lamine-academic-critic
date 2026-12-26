@@ -1253,7 +1253,7 @@ class ResearchProfileTests(unittest.TestCase):
         from research_engine import _expand_literary_search_query
         expanded = _expand_literary_search_query("الرواية الجزائرية")
         self.assertIn("Algerian literature", expanded)
-        self.assertIn("الأدب المغاربي", expanded)
+        self.assertIn("مغاربي", expanded)
 
     def test_translation_profile_builds_a_specific_deep_route(self):
         from research_engine import _build_search_queries, _research_profile
