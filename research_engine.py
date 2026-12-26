@@ -741,13 +741,80 @@ def _search_openalex_sources(query, rows=5):
         return []
 
 
+def _normalize_semantic_scholar_sources(payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
+        return []
+    sources, seen = [], set()
+    for paper in payload["data"]:
+        if not isinstance(paper, dict):
+            continue
+        title = str(paper.get("title") or "").strip()[:240]
+        paper_id = str(paper.get("paperId") or "").strip()
+        url = _safe_https_url(paper.get("url")) or (
+            _safe_https_url("https://www.semanticscholar.org/paper/" + paper_id) if paper_id else ""
+        )
+        identity = _source_identity_url(url)
+        if not title or not identity or identity in seen:
+            continue
+        seen.add(identity)
+        authors = paper.get("authors") or []
+        names = [
+            str(item.get("name") or "").strip()
+            for item in authors[:8] if isinstance(item, dict) and item.get("name")
+        ] if isinstance(authors, list) else []
+        external_ids = paper.get("externalIds") or {}
+        doi = str(external_ids.get("DOI") or "").strip() if isinstance(external_ids, dict) else ""
+        venue = paper.get("publicationVenue") or {}
+        journal = str(venue.get("name") or "").strip()[:240] if isinstance(venue, dict) else ""
+        year = str(paper.get("year") or "")
+        source = {
+            "title": title, "url": url,
+            "domain": (urlsplit(url).hostname or "").removeprefix("www.")[:180],
+            "author": "، ".join(names)[:240],
+            "source_type": "فهرس Semantic Scholar؛ بيانات وصفية وليست تحققاً من جودة البحث",
+            "content": "سجل فهرسة من Semantic Scholar؛ لا يثبت التحكيم العلمي",
+            "published_date": year, "doi": doi, "isbn": "", "publisher": "",
+            "journal": journal, "volume": "", "issue": "", "pages": "",
+            "institution": "", "citation_count": paper.get("citationCount"),
+            "source_provider": "semantic_scholar",
+        }
+        source.update(_extract_bibliographic_metadata(source))
+        sources.append(source)
+    return sources
+
+
+def _search_semantic_scholar_sources(query, rows=6):
+    try:
+        headers = {"Accept": "application/json", "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0"}
+        api_key = os.getenv("SEMANTIC_SCHOLAR_API_KEY", "").strip()
+        if api_key:
+            headers["x-api-key"] = api_key
+        response = reject_redirect(requests.get(
+            "https://api.semanticscholar.org/graph/v1/paper/search",
+            params={
+                "query": str(query or "")[:500],
+                "limit": max(1, min(int(rows), 6)),
+                "fields": "title,authors,year,externalIds,url,citationCount,publicationVenue",
+            },
+            headers=headers, timeout=3, allow_redirects=False,
+        ))
+        if response.status_code >= 400:
+            logger.warning("literary_research_index_failure provider=semantic_scholar status=%s", response.status_code)
+            return []
+        return _normalize_semantic_scholar_sources(response.json())
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        logger.warning("literary_research_index_failure provider=semantic_scholar error=%s", type(exc).__name__)
+        return []
+
+
 def _search_scholarly_index_metadata(query):
-    """Query optional scholarly indexes concurrently; each provider remains fail-soft."""
-    results = {"crossref": [], "openalex": []}
-    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="research-index") as executor:
+    """Query open scholarly indexes concurrently; each provider remains fail-soft."""
+    results = {"crossref": [], "openalex": [], "semantic_scholar": []}
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="research-index") as executor:
         futures = {
             "crossref": executor.submit(_search_crossref_sources, query, rows=6),
             "openalex": executor.submit(_search_openalex_sources, query, rows=5),
+            "semantic_scholar": executor.submit(_search_semantic_scholar_sources, query, rows=6),
         }
         for provider, future in futures.items():
             try:
@@ -758,7 +825,7 @@ def _search_scholarly_index_metadata(query):
                     "literary_research_index_failure provider=%s error=%s",
                     provider, type(exc).__name__,
                 )
-    return results["crossref"], results["openalex"]
+    return results["crossref"], results["openalex"], results["semantic_scholar"]
 
 
 def _merge_research_sources(primary_sources, *index_groups):
@@ -1444,8 +1511,10 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
 
     tavily_sources = _normalize_tavily_sources(search_payload)
     expanded_query = _expand_literary_search_query(query)
-    crossref_sources, openalex_sources = _search_scholarly_index_metadata(expanded_query)
-    sources = _merge_research_sources(tavily_sources, crossref_sources, openalex_sources)
+    crossref_sources, openalex_sources, semantic_scholar_sources = _search_scholarly_index_metadata(expanded_query)
+    sources = _merge_research_sources(
+        tavily_sources, crossref_sources, openalex_sources, semantic_scholar_sources
+    )
     sources = _rank_sources_by_relevance(query, sources)
     sources = _diversify_sources_by_domain(sources, max_per_domain=2)
     if not sources:
