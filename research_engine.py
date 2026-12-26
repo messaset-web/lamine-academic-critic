@@ -684,13 +684,17 @@ def _normalize_openalex_sources(payload):
 
 def _search_crossref_sources(query, rows=6):
     try:
+        params = {
+            "query.bibliographic": str(query or "")[:500],
+            "rows": max(1, min(int(rows), 8)),
+            "select": "DOI,title,author,published-print,published-online,issued,created,container-title,publisher,type,volume,issue,page,URL,ISBN",
+        }
+        contact = os.getenv("CROSSREF_MAILTO", "").strip()
+        if contact:
+            params["mailto"] = contact
         response = reject_redirect(requests.get(
             CROSSREF_SEARCH_URL,
-            params={
-                "query.bibliographic": str(query or "")[:500],
-                "rows": max(1, min(int(rows), 8)),
-                "select": "DOI,title,author,published-print,published-online,issued,created,container-title,publisher,type,volume,issue,page,URL,ISBN",
-            },
+            params=params,
             headers={
                 "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0 (https://lamine-academic-critic.onrender.com)",
                 "Accept": "application/json",
@@ -717,10 +721,13 @@ def _search_openalex_sources(query, rows=5):
             params={
                 "search": str(query or "")[:500],
                 "per-page": max(1, min(int(rows), 5)),
-                "api_key": api_key,
                 "select": "id,doi,title,publication_year,authorships,primary_location",
             },
-            headers={"Accept": "application/json", "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0"},
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0",
+                "Authorization": "Bearer " + api_key,
+            },
             timeout=12,
             allow_redirects=False,
         ))
@@ -1495,4 +1502,5 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     }
     _store_cached_result(cache_key, result)
     return result
+
 
