@@ -75,3 +75,4 @@ for (const field of visibleFields) {
   const wrappedCheckbox = /type="checkbox"/.test(attrs) && before.lastIndexOf("<label") > before.lastIndexOf("</label>");
   assert.ok(hasExplicitName || wrappedCheckbox, "visible form control must have a programmatic label: " + id);
 }
+\nassert.ok(app.includes("research-source-details"), "source bibliographic metadata must be collapsible");\nassert.ok(app.includes("research-source-summary"), "source cards must show a concise verification summary");\n
