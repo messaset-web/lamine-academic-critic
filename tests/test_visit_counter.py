@@ -35,6 +35,16 @@ class VisitCounterTests(unittest.TestCase):
         another_browser.get("/")
         self.assertEqual(get_visit_count(), 2)
 
+    def test_head_health_check_does_not_count_as_a_visit(self):
+        response = self.client.head("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_visit_count(), 0)
+
+    def test_automated_render_check_does_not_count_as_a_visit(self):
+        response = self.client.get("/", headers={"User-Agent": "Go-http-client/2.0"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get_visit_count(), 0)
+
     def test_visit_cookie_is_http_only_and_limited_to_thirty_minutes(self):
         response = self.client.get("/")
         cookie = response.headers.get("Set-Cookie", "")
