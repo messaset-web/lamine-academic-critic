@@ -357,7 +357,10 @@ SYSTEM_PROMPT = r"""
 
 @app.get("/")
 def index():
-    is_new_visit = not request.cookies.get("lamine_visit_seen")
+    user_agent = (request.user_agent.string or "").lower()
+    automated_clients = ("bot", "crawler", "spider", "slurp", "go-http-client", "python-requests", "curl/", "wget/")
+    is_human_page_visit = request.method == "GET" and not any(token in user_agent for token in automated_clients)
+    is_new_visit = is_human_page_visit and not request.cookies.get("lamine_visit_seen")
     if is_new_visit:
         increment_visit_count()
     response = make_response(render_template("index.html", visit_count=get_visit_count()))
