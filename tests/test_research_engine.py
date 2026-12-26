@@ -1239,7 +1239,7 @@ class ResearchProfileTests(unittest.TestCase):
         from research_engine import _research_profile, _research_method_instruction
         profile = _research_profile("سيرة ومسيرة الروائي وأعماله الكاملة")
         self.assertEqual(profile["id"], "author")
-        self.assertIn("الببليوغرافيا", _research_method_instruction(profile))
+        self.assertIn("ملفاً موثقاً", _research_method_instruction(profile))
 
     def test_selects_literary_movement_profile(self):
         from research_engine import _research_profile
