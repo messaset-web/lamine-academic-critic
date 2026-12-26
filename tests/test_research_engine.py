@@ -1064,6 +1064,45 @@ class LiteraryResearchTests(unittest.TestCase):
             _source_relevance_score("الرواية الجزائرية", scattered_match),
         )
 
+    def test_recovered_page_content_controls_final_citation_order(self):
+        from research_engine import _rerank_recovered_sources
+
+        sources = [
+            {
+                "title": "دراسة أدبية عامة",
+                "url": "https://one.example/paper",
+                "content": "الرواية الجزائرية",
+                "page_status": "accessible",
+                "page_content": "محتوى عن المسرح العالمي " * 12,
+            },
+            {
+                "title": "بحث حول المسرح العالمي",
+                "url": "https://two.example/paper",
+                "content": "مقتطف عام",
+                "page_status": "recovered_alternative",
+                "alternate_url": "https://two.example/full",
+                "page_content": "المسرح العالمي وتحليل النصوص المسرحية " * 12,
+            },
+            {
+                "title": "الرواية الجزائرية",
+                "url": "https://three.example/paper",
+                "content": "الرواية الجزائرية",
+                "page_status": "unavailable",
+                "page_content": "",
+            },
+        ]
+
+        ranked = _rerank_recovered_sources("المسرح العالمي", sources)
+
+        self.assertEqual(len(ranked), 2)
+        self.assertEqual(ranked[0]["alternate_url"], "https://two.example/full")
+        self.assertEqual(ranked[0]["page_status"], "recovered_alternative")
+        self.assertEqual(ranked[1]["url"], "https://one.example/paper")
+        self.assertGreater(
+            ranked[0]["_recovered_relevance_score"],
+            ranked[1]["_recovered_relevance_score"],
+        )
+
     def test_phrase_matching_ignores_diacritics_and_stop_words(self):
         from research_engine import _source_relevance_score
         source = {"title": "دراسة في الرِّوايَةِ الجَزائِرِيَّةِ", "content": ""}

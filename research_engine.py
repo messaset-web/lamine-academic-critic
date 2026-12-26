@@ -953,6 +953,30 @@ def _source_relevance_score(query, source, term_weights=None):
     return min(100, score)
 
 
+def _rerank_recovered_sources(query, sources):
+    """Rank only readable sources again, using extracted page text rather than snippets."""
+    readable = [
+        source for source in sources
+        if source.get("page_status") in ("accessible", "recovered_alternative")
+        and isinstance(source.get("page_content"), str)
+        and source.get("page_content").strip()
+    ]
+    ranked = _rank_sources_by_relevance(query, [
+        {**source, "content": source["page_content"]}
+        for source in readable
+    ])
+    # Preserve the complete recovered record; the scorer's content override is internal.
+    by_url = {
+        (item.get("alternate_url") or item.get("url")): item
+        for item in readable
+    }
+    return [
+        {**by_url.get(item.get("alternate_url") or item.get("url"), item),
+         "_recovered_relevance_score": item.get("_relevance_score", 0)}
+        for item in ranked
+    ]
+
+
 def _rank_sources_by_relevance(query, sources):
     """Stable local ranking with query-specific IDF; no provider calls or authority claims."""
     terms = _research_tokens(query)
@@ -1573,11 +1597,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
 
     # لا نعتمد في التقرير على مقتطفات نتائج البحث وحدها؛ يجب أن نقرأ محتوى صفحة
     # الناشر أو نسخة بديلة مطابقة أمكن استخراج محتواها.
-    usable_sources = [
-        source for source in sources
-        if source.get("page_status") in ("accessible", "recovered_alternative")
-        and source.get("page_content")
-    ]
+    usable_sources = _rerank_recovered_sources(query, sources)
     if not usable_sources:
         raise LiteraryResearchError(
             "عثر البحث على عناوين وروابط، لكن تعذّر فتح محتوى صفحاتها ولم نعثر على نسخ بديلة قابلة للقراءة. لم نُنشئ تقريراً اعتماداً على مقتطفات غير متحققة؛ جرّب صياغة أخرى لاحقاً.",
