@@ -205,6 +205,29 @@ class FinalReportEvidenceAuditTests(unittest.TestCase):
 
 
 
+class CrossTextualTransformationPromptTests(unittest.TestCase):
+    def test_chunk_prompt_tracks_transformation_seeds_not_only_repetition(self):
+        prompt = critic._chunk_prompt("رواية", "شامل", 1, 3, "نص")
+        self.assertIn("بذور التحول لا مجرد التكرار", prompt)
+        self.assertIn("تكرار لفظي عابر، ولازمة مقصودة، وصورة متحولة", prompt)
+        self.assertIn("بين قول الشخصية وفعلها", prompt)
+
+    def test_reduction_prompt_preserves_transformation_paths_across_groups(self):
+        prompt = critic._reduce_prompt("رواية", "شامل", ["مذكرة"], 1, 2)
+        self.assertIn("مسارات التحول", prompt)
+        self.assertIn("نقطة الظهور الأولى", prompt)
+        self.assertIn("لا تسقط معلومة فريدة", prompt)
+
+    def test_final_prompt_distinguishes_repetition_from_transformed_image(self):
+        prompt = critic.build_longform_final_prompt("رواية", "بحثي موسع", "خريطة")
+        self.assertIn("مسارات التحول داخل النص", prompt)
+        self.assertIn("عودة لفظية", prompt)
+        self.assertIn("لازمة بنائية", prompt)
+        self.assertIn("صورة أو فكرة متحولة", prompt)
+        self.assertIn("الفجوات والتوترات المنتجة", prompt)
+        self.assertIn("لا تنسب التحول إلى نية الكاتب", prompt)
+
+
 class GeminiResponseTests(unittest.TestCase):
     def test_extracts_text_from_model_output_steps(self):
         payload = {
