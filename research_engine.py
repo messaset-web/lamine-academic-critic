@@ -1465,7 +1465,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
     if not tavily_key and not os.getenv("FIRECRAWL_API_KEY", "").strip():
         raise LiteraryResearchError(
-            "لم يُضبط مفتاح Tavily أو Firecrawl الاحتياطي على الاستضافة. أضف مفاتيح الخدمات المجانية ثم أعد المحاولة.",
+            "لم يُضبط TAVILY_API_KEY أو FIRECRAWL_API_KEY الاحتياطي على الاستضافة. أضف مفاتيح الخدمات المجانية ثم أعد المحاولة.",
             503,
         )
 
@@ -1508,7 +1508,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     else:
         try:
             if len(search_jobs) > 1:
-            # Deep mode overlaps independent routes without increasing request count.
+                # Deep mode overlaps independent routes without increasing request count.
                 with ThreadPoolExecutor(max_workers=min(2, len(search_jobs)), thread_name_prefix="tavily-search") as executor:
                     result_batches = list(executor.map(_search_tavily_query, search_jobs))
             else:
