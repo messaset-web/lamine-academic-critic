@@ -51,6 +51,7 @@ class ApiInputValidationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         report = response.get_json()["report"]
+        self.assertIn("فحص اكتمال بنية التقرير", report)
         self.assertIn("فحص الشواهد الحرفية", report)
         self.assertIn("مقاطع مطابقة حرفياً: 1", report)
         self.assertIn("مقاطع لم تطابق النص حرفياً: 1", report)
