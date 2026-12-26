@@ -484,6 +484,15 @@ class AcademicIndexTests(unittest.TestCase):
 
 
 class LiteraryResearchTests(unittest.TestCase):
+    def setUp(self):
+        # Integration tests must remain deterministic and must not call live scholarly indexes.
+        crossref = patch("research_engine._search_crossref_sources", return_value=[])
+        openalex = patch("research_engine._search_openalex_sources", return_value=[])
+        crossref.start()
+        openalex.start()
+        self.addCleanup(crossref.stop)
+        self.addCleanup(openalex.stop)
+
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
     def test_searches_with_tavily_then_uses_gemini_for_analysis(self, post):
