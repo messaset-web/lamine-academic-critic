@@ -195,3 +195,68 @@ class EvidenceRoleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_author_queries_prioritize_biographical_and_career_evidence(self):
+        sources = [
+            {
+                "title": "دراسة نقدية في أعمال الروائي",
+                "page_content": "الملخص والمنهجية ونتائج الدراسة والمراجع.",
+                "page_status": "accessible",
+            },
+            {
+                "title": "السيرة الذاتية والمسيرة الأدبية للروائي",
+                "page_content": "Biography and literary career.",
+                "page_status": "accessible",
+            },
+        ]
+        ranked = rank_research_sources("سيرة ومسيرة الروائي وأعماله", sources)
+        self.assertIn("السيرة الذاتية", ranked[0]["title"])
+
+    def test_movement_queries_prioritize_sources_about_the_movement(self):
+        sources = [
+            {
+                "title": "نص أدبي أصلي",
+                "page_content": "النص الكامل للديوان في طبعة محققة.",
+                "page_status": "accessible",
+            },
+            {
+                "title": "تاريخ الحركة الرمزية ومدرستها الأدبية",
+                "page_content": "دراسة في literary movement والسياق التاريخي.",
+                "page_status": "accessible",
+            },
+        ]
+        ranked = rank_research_sources("تاريخ الحركة الرمزية ومدرستها الأدبية", sources)
+        self.assertIn("الحركة الرمزية", ranked[0]["title"])
+
+    def test_translation_queries_prioritize_translation_and_reception_sources(self):
+        sources = [
+            {
+                "title": "النص الأصلي للرواية",
+                "page_content": "النص الكامل للرواية في طبعة محققة.",
+                "page_status": "accessible",
+            },
+            {
+                "title": "ترجمة الرواية وتلقيها في الثقافة العربية",
+                "page_content": "دراسة في الترجمة واستقبال العمل.",
+                "page_status": "accessible",
+            },
+        ]
+        ranked = rank_research_sources("دراسات الترجمة الأدبية والتلقي", sources)
+        self.assertIn("ترجمة الرواية", ranked[0]["title"])
+
+    def test_purpose_matching_never_promotes_unreadable_sources(self):
+        sources = [
+            {
+                "title": "السيرة الذاتية للمؤلف",
+                "page_content": "",
+                "page_status": "unavailable",
+            },
+            {
+                "title": "دراسة نقدية في المؤلف",
+                "page_content": "الملخص والمنهجية ونتائج الدراسة والمراجع.",
+                "page_status": "accessible",
+            },
+        ]
+        ranked = rank_research_sources("سيرة المؤلف", sources)
+        self.assertEqual(ranked[0]["page_status"], "accessible")
