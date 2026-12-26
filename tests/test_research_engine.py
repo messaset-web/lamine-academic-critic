@@ -220,7 +220,7 @@ class RelevanceGateTests(unittest.TestCase):
             {
                 "title": "صفحة لا تتصل بالموضوع",
                 "content": "رياضة وتقنية وأخبار عامة",
-                "page_content": "محتوى بعيد تماماً عن سؤال الرواية.",
+                "page_content": "محتوى بعيد تماماً عن موضوع آخر.",
                 "_relevance_score": 0,
             },
             {
