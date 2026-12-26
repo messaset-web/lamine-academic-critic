@@ -163,7 +163,7 @@ def rank_research_sources(query, sources):
         "biography", "bibliography of", "works by",
     ))
     movement_query = any(term in query_text for term in (
-        "حركه ادبيه", "تيار ادبي", "مدرسه ادبيه", "مذهب ادبي",
+        "حركه", "تيار", "مدرسه", "مذهب",
         "literary movement", "literary school", "manifesto",
     ))
     translation_query = any(term in query_text for term in (
