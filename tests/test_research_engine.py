@@ -452,6 +452,30 @@ class AcademicIndexTests(unittest.TestCase):
         self.assertEqual(_search_openalex_sources("الفلسفة"), [])
         get.assert_not_called()
 
+    @patch.dict(os.environ, {"OPENALEX_API_KEY": "free-test-key"}, clear=False)
+    @patch("research_engine.requests.get")
+    def test_openalex_uses_bearer_auth_and_bounded_search(self, get):
+        from research_engine import _search_openalex_sources
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"results": []}
+        get.return_value = response
+        self.assertEqual(_search_openalex_sources("الفلسفة", rows=99), [])
+        self.assertEqual(get.call_args.kwargs["params"]["per-page"], 5)
+        self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer free-test-key")
+        self.assertNotIn("api_key", get.call_args.kwargs["params"])
+
+    @patch.dict(os.environ, {"CROSSREF_MAILTO": "research@example.org"}, clear=False)
+    @patch("research_engine.requests.get")
+    def test_crossref_adds_contact_only_when_configured(self, get):
+        from research_engine import _search_crossref_sources
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"message": {"items": []}}
+        get.return_value = response
+        self.assertEqual(_search_crossref_sources("بحث أدبي"), [])
+        self.assertEqual(get.call_args.kwargs["params"]["mailto"], "research@example.org")
+
     def test_merge_deduplicates_sources_by_canonical_url(self):
         from research_engine import _merge_research_sources
         merged = _merge_research_sources(
