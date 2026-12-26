@@ -447,15 +447,27 @@ if (grammarButton) {
           link.target = "_self";
           link.rel = "noopener";
           link.textContent = String(source.title || url);
+          const evidence = source.evidence_summary || {};
+          const summary = document.createElement("p");
+          summary.className = "research-source-meta research-source-summary";
+          const summaryFields = [];
+          if (evidence.access_label) summaryFields.push(evidence.access_label);
+          else if (source.page_status === "accessible") summaryFields.push("قُرئت الصفحة الأصلية");
+          else if (source.page_status === "recovered_alternative") summaryFields.push("قُرئت نسخة بديلة");
+          else summaryFields.push("لم يُقرأ محتوى الصفحة");
+          if (source.evidence_role) summaryFields.push(source.evidence_role);
+          else if (source.document_type) summaryFields.push(source.document_type);
+          if (source.published_date) summaryFields.push("التاريخ: " + source.published_date);
+          if (Number.isFinite(Number(evidence.relevance_score))) summaryFields.push("الملاءمة: " + Number(evidence.relevance_score) + "/100");
+          summary.textContent = summaryFields.join(" · ");
+
+          const detailPanel = document.createElement("details");
+          detailPanel.className = "research-source-details";
+          const detailSummary = document.createElement("summary");
+          detailSummary.textContent = "تفاصيل المصدر والتوثيق";
           const details = document.createElement("p");
           details.className = "research-source-meta";
           const fields = [];
-          const evidence = source.evidence_summary || {};
-          if (evidence.access_label) fields.push("التحقق: " + evidence.access_label);
-          else if (source.page_status === "accessible") fields.push("الحالة: أمكن قراءة الصفحة الأصلية");
-          else if (source.page_status === "recovered_alternative") fields.push("الحالة: الأصل متعذر؛ عُثر على نسخة بديلة أمكن قراءتها");
-          else fields.push("الحالة: تعذر الوصول إلى محتوى المصدر");
-          if (Number.isFinite(Number(evidence.relevance_score))) fields.push("ملاءمة السؤال: " + Number(evidence.relevance_score) + "/100 (ليست درجة موثوقية)");
           if (evidence.interpretation_note) fields.push(evidence.interpretation_note);
           if (source.author) fields.push("المؤلف في فهرس البحث: " + source.author);
           if (source.domain) fields.push("النطاق: " + source.domain);
@@ -477,7 +489,8 @@ if (grammarButton) {
           if (source.institution) fields.push("المؤسسة: " + source.institution);
           if (source.bibliographic_basis) fields.push("حدود البيانات الببليوغرافية: " + source.bibliographic_basis);
           details.textContent = fields.join(" · ");
-          item.append(reference, link, details);
+          detailPanel.append(detailSummary, details);
+          item.append(reference, link, summary, detailPanel);
           if (alternateUrl) {
             const alternate = document.createElement("p");
             alternate.className = "research-source-meta";
