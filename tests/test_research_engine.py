@@ -212,6 +212,52 @@ class RelevanceMatchingTests(unittest.TestCase):
         self.assertEqual(score, 0)
 
 
+class RelevanceGateTests(unittest.TestCase):
+    def test_removes_zero_match_noise_when_relevant_pages_exist(self):
+        from research_engine import _gate_sources_by_relevance
+
+        results = _gate_sources_by_relevance("الرواية الجزائرية المعاصرة", [
+            {
+                "title": "صفحة لا تتصل بالموضوع",
+                "content": "رياضة وتقنية وأخبار عامة",
+                "page_content": "محتوى بعيد تماماً عن سؤال الرواية.",
+                "_relevance_score": 0,
+            },
+            {
+                "title": "تحولات الرواية الجزائرية",
+                "content": "دراسة عن السرد الجزائري",
+                "page_content": "تتناول هذه الدراسة الرواية الجزائرية وتحولاتها المعاصرة.",
+                "_relevance_score": 40,
+            },
+        ])
+        self.assertEqual(len(results), 1)
+        self.assertIn("الرواية الجزائرية", results[0]["title"])
+        self.assertGreater(results[0]["_relevance_score"], 0)
+
+    def test_keeps_all_candidates_if_lexical_matching_finds_no_terms(self):
+        from research_engine import _gate_sources_by_relevance
+
+        sources = [
+            {"title": "دراسة متخصصة", "page_content": "مصطلحات نقدية غير مطابقة حرفياً"},
+            {"title": "كتاب في النظرية", "page_content": "مادة نظرية ذات صلة محتملة"},
+        ]
+        results = _gate_sources_by_relevance("تحولات الرواية الجزائرية المعاصرة", sources)
+        self.assertEqual(len(results), 2)
+        self.assertTrue(all(item["_relevance_score"] == 0 for item in results))
+
+    def test_recovered_page_text_can_rescue_a_relevant_result(self):
+        from research_engine import _gate_sources_by_relevance
+
+        results = _gate_sources_by_relevance("الرواية الجزائرية", [{
+            "title": "عنوان عام",
+            "content": "مقتطف عام",
+            "page_content": "بحث أكاديمي حول الرواية الجزائرية وتاريخها.",
+            "_relevance_score": 0,
+        }])
+        self.assertEqual(len(results), 1)
+        self.assertGreater(results[0]["_relevance_score"], 0)
+
+
 class TavilyParsingTests(unittest.TestCase):
     def test_normalizes_sources_and_rejects_unsafe_or_duplicate_urls(self):
         result = _normalize_tavily_sources({"results": [
