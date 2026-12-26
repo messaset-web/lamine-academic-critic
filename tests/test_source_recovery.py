@@ -269,5 +269,29 @@ class SourceRecoveryTests(unittest.TestCase):
         self.assertEqual(len(result), 2)
         self.assertEqual(api_post.call_count, 2)
 
+    @patch.dict("os.environ", {"FIRECRAWL_API_KEY": "fc-test"})
+    @patch("source_recovery._extract_pages")
+    @patch("source_recovery.requests.post")
+    def test_firecrawl_fallback_scrapes_two_pages_concurrently(self, post, extract_pages):
+        from threading import Barrier
+        barrier = Barrier(2, timeout=2)
+        extract_pages.return_value = {}
+
+        def scrape(url, **kwargs):
+            barrier.wait()
+            result = response({"data": {"markdown": ("محتوى الصفحة المستخرج. " * 12)}})
+            return result
+
+        post.side_effect = scrape
+        result = enrich_sources_with_recovery([
+            {"title": "", "url": "https://journal.example/one"},
+            {"title": "", "url": "https://journal.example/two"},
+        ], "tvly-test")
+
+        self.assertEqual([item["page_status"] for item in result], ["accessible", "accessible"])
+        self.assertEqual([item["page_provider"] for item in result], ["firecrawl", "firecrawl"])
+        self.assertEqual(post.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 from urllib.parse import urlsplit
 
 import requests
+from concurrent.futures import ThreadPoolExecutor
 
 from http_safety import reject_redirect
 
@@ -143,32 +144,44 @@ def _extract_pages(urls, api_key):
     return extracted
 
 
+def _scrape_one_with_firecrawl(url, api_key):
+    """Scrape one already-validated URL; failures stay isolated to that source."""
+    try:
+        response = reject_redirect(requests.post(
+            "https://api.firecrawl.dev/v2/scrape",
+            headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+            json={"url": url, "formats": ["markdown"], "onlyMainContent": True},
+            timeout=15,
+            allow_redirects=False,
+        ))
+        if response.status_code >= 400:
+            return None
+        payload = response.json()
+        data = payload.get("data") if isinstance(payload, dict) else None
+        content = data.get("markdown") if isinstance(data, dict) else ""
+        if isinstance(content, str) and len(content.strip()) >= 120:
+            return content.strip()[:7000]
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        return None
+    return None
+
+
 def _extract_pages_firecrawl(urls):
-    """Use Firecrawl only as a bounded, optional extraction fallback."""
+    """Use Firecrawl as an optional fallback with bounded parallel requests."""
     api_key = os.getenv("FIRECRAWL_API_KEY", "").strip()
     if not api_key:
         return {}
     urls = list(dict.fromkeys(url for url in (_safe_source_url(item) for item in urls) if url))[:8]
-    extracted = {}
-    for url in urls:
-        try:
-            response = reject_redirect(requests.post(
-                "https://api.firecrawl.dev/v2/scrape",
-                headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
-                json={"url": url, "formats": ["markdown"], "onlyMainContent": True},
-                timeout=15,
-                allow_redirects=False,
-            ))
-            if response.status_code >= 400:
-                continue
-            payload = response.json()
-            data = payload.get("data") if isinstance(payload, dict) else None
-            content = data.get("markdown") if isinstance(data, dict) else ""
-            if isinstance(content, str) and len(content.strip()) >= 120:
-                extracted[_url_key(url)] = content.strip()[:7000]
-        except (requests.RequestException, ValueError, TypeError, AttributeError):
-            continue
-    return extracted
+    if not urls:
+        return {}
+    # Keep concurrency low for the free allowance while avoiding serial 15s waits.
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="firecrawl") as executor:
+        contents = list(executor.map(lambda url: _scrape_one_with_firecrawl(url, api_key), urls))
+    return {
+        _url_key(url): content
+        for url, content in zip(urls, contents)
+        if content
+    }
 
 
 def enrich_sources_with_recovery(sources, api_key):
