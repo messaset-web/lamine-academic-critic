@@ -167,49 +167,39 @@ def _lookup_wiktionary(term):
                     return dict(entry)
                 _WIKTIONARY_CACHE.pop(cache_key, None)
     try:
-        search = reject_redirect(requests.get(
+        # MediaWiki's search generator returns matching titles and extracts
+        # in one response, avoiding a second network round-trip per new word.
+        response = reject_redirect(requests.get(
             WIKTIONARY_API,
             params={
                 "action": "query",
-                "list": "search",
-                "srsearch": term,
-                "srnamespace": 0,
-                "srlimit": 8,
-                "format": "json"
+                "generator": "search",
+                "gsrsearch": term,
+                "gsrnamespace": 0,
+                "gsrlimit": 8,
+                "prop": "extracts",
+                "explaintext": 1,
+                "exsectionformat": "plain",
+                "format": "json",
             },
             headers={"User-Agent": "LamineAcademicCritic/1.0 (Arabic dictionary lookup)"},
             timeout=10,
             allow_redirects=False
         ))
-        search.raise_for_status()
-        results = search.json().get("query", {}).get("search", [])
+        response.raise_for_status()
+        pages = response.json().get("query", {}).get("pages", {})
         exact = next(
-            (item for item in results
-             if _normalize_arabic(item.get("title", "")) == _normalize_arabic(term)),
-            None
+            (
+                page for page in pages.values()
+                if _normalize_arabic(page.get("title", "")) == cache_key
+            ),
+            None,
         )
         if not exact:
             return None
 
-        title = exact["title"]
-        page_response = reject_redirect(requests.get(
-            WIKTIONARY_API,
-            params={
-                "action": "query",
-                "prop": "extracts",
-                "explaintext": 1,
-                "exsectionformat": "plain",
-                "titles": title,
-                "format": "json"
-            },
-            headers={"User-Agent": "LamineAcademicCritic/1.0 (Arabic dictionary lookup)"},
-            timeout=10,
-            allow_redirects=False
-        ))
-        page_response.raise_for_status()
-        pages = page_response.json().get("query", {}).get("pages", {})
-        page = next(iter(pages.values()), {})
-        extract = (page.get("extract") or "").strip()
+        title = exact.get("title") or term
+        extract = (exact.get("extract") or "").strip()
         if not extract:
             return None
         entry = {

@@ -36,22 +36,21 @@ class ArabicToolsTests(unittest.TestCase):
     def test_wiktionary_reuses_cached_verified_entries(self, get):
         from unittest.mock import Mock
         arabic_tools._WIKTIONARY_CACHE.clear()
-        search = Mock(status_code=200)
-        search.json.return_value = {
-            "query": {"search": [{"title": "استعار"}]}
+        response = Mock(status_code=200)
+        response.json.return_value = {
+            "query": {"pages": {"1": {
+                "title": "استعار",
+                "extract": "مادة معجمية موثقة.",
+            }}}
         }
-        page = Mock(status_code=200)
-        page.json.return_value = {
-            "query": {"pages": {"1": {"extract": "مادة معجمية موثقة."}}}
-        }
-        get.side_effect = [search, page]
+        get.return_value = response
 
         first = arabic_tools._lookup_wiktionary("استعار")
         second = arabic_tools._lookup_wiktionary("استعار")
 
         self.assertEqual(first, second)
         self.assertEqual(first["extract"], "مادة معجمية موثقة.")
-        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_count, 1)
         arabic_tools._WIKTIONARY_CACHE.clear()
 
     def test_dictionary_requires_a_word(self):
