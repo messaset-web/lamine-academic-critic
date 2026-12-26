@@ -56,6 +56,30 @@ class ApiInputValidationTests(unittest.TestCase):
         self.assertIn("مقاطع مطابقة حرفياً: 1", report)
         self.assertIn("مقاطع لم تطابق النص حرفياً: 1", report)
 
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
+    @patch("app.analyze_long_work", return_value="خريطة أدلة كاملة")
+    @patch("app.requests.post")
+    def test_long_work_uses_same_twenty_axis_final_report_prompt(self, post, _longform):
+        from unittest.mock import Mock
+        provider_response = Mock(status_code=200)
+        provider_response.json.return_value = {"output_text": "تقرير نقدي"}
+        post.return_value = provider_response
+        response = self.client.post(
+            "/api/critique",
+            json={
+                "text": "هذا نص طويل بما يكفي لاختبار مسار الأعمال الممتدة.",
+                "kind": "مقطع روائي",
+                "depth": "بحثي موسع",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        prompt = post.call_args.kwargs["json"]["input"]
+        self.assertIn("التشريح التفصيلي للمحاور العشرين", prompt)
+        self.assertIn("الإيقاع والتنظيم الصوتي", prompt)
+        self.assertIn("القراءات الثلاث", prompt)
+        self.assertNotIn("الوزن", prompt)
+
     def test_critique_rejects_non_object_json(self):
         response = self.client.post("/api/critique", json=["not", "an", "object"])
         self.assertEqual(response.status_code, 400)

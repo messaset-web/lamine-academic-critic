@@ -158,6 +158,23 @@ class ReportStructureAuditTests(unittest.TestCase):
         self.assertIn("عناوين المحاور التي عُثر عليها: 1 من 20", result)
 
 
+class LongFormFinalPromptTests(unittest.TestCase):
+    def test_final_prompt_requires_the_same_twenty_axes_and_report_sections(self):
+        prompt = critic.build_longform_final_prompt("رواية", "بحثي موسع", "خريطة أدلة")
+        for title in critic._CRITIQUE_AXIS_TITLES:
+            self.assertIn(title, prompt)
+        self.assertIn("القراءات الثلاث", prompt)
+        self.assertIn("المواجهة والتركيب", prompt)
+        self.assertIn("خريطة أدلة", prompt)
+        self.assertIn("شاهداً دقيقاً", prompt)
+
+    def test_rhythm_axis_does_not_include_meter_classification(self):
+        prompt = critic.build_longform_final_prompt("قصيدة نثر", "شامل", "مذكرة")
+        self.assertIn("الإيقاع والتنظيم الصوتي", prompt)
+        self.assertNotIn("الوزن", prompt)
+        self.assertNotIn("البحر الشعري", prompt)
+
+
 
 class FinalReportEvidenceAuditTests(unittest.TestCase):
     def test_marks_exact_source_quotes_as_verified_with_offsets(self):
