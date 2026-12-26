@@ -1463,9 +1463,9 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         raise LiteraryResearchError("مفتاح Gemini غير مضبوط على الاستضافة.", 503)
 
     tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
-    if not tavily_key:
+    if not tavily_key and not os.getenv("FIRECRAWL_API_KEY", "").strip():
         raise LiteraryResearchError(
-            "محرك البحث الجديد جاهز، لكن لم يُضف مفتاح Tavily بعد إلى متغيرات الاستضافة باسم TAVILY_API_KEY. أضف المفتاح المجاني ثم أعد المحاولة.",
+            "لم يُضبط مفتاح Tavily أو Firecrawl الاحتياطي على الاستضافة. أضف مفاتيح الخدمات المجانية ثم أعد المحاولة.",
             503,
         )
 
@@ -1499,19 +1499,26 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
         for query_index, search_query in enumerate(search_queries)
     ]
     tavily_search_error = None
-    try:
-        if len(search_jobs) > 1:
-            # Deep mode overlaps independent routes without increasing request count.
-            with ThreadPoolExecutor(max_workers=min(2, len(search_jobs)), thread_name_prefix="tavily-search") as executor:
-                result_batches = list(executor.map(_search_tavily_query, search_jobs))
-        else:
-            result_batches = [_search_tavily_query(search_jobs[0])]
-        raw_results = [item for batch in result_batches for item in batch]
-    except LiteraryResearchError as exc:
-        if exc.status_code not in (429, 502, 503, 504):
-            raise
-        tavily_search_error = exc
+    if not tavily_key:
+        tavily_search_error = LiteraryResearchError(
+            "مفتاح Tavily غير مضبوط؛ يجري استخدام فهارس البحث الأكاديمية الاحتياطية.",
+            503,
+        )
         raw_results = []
+    else:
+        try:
+            if len(search_jobs) > 1:
+            # Deep mode overlaps independent routes without increasing request count.
+                with ThreadPoolExecutor(max_workers=min(2, len(search_jobs)), thread_name_prefix="tavily-search") as executor:
+                    result_batches = list(executor.map(_search_tavily_query, search_jobs))
+            else:
+                result_batches = [_search_tavily_query(search_jobs[0])]
+            raw_results = [item for batch in result_batches for item in batch]
+        except LiteraryResearchError as exc:
+            if exc.status_code not in (429, 502, 503, 504):
+                raise
+            tavily_search_error = exc
+            raw_results = []
 
     tavily_sources = _normalize_tavily_sources({"results": raw_results})
     expanded_query = _expand_literary_search_query(query)
@@ -1530,7 +1537,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
                     continue
                 seen_index_keys.update(keys)
                 sources.append(dict(item))
-        sources = sources[:10]
+        sources = sources[:8]
         if not sources:
             raise tavily_search_error
     else:
