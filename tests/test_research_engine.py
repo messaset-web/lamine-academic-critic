@@ -462,6 +462,26 @@ class AcademicIndexTests(unittest.TestCase):
         self.assertEqual(merged[0]["title"], "نتيجة ويب")
         self.assertEqual(merged[0]["doi"], "10.1234/a")
 
+    def test_unmatched_index_record_is_not_added_as_unverified_candidate(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "مصدر ويب مقروء لاحقاً", "url": "https://publisher.example/a"}],
+            [{"title": "دراسة أخرى", "url": "https://doi.org/10.9999/b", "doi": "10.9999/b"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["title"], "مصدر ويب مقروء لاحقاً")
+
+    def test_index_metadata_matches_by_normalized_title(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "دراسة في الأدب العربي", "url": "https://publisher.example/a"}],
+            [{"title": "دراسة في الأدب العربي", "url": "https://doi.org/10.1234/a",
+              "doi": "10.1234/a", "journal": "مجلة النقد"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["doi"], "10.1234/a")
+        self.assertEqual(merged[0]["journal"], "مجلة النقد")
+
 
 class LiteraryResearchTests(unittest.TestCase):
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
