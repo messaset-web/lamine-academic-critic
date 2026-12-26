@@ -135,6 +135,34 @@ class EvidenceAuditTests(unittest.TestCase):
         self.assertIn("موضع الأحرف 7–15", result)
 
 
+class FinalReportEvidenceAuditTests(unittest.TestCase):
+    def test_marks_exact_source_quotes_as_verified_with_offsets(self):
+        source = "مطلع النص، ثم «نافذة مفتوحة» في آخر السطر."
+        report = "يرتكز التحليل على «نافذة مفتوحة»."
+        result = critic.audit_report_quoted_evidence(source, report)
+        self.assertIn("مقاطع مطابقة حرفياً: 1", result)
+        self.assertIn("موضع الأحرف", result)
+        self.assertNotIn("لم تطابق النص حرفياً: 1", result)
+
+    def test_flags_unmatched_quotes_for_review_without_calling_them_fabricated(self):
+        source = "هذا هو النص الأصلي."
+        report = "تظهر عبارة «المعنى المفقود» في القراءة."
+        result = critic.audit_report_quoted_evidence(source, report)
+        self.assertIn("مقاطع لم تطابق النص حرفياً: 1", result)
+        self.assertIn("تحتاج المقاطع التالية إلى مراجعة", result)
+        self.assertNotIn("مختلقة", result)
+
+    def test_deduplicates_repeated_quote_spans(self):
+        source = "تتكرر عبارة «صوت بعيد» في النص."
+        report = "«صوت بعيد» ثم «صوت بعيد»."
+        result = critic.audit_report_quoted_evidence(source, report)
+        self.assertIn("مقاطع مطابقة حرفياً: 1", result)
+
+    def test_handles_reports_without_quoted_passages(self):
+        result = critic.audit_report_quoted_evidence("نص أصلي", "قراءة بلا اقتباسات.")
+        self.assertIn("لم يتضمن التقرير مقاطع مقتبسة صريحة", result)
+
+
 
 class GeminiResponseTests(unittest.TestCase):
     def test_extracts_text_from_model_output_steps(self):
