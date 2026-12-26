@@ -336,15 +336,18 @@ def audit_report_structure(report_text):
         if line.strip()
     ]
     normalized_headings = [heading for heading in headings if heading]
+    normalized_axes = [
+        _normalize_report_heading(title) for title in _CRITIQUE_AXIS_TITLES
+    ]
     missing_axes = [
-        title for title in _CRITIQUE_AXIS_TITLES
-        if not any(title in heading for heading in normalized_headings)
+        title for title, normalized_title in zip(_CRITIQUE_AXIS_TITLES, normalized_axes)
+        if not any(normalized_title in heading for heading in normalized_headings)
     ]
     report = _normalize_report_heading(report_text or "")
     voices = {
-        "الأكاديمي": bool(re.search(r"الناقد\s+الأكاديمي|الأكاديمي", report)),
-        "المبدع": bool(re.search(r"الناقد\s+المبدع|المبدع", report)),
-        "الخصم": bool(re.search(r"الناقد\s+الخصم|الخصم", report)),
+        "الأكاديمي": "الاكاديمي" in report,
+        "المبدع": "المبدع" in report,
+        "الخصم": "الخصم" in report,
     }
     missing_voices = [name for name, present in voices.items() if not present]
     lines = [
