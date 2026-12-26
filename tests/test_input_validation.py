@@ -152,6 +152,15 @@ class RateLimiterCapacityTests(unittest.TestCase):
         self.assertIn("عدّلها إلى صيغة أضيق", SYSTEM_PROMPT)
         self.assertIn("لا تصطنع اعتراضاً", SYSTEM_PROMPT)
 
+    def test_system_prompt_requires_hidden_assumption_and_epistemic_tension_analysis(self):
+        from app import SYSTEM_PROMPT
+        self.assertIn("محرك كشف الافتراضات والتوترات المعرفية", SYSTEM_PROMPT)
+        self.assertIn("صريح يعلنه النص، أو ضمني", SYSTEM_PROMPT)
+        self.assertIn("ميّز التناقض المنطقي الحقيقي من تعدد الأصوات", SYSTEM_PROMPT)
+        self.assertIn("لا تصف كل ما لم يقله النص بأنه نقص", SYSTEM_PROMPT)
+        self.assertIn("إعادة بناء الرؤية", SYSTEM_PROMPT)
+
+
 
 
 if __name__ == "__main__":
