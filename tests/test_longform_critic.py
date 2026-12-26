@@ -313,9 +313,6 @@ class GeminiResponseTests(unittest.TestCase):
             critic._call_gemini("key", "gemini-test", "system", "prompt")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 
 class CreativeFingerprintPromptTests(unittest.TestCase):
@@ -336,3 +333,7 @@ class CreativeFingerprintPromptTests(unittest.TestCase):
         self.assertIn("ليس إثباتاً للجدة المطلقة", prompt)
         self.assertIn("لا تمنح درجات رقمية للأصالة", prompt)
 
+
+
+if __name__ == "__main__":
+    unittest.main()
