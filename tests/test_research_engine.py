@@ -511,6 +511,27 @@ class AcademicIndexTests(unittest.TestCase):
         self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer free-test-key")
         self.assertNotIn("api_key", get.call_args.kwargs["params"])
 
+    def test_scholarly_indexes_are_queried_concurrently(self):
+        import threading
+        from research_engine import _search_scholarly_index_metadata
+        both_started = threading.Barrier(2)
+
+        def crossref(query, rows=6):
+            both_started.wait(timeout=2)
+            return [{"source_provider": "crossref"}]
+
+        def openalex(query, rows=5):
+            both_started.wait(timeout=2)
+            return [{"source_provider": "openalex"}]
+
+        with patch("research_engine._search_crossref_sources", side_effect=crossref), patch(
+            "research_engine._search_openalex_sources", side_effect=openalex
+        ):
+            crossref_result, openalex_result = _search_scholarly_index_metadata("بحث أدبي")
+
+        self.assertEqual(crossref_result[0]["source_provider"], "crossref")
+        self.assertEqual(openalex_result[0]["source_provider"], "openalex")
+
     @patch.dict(os.environ, {"CROSSREF_MAILTO": "research@example.org"}, clear=False)
     @patch("research_engine.requests.get")
     def test_crossref_adds_contact_only_when_configured(self, get):
