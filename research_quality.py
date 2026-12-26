@@ -156,6 +156,20 @@ def rank_research_sources(query, sources):
         "تعريف", "ما معنى", "مفهوم", "مصطلح", "معجم", "قاموس",
         "definition", "meaning of", "concept of",
     ))
+    # Detect narrower literary research purposes so matching evidence rises
+    # without treating a keyword hit as proof of authority or correctness.
+    author_query = any(term in query_text for term in (
+        "سيره", "مسيره", "حياه", "اعماله", "مؤلفاته", "ببليوغرافيا المؤلف",
+        "biography", "bibliography of", "works by",
+    ))
+    movement_query = any(term in query_text for term in (
+        "حركه", "تيار", "مدرسه", "مذهب",
+        "literary movement", "literary school", "manifesto",
+    ))
+    translation_query = any(term in query_text for term in (
+        "ترجمه", "مترجم", "التلقي", "استقبال", "translation", "reception",
+    ))
+
     # Match evidence roles to the research task, not one universal hierarchy:
     # current reporting, bibliography, criticism, primary texts and definitions
     # require different evidence mixes.
@@ -185,9 +199,31 @@ def rank_research_sources(query, sources):
         except (TypeError, ValueError):
             relevance = 0.0
         priority = priority_order.get(item.get("evidence_priority", 99), 99)
-        indexed.append((index, item, readable, relevance, priority))
+        searchable = _normalise(" ".join((
+            str(item.get("title") or ""),
+            str(item.get("page_content") or item.get("content") or "")[:9000],
+            str(item.get("document_type") or ""),
+        )))
+        purpose_score = 0
+        if author_query:
+            purpose_score += sum(term in searchable for term in (
+                "سيره ذاتيه", "السيره", "حياه المؤلف", "مسيره ادبيه",
+                "اعماله", "مؤلفاته", "biography", "bibliography", "career",
+            ))
+        if movement_query:
+            purpose_score += sum(term in searchable for term in (
+                "حركه ادبيه", "تيار ادبي", "مدرسه ادبيه", "بيان ادبي",
+                "literary movement", "literary school", "manifesto", "historical context",
+            ))
+        if translation_query:
+            purpose_score += sum(term in searchable for term in (
+                "ترجمه", "المترجم", "التلقي", "استقبال", "translation",
+                "translator", "reception", "translated",
+            ))
+        indexed.append((index, item, readable, relevance, priority, purpose_score))
     indexed.sort(key=lambda row: (
         not row[2],
+        -row[5],
         row[4],
         -row[3],
         row[0],
