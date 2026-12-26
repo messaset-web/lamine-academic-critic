@@ -145,6 +145,14 @@ class RateLimiterCapacityTests(unittest.TestCase):
         self.assertIsNone(limiter.check("/api/grammar", "client-a", now=103))
         self.assertEqual(len(limiter._events[("/api/grammar", "client-a", 60)]), 2)
 
+    def test_system_prompt_requires_falsification_of_the_central_critical_thesis(self):
+        from app import SYSTEM_PROMPT
+        self.assertIn("محرك اختبار الأطروحة المضاد", SYSTEM_PROMPT)
+        self.assertIn("أقوى شاهد مضاد", SYSTEM_PROMPT)
+        self.assertIn("عدّلها إلى صيغة أضيق", SYSTEM_PROMPT)
+        self.assertIn("لا تصطنع اعتراضاً", SYSTEM_PROMPT)
+
+
 
 if __name__ == "__main__":
     unittest.main()
