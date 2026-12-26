@@ -80,6 +80,13 @@ class ApiInputValidationTests(unittest.TestCase):
         self.assertIn("القراءات الثلاث", prompt)
         self.assertNotIn("الوزن", prompt)
 
+    def test_system_prompt_requires_independent_post_academic_reading(self):
+        from app import SYSTEM_PROMPT
+        self.assertIn("طبقة النقد المستقل وما بعد القوالب المدرسية", SYSTEM_PROMPT)
+        self.assertIn("نقداً للنقد نفسه", SYSTEM_PROMPT)
+        self.assertIn("القراءة التي يفرضها النص", SYSTEM_PROMPT)
+        self.assertIn("لا تجعل المحاور العشرين سقفاً للقراءة", SYSTEM_PROMPT)
+
     def test_critique_rejects_non_object_json(self):
         response = self.client.post("/api/critique", json=["not", "an", "object"])
         self.assertEqual(response.status_code, 400)
