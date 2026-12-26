@@ -493,10 +493,15 @@ class AcademicIndexTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"OPENALEX_API_KEY": ""}, clear=False)
     @patch("research_engine.requests.get")
-    def test_openalex_is_skipped_without_configured_key(self, get):
+    def test_openalex_uses_public_free_access_without_configured_key(self, get):
         from research_engine import _search_openalex_sources
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"results": []}
+        get.return_value = response
         self.assertEqual(_search_openalex_sources("الفلسفة"), [])
-        get.assert_not_called()
+        self.assertNotIn("Authorization", get.call_args.kwargs["headers"])
+        self.assertNotIn("api_key", get.call_args.kwargs["params"])
 
     @patch.dict(os.environ, {"OPENALEX_API_KEY": "free-test-key"}, clear=False)
     @patch("research_engine.requests.get")
@@ -584,10 +589,13 @@ class LiteraryResearchTests(unittest.TestCase):
         # Integration tests must remain deterministic and must not call live scholarly indexes.
         crossref = patch("research_engine._search_crossref_sources", return_value=[])
         openalex = patch("research_engine._search_openalex_sources", return_value=[])
+        semantic_scholar = patch("research_engine._search_semantic_scholar_sources", return_value=[])
         crossref.start()
         openalex.start()
+        semantic_scholar.start()
         self.addCleanup(crossref.stop)
         self.addCleanup(openalex.stop)
+        self.addCleanup(semantic_scholar.stop)
 
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
