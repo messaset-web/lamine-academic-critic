@@ -337,7 +337,7 @@ class CreativeFingerprintPromptTests(unittest.TestCase):
 class ThesisFalsificationPromptTests(unittest.TestCase):
     def test_chunk_prompt_preserves_local_counterevidence(self):
         prompt = critic._chunk_prompt("رواية", "شامل", 1, 3, "نص")
-        self.assertIn("أقوى شاهد مضاد", prompt)
+        self.assertIn("أقوى شاهد قد يحدّ أو ينقض", prompt)
         self.assertIn("لا تنتقِ اعتراضاً ضعيفاً", prompt)
 
     def test_reduction_prompt_retains_counterevidence_and_scope_limits(self):
