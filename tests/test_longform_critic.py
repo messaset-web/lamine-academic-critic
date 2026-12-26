@@ -313,5 +313,27 @@ class GeminiResponseTests(unittest.TestCase):
             critic._call_gemini("key", "gemini-test", "system", "prompt")
 
 
+
+
+class CreativeFingerprintPromptTests(unittest.TestCase):
+    def test_chunk_prompt_collects_converging_specificity_clues(self):
+        prompt = critic._chunk_prompt("قصيدة", "شامل", 1, 2, "نص")
+        self.assertIn("مؤشرات الخصوصية النصية", prompt)
+        self.assertIn("لا تعلن التفرد من شاهد منفرد", prompt)
+
+    def test_reduction_preserves_familiar_vs_distinctive_combinations(self):
+        prompt = critic._reduce_prompt("قصيدة", "شامل", ["مذكرة"], 1, 1)
+        self.assertIn("مميزاً في طريقة تركيبه", prompt)
+        self.assertIn("لا تحوّل فرضية مبكرة إلى حكم ثابت", prompt)
+
+    def test_final_prompt_requires_evidence_based_relative_fingerprint_not_absolute_novelty(self):
+        prompt = critic.build_longform_final_prompt("رواية", "بحثي موسع", "خريطة")
+        self.assertIn("البصمة الإبداعية للنص", prompt)
+        self.assertIn("اختبار الاستبدال", prompt)
+        self.assertIn("ليس إثباتاً للجدة المطلقة", prompt)
+        self.assertIn("لا تمنح درجات رقمية للأصالة", prompt)
+
+
+
 if __name__ == "__main__":
     unittest.main()
