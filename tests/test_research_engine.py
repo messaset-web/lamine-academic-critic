@@ -400,7 +400,123 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertIn("primary", expanded)
         self.assertIn("philosophical", expanded)
 
+
+
+class AcademicIndexTests(unittest.TestCase):
+    def test_crossref_normalization_preserves_explicit_metadata_only(self):
+        from research_engine import _normalize_crossref_sources
+        result = _normalize_crossref_sources({"message": {"items": [{
+            "title": ["دراسة في السرد العربي"], "DOI": "10.1234/example.2026",
+            "URL": "https://doi.org/10.1234/example.2026",
+            "author": [{"given": "ليلى", "family": "باحث"}],
+            "published-print": {"date-parts": [[2024, 3]]},
+            "container-title": ["مجلة الدراسات الأدبية"], "publisher": "دار أكاديمية",
+            "volume": "12", "issue": "2", "page": "20-39", "type": "journal-article",
+        }]}})
+        self.assertEqual(len(result), 1)
+        item = result[0]
+        self.assertEqual(item["source_provider"], "crossref")
+        self.assertEqual(item["author"], "ليلى باحث")
+        self.assertEqual(item["published_date"], "2024")
+        self.assertEqual(item["journal"], "مجلة الدراسات الأدبية")
+        self.assertEqual(item["doi"], "10.1234/example.2026")
+        self.assertEqual(item["publisher"], "دار أكاديمية")
+        self.assertIn("لا يثبت التحكيم", item["source_type"])
+
+    def test_crossref_rejects_unsafe_and_duplicate_urls(self):
+        from research_engine import _normalize_crossref_sources
+        items = [
+            {"title": ["آمن"], "DOI": "10.1/a", "URL": "https://doi.org/10.1/a"},
+            {"title": ["مكرر"], "DOI": "10.1/a", "URL": "https://doi.org/10.1/a"},
+            {"title": ["غير آمن"], "URL": "http://publisher.example/paper"},
+        ]
+        result = _normalize_crossref_sources({"message": {"items": items}})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["title"], "آمن")
+
+    @patch("research_engine.requests.get")
+    def test_crossref_search_is_bounded_and_fail_soft(self, get):
+        from research_engine import _search_crossref_sources
+        response = Mock()
+        response.status_code = 503
+        response.json.return_value = {}
+        get.return_value = response
+        self.assertEqual(_search_crossref_sources("بحث أدبي", rows=99), [])
+        self.assertEqual(get.call_args.kwargs["params"]["rows"], 8)
+        self.assertEqual(get.call_args.kwargs["timeout"], 12)
+
+    @patch.dict(os.environ, {"OPENALEX_API_KEY": ""}, clear=False)
+    @patch("research_engine.requests.get")
+    def test_openalex_is_skipped_without_configured_key(self, get):
+        from research_engine import _search_openalex_sources
+        self.assertEqual(_search_openalex_sources("الفلسفة"), [])
+        get.assert_not_called()
+
+    @patch.dict(os.environ, {"OPENALEX_API_KEY": "free-test-key"}, clear=False)
+    @patch("research_engine.requests.get")
+    def test_openalex_uses_bearer_auth_and_bounded_search(self, get):
+        from research_engine import _search_openalex_sources
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"results": []}
+        get.return_value = response
+        self.assertEqual(_search_openalex_sources("الفلسفة", rows=99), [])
+        self.assertEqual(get.call_args.kwargs["params"]["per-page"], 5)
+        self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer free-test-key")
+        self.assertNotIn("api_key", get.call_args.kwargs["params"])
+
+    @patch.dict(os.environ, {"CROSSREF_MAILTO": "research@example.org"}, clear=False)
+    @patch("research_engine.requests.get")
+    def test_crossref_adds_contact_only_when_configured(self, get):
+        from research_engine import _search_crossref_sources
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"message": {"items": []}}
+        get.return_value = response
+        self.assertEqual(_search_crossref_sources("بحث أدبي"), [])
+        self.assertEqual(get.call_args.kwargs["params"]["mailto"], "research@example.org")
+
+    def test_merge_deduplicates_sources_by_canonical_url(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "نتيجة ويب", "url": "https://doi.org/10.1234/a", "content": "مقتطف"}],
+            [{"title": "نتيجة فهرسة", "url": "https://doi.org/10.1234/a", "doi": "10.1234/a"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["title"], "نتيجة ويب")
+        self.assertEqual(merged[0]["doi"], "10.1234/a")
+
+    def test_unmatched_index_record_is_not_added_as_unverified_candidate(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "مصدر ويب مقروء لاحقاً", "url": "https://publisher.example/a"}],
+            [{"title": "دراسة أخرى", "url": "https://doi.org/10.9999/b", "doi": "10.9999/b"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["title"], "مصدر ويب مقروء لاحقاً")
+
+    def test_index_metadata_matches_by_normalized_title(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "دراسة في الأدب العربي", "url": "https://publisher.example/a"}],
+            [{"title": "دراسة في الأدب العربي", "url": "https://doi.org/10.1234/a",
+              "doi": "10.1234/a", "journal": "مجلة النقد"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["doi"], "10.1234/a")
+        self.assertEqual(merged[0]["journal"], "مجلة النقد")
+
+
 class LiteraryResearchTests(unittest.TestCase):
+    def setUp(self):
+        # Integration tests must remain deterministic and must not call live scholarly indexes.
+        crossref = patch("research_engine._search_crossref_sources", return_value=[])
+        openalex = patch("research_engine._search_openalex_sources", return_value=[])
+        crossref.start()
+        openalex.start()
+        self.addCleanup(crossref.stop)
+        self.addCleanup(openalex.stop)
+
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
     def test_searches_with_tavily_then_uses_gemini_for_analysis(self, post):
