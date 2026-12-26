@@ -8,6 +8,7 @@ import time
 import threading
 import copy
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from collections import OrderedDict
@@ -740,6 +741,26 @@ def _search_openalex_sources(query, rows=5):
         return []
 
 
+def _search_scholarly_index_metadata(query):
+    """Query optional scholarly indexes concurrently; each provider remains fail-soft."""
+    results = {"crossref": [], "openalex": []}
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="research-index") as executor:
+        futures = {
+            "crossref": executor.submit(_search_crossref_sources, query, rows=6),
+            "openalex": executor.submit(_search_openalex_sources, query, rows=5),
+        }
+        for provider, future in futures.items():
+            try:
+                value = future.result()
+                results[provider] = value if isinstance(value, list) else []
+            except Exception as exc:
+                logger.warning(
+                    "literary_research_index_failure provider=%s error=%s",
+                    provider, type(exc).__name__,
+                )
+    return results["crossref"], results["openalex"]
+
+
 def _merge_research_sources(primary_sources, *index_groups):
     """Enrich existing web candidates from indexes; never add unverified URLs to page recovery."""
     merged = [dict(source) for source in primary_sources if isinstance(source, dict)]
@@ -1408,8 +1429,7 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
 
     tavily_sources = _normalize_tavily_sources(search_payload)
     expanded_query = _expand_literary_search_query(query)
-    crossref_sources = _search_crossref_sources(expanded_query, rows=6)
-    openalex_sources = _search_openalex_sources(expanded_query, rows=5)
+    crossref_sources, openalex_sources = _search_scholarly_index_metadata(expanded_query)
     sources = _merge_research_sources(tavily_sources, crossref_sources, openalex_sources)
     sources = _rank_sources_by_relevance(query, sources)
     sources = _diversify_sources_by_domain(sources, max_per_domain=2)
