@@ -323,7 +323,7 @@ class CreativeFingerprintPromptTests(unittest.TestCase):
 
     def test_reduction_preserves_familiar_vs_distinctive_combinations(self):
         prompt = critic._reduce_prompt("قصيدة", "شامل", ["مذكرة"], 1, 1)
-        self.assertIn("طريقة تركيبه الخاصة", prompt)
+        self.assertIn("مميزاً في طريقة تركيبه", prompt)
         self.assertIn("لا تحوّل فرضية مبكرة إلى حكم ثابت", prompt)
 
     def test_final_prompt_requires_evidence_based_relative_fingerprint_not_absolute_novelty(self):
