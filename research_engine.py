@@ -699,7 +699,7 @@ def _search_crossref_sources(query, rows=6):
                 "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0 (https://lamine-academic-critic.onrender.com)",
                 "Accept": "application/json",
             },
-            timeout=12,
+            timeout=3,
             allow_redirects=False,
         ))
         if response.status_code >= 400:
@@ -728,7 +728,7 @@ def _search_openalex_sources(query, rows=5):
                 "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0",
                 "Authorization": "Bearer " + api_key,
             },
-            timeout=12,
+            timeout=3,
             allow_redirects=False,
         ))
         if response.status_code >= 400:
