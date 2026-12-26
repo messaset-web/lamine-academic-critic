@@ -450,8 +450,9 @@ def audit_report_axis_depth(report_text):
     for position, (line_index, title) in enumerate(headings):
         end = headings[position + 1][0] if position + 1 < len(headings) else len(report_lines)
         body = report_lines[line_index + 1:end]
-        normalized_body = [_normalize_report_heading(line) for line in body]
-        joined = "\n".join(normalized_body)
+        # Preserve trailing colons: heading normalization intentionally strips
+        # punctuation, but these colons distinguish explicit field labels.
+        joined = "\n".join(re.sub(r"[*_]", "", line).strip() for line in body)
         if any(marker in joined for marker in ("لا ينطبق", "غير منطبق")):
             sections.append((title, "غير منطبق"))
             continue
