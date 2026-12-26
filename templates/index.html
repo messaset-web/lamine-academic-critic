@@ -28,7 +28,7 @@
   <section id="quickAccessPanel" class="quick-access-panel hidden" aria-label="الوصول السريع" aria-hidden="true">
     <div class="quick-access-inner">
       <label for="quickAccessInput">ابحث عن أداة أو مهمة أو موضوع</label>
-      <input id="quickAccessInput" type="search" autocomplete="off" placeholder="مثال: نقد قصيدة، بحث عن رواية، إعراب، تنسيق كتاب...">
+      <input id="quickAccessInput" type="search" autocomplete="off">
       
       <div id="quickAccessResults" class="quick-access-results" role="listbox" aria-label="نتائج الوصول السريع"></div>
     </div>
@@ -48,12 +48,12 @@
       <label for="depth">مستوى التفصيل</label>
       <select id="depth"><option>شامل</option><option>مكثف</option><option>بحثي موسع</option></select>
       <label for="literaryText">النص المراد نقده</label>
-      <textarea id="literaryText" placeholder="ألصق النص هنا كما كتبه صاحبه. لا حاجة إلى شرح مسبق أو تبرير..."></textarea>
+      <textarea id="literaryText"></textarea>
       <div class="file-upload-row"><input id="documentFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="chooseDocument" class="secondary" type="button">اختر كتاباً (DOCX أو PDF)</button><span id="fileStatus" class="hint" aria-live="polite">Word أو PDF · حتى 20 ميغابايت · لا يقرأ النص داخل الصور</span></div>
       <div class="actions"><button id="analyze">ابدأ التشريح النقدي <b>←</b></button></div>
       <div id="error" class="error" role="alert"></div>
     </section>
-    <section id="loading" class="loading hidden"><div class="spinner"></div><div><strong>تُفحص طبقات النص...</strong><p>تُبنى القراءات الثلاث ثم تُوازن قبل الحكم.</p></div></section>
+    <section id="loading" class="loading hidden"><div class="spinner"></div><div><strong>تُفحص طبقات النص...</strong></div></section>
     <section id="resultSection" class="result-section hidden">
       <div class="result-title"><div><span class="number">02 / التقرير</span><h2>محضر القراءة النقدية</h2></div><div class="report-actions"><button id="copy" class="secondary" type="button">نسخ التقرير</button></div></div>
       <section id="poetResult" class="tool-card hidden" aria-live="polite"></section>
@@ -69,7 +69,7 @@
     </div>
     <form id="researchForm" class="research-form">
       <label for="researchQuery">موضوع البحث</label>
-      <textarea id="researchQuery" rows="3" maxlength="1200" placeholder="اكتب موضوعك..."></textarea>
+      <textarea id="researchQuery" rows="3" maxlength="1200"></textarea>
       <details class="quiet-advanced"><summary>إعدادات البحث</summary>
         <label for="researchDepth">عمق البحث</label>
         <select id="researchDepth" class="research-depth">
@@ -82,7 +82,7 @@
       </div>
     </form>
     <section id="researchLoading" class="research-loading hidden" aria-live="polite">
-      <div class="spinner"></div><div><strong>يجري البحث في المصادر...</strong><p>تُفحص حداثة المعلومات وتُجمع الإحالات قبل عرض النتيجة.</p></div>
+      <div class="spinner"></div><div><strong>يجري البحث في المصادر...</strong></div>
     </section>
     <div id="researchError" class="error" role="alert"></div>
     <section id="researchResult" class="research-result hidden" aria-live="polite">
@@ -103,10 +103,10 @@
         <section class="tool-card">
           <span class="tool-kicker">المعجم العربي الذكي</span>
           <label for="dictionaryWord">الكلمة</label>
-          <input id="dictionaryWord" type="text" maxlength="100" placeholder="مثال: استعار">
+          <input id="dictionaryWord" type="text" maxlength="100">
           <details class="quiet-advanced"><summary>إضافة سياق للكلمة</summary>
             <label for="dictionaryContext">السياق (اختياري)</label>
-            <textarea id="dictionaryContext" class="tool-context" maxlength="2000" placeholder="الجملة أو البيت الذي وردت فيه الكلمة..."></textarea>
+            <textarea id="dictionaryContext" class="tool-context" maxlength="2000"></textarea>
           </details>
           <button id="dictionaryButton" type="button">اشرح الكلمة</button>
           
@@ -121,7 +121,7 @@
         <section class="tool-card">
           <span class="tool-kicker">المُعرِب النحوي الذكي</span>
           <label for="grammarText">الجملة أو النص</label>
-          <textarea id="grammarText" class="tool-grammar" maxlength="10000" placeholder="أدخل الجملة أو المقطع المراد إعرابه..."></textarea>
+          <textarea id="grammarText" class="tool-grammar" maxlength="10000"></textarea>
           <button id="grammarButton" type="button">ابدأ الإعراب والمراجعة</button>
           <div id="grammarResult" class="tool-result" aria-live="polite"></div>
         </section>
@@ -163,17 +163,17 @@
 <section class="book-studio" id="bookStudio" aria-labelledby="bookStudioTitle">
  <div class="book-studio-heading"><span class="number">05 / استوديو الكتب</span><h2 id="bookStudioTitle">استوديو تنسيق الكتب</h2></div>
  <div class="book-steps"><button type="button" class="book-step active" data-book-step="1" aria-label="العودة إلى المخطوط">١ · المخطوط</button><button type="button" class="book-step" data-book-step="2" aria-label="العودة إلى بيانات الكتاب">٢ · بيانات الكتاب</button><button type="button" class="book-step" data-book-step="3" aria-label="العودة إلى التصميم">٣ · التصميم</button><span class="book-step" data-book-step="4">٤ · المعاينة والإخراج</span></div>
- <section class="book-stage" data-book-panel="1"><h3>أولاً: أضف العمل الكتابي</h3><div class="book-quick-title"><label for="bookTitle">عنوان الكتاب *</label><input id="bookTitle" maxlength="180" placeholder="اكتب عنوان الكتاب هنا"></div><label for="bookManuscript">نص الكتاب</label><textarea id="bookManuscript" class="book-manuscript" placeholder="ضع هنا نص الكتاب كاملاً...&#10;&#10;ضع # قبل عنوان الفصل لتمييزه."></textarea><div class="book-upload-row"><input id="bookFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="bookChooseFile" class="secondary" type="button">استيراد Word أو PDF</button><span id="bookFileStatus" class="book-help">حتى 20 ميغابايت. ملفات PDF المصورة لاستخراج النص تحتاج OCR.</span><div class="book-count-row"><span id="bookCharCount" class="book-count">0 حرف</span><span id="bookWordCount" class="book-word-count">٠ كلمة</span></div></div><button id="bookQuickPreview" class="book-quick-button" type="button">معاينة سريعة بالإعدادات الجاهزة ←</button></section>
+ <section class="book-stage" data-book-panel="1"><h3>أولاً: أضف العمل الكتابي</h3><div class="book-quick-title"><label for="bookTitle">عنوان الكتاب *</label><input id="bookTitle" maxlength="180"></div><label for="bookManuscript">نص الكتاب</label><textarea id="bookManuscript" class="book-manuscript"></textarea><div class="book-upload-row"><input id="bookFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="bookChooseFile" class="secondary" type="button">استيراد Word أو PDF</button><span id="bookFileStatus" class="book-help">حتى 20 ميغابايت. ملفات PDF المصورة لاستخراج النص تحتاج OCR.</span><div class="book-count-row"><span id="bookCharCount" class="book-count">0 حرف</span><span id="bookWordCount" class="book-word-count">٠ كلمة</span></div></div><button id="bookQuickPreview" class="book-quick-button" type="button">معاينة سريعة بالإعدادات الجاهزة ←</button></section>
  <section class="book-stage hidden" data-book-panel="2"><h3>ثانياً: بيانات الكتاب</h3><details class="quiet-advanced book-metadata-options"><summary>بيانات إضافية للكتاب</summary><div class="book-fields">
- <div><label for="bookAuthor">اسم المؤلف</label><input id="bookAuthor" maxlength="120" placeholder="اسم المؤلف"></div>
- <div><label for="bookSubtitle">عنوان فرعي</label><input id="bookSubtitle" maxlength="180" placeholder="اختياري"></div><div><label for="bookPublisher">دار النشر</label><input id="bookPublisher" maxlength="120" placeholder="اختياري"></div>
- <div><label for="bookYear">سنة الإصدار</label><input id="bookYear" inputmode="numeric" maxlength="4" placeholder="اختياري"></div><div><label for="bookGenre">طبيعة العمل</label><select id="bookGenre"><option>كتاب أدبي</option><option>مجموعة شعرية</option><option>رواية</option><option>مجموعة قصصية</option><option>دراسة نقدية</option><option>كتاب فكري أو فلسفي</option><option>مقالات</option><option>مذكرات</option><option>أخرى</option></select></div></div>
- <label for="bookDedication">الإهداء (اختياري)</label><textarea id="bookDedication" class="book-short-text"></textarea><label for="bookIntro">مقدمة أو كلمة افتتاحية (اختياري)</label><textarea id="bookIntro" class="book-short-text"></textarea><label for="bookBackBlurb">نبذة الغلاف الخلفي (اختياري · من كتابة المؤلف)</label><textarea id="bookBackBlurb" class="book-short-text" maxlength="1800" placeholder="نبذة موجزة عن الكتاب"></textarea></details>
+ <div><label for="bookAuthor">اسم المؤلف</label><input id="bookAuthor" maxlength="120"></div>
+ <div><label for="bookSubtitle">عنوان فرعي (اختياري)</label><input id="bookSubtitle" maxlength="180"></div><div><label for="bookPublisher">دار النشر (اختياري)</label><input id="bookPublisher" maxlength="120"></div>
+ <div><label for="bookYear">سنة الإصدار (اختياري)</label><input id="bookYear" inputmode="numeric" maxlength="4"></div><div><label for="bookGenre">طبيعة العمل</label><select id="bookGenre"><option>كتاب أدبي</option><option>مجموعة شعرية</option><option>رواية</option><option>مجموعة قصصية</option><option>دراسة نقدية</option><option>كتاب فكري أو فلسفي</option><option>مقالات</option><option>مذكرات</option><option>أخرى</option></select></div></div>
+ <label for="bookDedication">الإهداء (اختياري)</label><textarea id="bookDedication" class="book-short-text"></textarea><label for="bookIntro">مقدمة أو كلمة افتتاحية (اختياري)</label><textarea id="bookIntro" class="book-short-text"></textarea><label for="bookBackBlurb">نبذة الغلاف الخلفي (اختياري · من كتابة المؤلف)</label><textarea id="bookBackBlurb" class="book-short-text" maxlength="1800"></textarea></details>
 <div class="book-cover-art-workflow">
 <h4>غلاف فني أصلي</h4>
 
 <label for="bookArtBrief">الفكرة التي تريد أن يوحي بها الغلاف</label>
-<textarea id="bookArtBrief" class="book-short-text" maxlength="1200" placeholder="ما الإحساس أو السؤال أو الرمز الذي تريد أن يتركه الغلاف؟"></textarea>
+<textarea id="bookArtBrief" class="book-short-text" maxlength="1200"></textarea>
 <label for="bookArtDirection">موضع عنوان الكتاب على الصورة</label>
 <select id="bookArtDirection"><option value="top">أعلى الغلاف</option><option value="bottom">أسفل الغلاف</option></select>
 <div class="book-cover-actions"><button id="bookArtCopyPrompt" class="secondary" type="button">نسخ وصف توليد الغلاف</button><button id="bookArtOpenChatGPT" class="secondary" type="button">فتح ChatGPT</button></div>
@@ -195,13 +195,13 @@
 <div><label for="bookNumbering">ترقيم الصفحات</label><select id="bookNumbering"><option value="roman">تمهيد روماني ثم المتن بالأرقام</option><option value="all">ترقيم متصل من البداية</option><option value="arabic">ترقيم المتن فقط</option><option value="none">دون أرقام</option></select></div>
 <label class="book-option-check"><input id="bookToc" type="checkbox" checked> فهرس محتويات تلقائي مع أرقام الصفحات</label>
 <label class="book-option-check"><input id="bookRunningHeader" type="checkbox" checked> ترويسة بعنوان الكتاب والفصل</label>
-</div></details><p class="book-help">يمكنك ترك الخيارات كما هي؛ يتعرّف الاستوديو تلقائياً على عناوين الفصول الشائعة.</p></section>
- <section class="book-stage hidden" data-book-panel="4"><h3>رابعاً: معاينة الكتاب وإخراجه</h3><p class="book-help">المعاينة تقريبية. عند الإخراج اختر «حفظ بصيغة PDF» من نافذة الطباعة، أو اختر طابعتك.</p><div class="book-preview-actions"><button type="button" class="secondary" data-book-return="1">تعديل المخطوط</button><button type="button" class="secondary" data-book-return="2">تعديل بيانات الكتاب</button><button type="button" class="secondary" data-book-return="3">تعديل التصميم</button></div><div class="book-preview-wrap"><div id="bookPreview" class="book-preview"></div></div><p id="bookExportNote" class="book-help">المخطوط يبقى في جهازك أثناء التنسيق.</p><button id="bookPrint" class="book-print-button" type="button">إخراج الكتاب · PDF أو طباعة</button></section>
- <div class="book-navigation"><button id="bookBack" class="secondary" type="button" disabled>السابق</button><span id="bookStepStatus" class="book-help">المرحلة ١ من ٤</span><button id="bookNext" type="button">التالي ←</button></div><p id="bookError" class="error" role="alert"></p>
+</div></details></section>
+ <section class="book-stage hidden" data-book-panel="4"><h3>رابعاً: معاينة الكتاب وإخراجه</h3><div class="book-preview-actions"><button type="button" class="secondary" data-book-return="1">تعديل المخطوط</button><button type="button" class="secondary" data-book-return="2">تعديل بيانات الكتاب</button><button type="button" class="secondary" data-book-return="3">تعديل التصميم</button></div><div class="book-preview-wrap"><div id="bookPreview" class="book-preview"></div></div><button id="bookPrint" class="book-print-button" type="button">إخراج الكتاب · PDF أو طباعة</button><p id="bookExportNote" class="book-help" aria-live="polite"></p></section>
+ <div class="book-navigation"><button id="bookBack" class="secondary" type="button" disabled>السابق</button><span id="bookStepStatus" class="book-help" aria-live="polite">١ / ٤</span><button id="bookNext" type="button">التالي ←</button></div><p id="bookError" class="error" role="alert"></p>
 </section>
   </main>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=45"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=46"></script>
   <script src="{{ url_for('static', filename='book-studio.js') }}?v=17"></script>
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>

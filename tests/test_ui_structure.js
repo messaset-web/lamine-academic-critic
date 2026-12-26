@@ -78,3 +78,20 @@ for (const field of visibleFields) {
 
 assert.ok(app.includes("research-source-details"), "source bibliographic metadata must be collapsible");
 assert.ok(app.includes("research-source-summary"), "source cards must show a concise verification summary");
+
+// Keep the interface quiet: remove repeated placeholders from named form fields.
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="literaryText")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: literaryText");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="researchQuery")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: researchQuery");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="dictionaryWord")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: dictionaryWord");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="dictionaryContext")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: dictionaryContext");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="grammarText")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: grammarText");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookTitle")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookTitle");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookManuscript")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookManuscript");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookSubtitle")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookSubtitle");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookPublisher")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookPublisher");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookYear")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookYear");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookBackBlurb")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookBackBlurb");
+assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookArtBrief")[^>]*\bplaceholder=/.test(html), "field must not repeat its label: bookArtBrief");
+assert.ok(!html.includes("تُبنى القراءات الثلاث ثم تُوازن قبل الحكم"), "remove explanatory loading microcopy");
+assert.ok(!html.includes("تُفحص حداثة المعلومات وتُجمع الإحالات"), "remove explanatory search loading microcopy");
+assert.ok(!/<input\\b(?=[^>]*\\bid="bookAuthor")[^>]*\\bplaceholder=/.test(html), "author field must not repeat its label");
