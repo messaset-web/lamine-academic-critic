@@ -25,6 +25,36 @@ class ApiInputValidationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertFalse(post.call_args.kwargs["allow_redirects"])
 
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"})
+    @patch("app.analyze_long_work", return_value=None)
+    @patch("app.requests.post")
+    def test_critique_appends_final_quote_audit(self, post, _longform):
+        from unittest.mock import Mock
+        provider_response = Mock(status_code=200)
+        provider_response.json.return_value = {
+            "steps": [{
+                "type": "model_output",
+                "content": [{
+                    "type": "text",
+                    "text": "يستند التحليل إلى «شاهد مطابق» ويذكر «عنوان غير موجود»."
+                }],
+            }]
+        }
+        post.return_value = provider_response
+        response = self.client.post(
+            "/api/critique",
+            json={
+                "text": "هذا نص اختباري يحتوي على «شاهد مطابق» ضمن عباراته.",
+                "kind": "تحديد النوع تلقائياً",
+                "depth": "شامل",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        report = response.get_json()["report"]
+        self.assertIn("فحص الشواهد الحرفية", report)
+        self.assertIn("مقاطع مطابقة حرفياً: 1", report)
+        self.assertIn("مقاطع لم تطابق النص حرفياً: 1", report)
+
     def test_critique_rejects_non_object_json(self):
         response = self.client.post("/api/critique", json=["not", "an", "object"])
         self.assertEqual(response.status_code, 400)
