@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=53">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=54">
 </head>
 <body>
   <header class="topbar">
@@ -39,7 +39,6 @@
       
       <p class="eyebrow">مختبر القراءة والتحليل · الجزائر</p>
       <h1>النصّ أمام محاكمة<br><em>المعنى والصنعة.</em></h1>
-      <p class="intro">قراءة أكاديمية صارمة، وتأويل إبداعي منضبط، واعتراض نقدي لا يجامل ولا يتعسّف.</p>
       <div class="principles"><span>لا مجاملة</span><i></i><span>لا أحكام بلا شواهد</span><i></i><span>النص أولاً</span></div>
     </section>
     <section class="panel" id="literaryWorkspace" aria-labelledby="literaryWorkspaceTitle">
@@ -62,11 +61,79 @@
       <p class="disclaimer">هذا تقرير تحليلي مولّد آلياً؛ تُراجع أحكامه وشواهده، ولا يُعامل التقييم الرقمي بوصفه حقيقة قياسية مطلقة.</p>
     </section>
 
+  <section class="research-lab" id="researchLab" aria-labelledby="researchLabTitle">
+    <div class="research-heading">
+      <span class="number">02 / البحث</span>
+      <h2 id="researchLabTitle">المرصد الأدبي والفكري</h2>
+
+    </div>
+    <form id="researchForm" class="research-form">
+      <label for="researchQuery">موضوع البحث</label>
+      <textarea id="researchQuery" rows="3" maxlength="1200" placeholder="اكتب موضوعك..."></textarea>
+      <details class="quiet-advanced"><summary>إعدادات البحث</summary>
+        <label for="researchDepth">عمق البحث</label>
+        <select id="researchDepth" class="research-depth">
+          <option value="balanced" selected>متوازن</option><option value="deep">موسّع</option>
+        </select>
+      </details>
+      <div class="research-actions">
+        
+        <button id="researchButton" type="submit">ابدأ البحث المعرفي <b>←</b></button>
+      </div>
+    </form>
+    <section id="researchLoading" class="research-loading hidden" aria-live="polite">
+      <div class="spinner"></div><div><strong>يجري البحث في المصادر...</strong><p>تُفحص حداثة المعلومات وتُجمع الإحالات قبل عرض النتيجة.</p></div>
+    </section>
+    <div id="researchError" class="error" role="alert"></div>
+    <section id="researchResult" class="research-result hidden" aria-live="polite">
+      <div class="research-result-head"><h3>نتيجة البحث</h3><button id="copyResearch" class="secondary" type="button">نسخ النتيجة</button></div>
+      <p id="researchMeta" class="research-meta" aria-live="polite"></p>
+      <article id="researchAnswer" class="report"></article>
+      <div id="researchSources" class="research-sources"></div>
+      <p id="researchQueries" class="research-query-note"></p>
+    </section>
+  </section>
+
+
+    <section class="language-tools" id="languageTools" aria-labelledby="languageToolsTitle">
+      <div class="section-head">
+        <div><span class="number">03 / أدوات اللغة</span><h2 id="languageToolsTitle">أدوات اللغة العربية</h2></div>
+      </div>
+      <div class="tool-grid">
+        <section class="tool-card">
+          <span class="tool-kicker">المعجم العربي الذكي</span>
+          <label for="dictionaryWord">الكلمة</label>
+          <input id="dictionaryWord" type="text" maxlength="100" placeholder="مثال: استعار">
+          <details class="quiet-advanced"><summary>إضافة سياق للكلمة</summary>
+            <label for="dictionaryContext">السياق (اختياري)</label>
+            <textarea id="dictionaryContext" class="tool-context" maxlength="2000" placeholder="الجملة أو البيت الذي وردت فيه الكلمة..."></textarea>
+          </details>
+          <button id="dictionaryButton" type="button">اشرح الكلمة</button>
+          
+          <div id="dictionaryResult" class="tool-result" aria-live="polite"></div>
+          <div class="dictionary-text-tools">
+            <h4>معجم مفردات النص المقدَّم</h4>
+            
+            <button id="dictionaryTextButton" class="secondary" type="button">استخرج المفردات الصعبة واشرحها</button>
+            <div id="dictionaryTextResult" class="tool-result" aria-live="polite"></div>
+          </div>
+        </section>
+        <section class="tool-card">
+          <span class="tool-kicker">المُعرِب النحوي الذكي</span>
+          <label for="grammarText">الجملة أو النص</label>
+          <textarea id="grammarText" class="tool-grammar" maxlength="10000" placeholder="أدخل الجملة أو المقطع المراد إعرابه..."></textarea>
+          <button id="grammarButton" type="button">ابدأ الإعراب والمراجعة</button>
+          <div id="grammarResult" class="tool-result" aria-live="polite"></div>
+        </section>
+      </div>
+      
+    </section>
+
+
     <section class="arabic-library arabic-learning-home" id="arabicLibrary" aria-label="مكتبة علوم اللغة العربية">
       <header class="arabic-library-heading">
-        <span class="number">03 / مكتبة الدروس</span>
+        <span class="number">05 / مكتبة الدروس</span>
         <h3>مكتبة علوم اللغة العربية</h3>
-        <p>منهج تعليمي منظم؛ اختر النحو أو الصرف أو أحد علوم اللغة، ثم افتح الدرس واقرأ شرحه وتطبيقاته في المساحة نفسها.</p>
       </header>
       <div class="arabic-library-track">
         <section class="arabic-library-discipline" aria-labelledby="nahwLibraryTitle">
@@ -92,77 +159,9 @@
 
 
 
-  <section class="research-lab" id="researchLab" aria-labelledby="researchLabTitle">
-    <div class="research-heading">
-      <span class="number">04 / البحث والمعرفة الحية</span>
-      <h2 id="researchLabTitle">المرصد الأدبي والفكري</h2>
-
-    </div>
-    <form id="researchForm" class="research-form">
-      <label for="researchQuery">ما الذي تريد البحث عنه؟</label>
-      <textarea id="researchQuery" rows="3" maxlength="1200" placeholder="مثال: أحدث الروايات الجزائرية الصادرة هذا العام، مع أسماء دور النشر وتواريخ الإصدار..."></textarea>
-      <details class="quiet-advanced"><summary>إعدادات البحث</summary>
-        <label for="researchDepth">عمق البحث</label>
-        <select id="researchDepth" class="research-depth">
-          <option value="balanced" selected>متوازن</option><option value="deep">موسّع</option>
-        </select>
-      </details>
-      <div class="research-actions">
-        
-        <button id="researchButton" type="submit">ابدأ البحث المعرفي <b>←</b></button>
-      </div>
-    </form>
-    <section id="researchLoading" class="research-loading hidden" aria-live="polite">
-      <div class="spinner"></div><div><strong>يجري البحث في المصادر...</strong><p>تُفحص حداثة المعلومات وتُجمع الإحالات قبل عرض النتيجة.</p></div>
-    </section>
-    <div id="researchError" class="error" role="alert"></div>
-    <section id="researchResult" class="research-result hidden" aria-live="polite">
-      <div class="research-result-head"><h3>نتيجة البحث</h3><button id="copyResearch" class="secondary" type="button">نسخ النتيجة</button></div>
-      <p id="researchMeta" class="research-meta" aria-live="polite"></p>
-      <article id="researchAnswer" class="report"></article>
-      <div id="researchSources" class="research-sources"></div>
-      <p id="researchQueries" class="research-query-note"></p>
-    </section>
-  </section>
-
-    <section class="language-tools" id="languageTools" aria-labelledby="languageToolsTitle">
-      <div class="section-head">
-        <div><span class="number">05 / المختبر اللغوي</span><h2 id="languageToolsTitle">أدوات اللغة العربية</h2></div>
-      </div>
-      <div class="tool-grid">
-        <section class="tool-card">
-          <span class="tool-kicker">المعجم العربي الذكي</span>
-          <h3>افهم الكلمة من جذورها وسياقها</h3>
-          <label for="dictionaryWord">الكلمة</label>
-          <input id="dictionaryWord" type="text" maxlength="100" placeholder="مثال: استعار">
-          <details class="quiet-advanced"><summary>إضافة سياق للكلمة</summary>
-            <label for="dictionaryContext">السياق (اختياري)</label>
-            <textarea id="dictionaryContext" class="tool-context" maxlength="2000" placeholder="الجملة أو البيت الذي وردت فيه الكلمة..."></textarea>
-          </details>
-          <button id="dictionaryButton" type="button">اشرح الكلمة</button>
-          
-          <div id="dictionaryResult" class="tool-result" aria-live="polite"></div>
-          <div class="dictionary-text-tools">
-            <h4>معجم مفردات النص المقدَّم</h4>
-            
-            <button id="dictionaryTextButton" class="secondary" type="button">استخرج المفردات الصعبة واشرحها</button>
-            <div id="dictionaryTextResult" class="tool-result" aria-live="polite"></div>
-          </div>
-        </section>
-        <section class="tool-card">
-          <span class="tool-kicker">المُعرِب النحوي الذكي</span>
-          <h3>إعراب تفصيلي مع مراجعة ثانية</h3>
-          <label for="grammarText">الجملة أو النص</label>
-          <textarea id="grammarText" class="tool-grammar" maxlength="10000" placeholder="أدخل الجملة أو المقطع المراد إعرابه..."></textarea>
-          <button id="grammarButton" type="button">ابدأ الإعراب والمراجعة</button>
-          <div id="grammarResult" class="tool-result" aria-live="polite"></div>
-        </section>
-      </div>
-      
-    </section>
 
 <section class="book-studio" id="bookStudio" aria-labelledby="bookStudioTitle">
- <div class="book-studio-heading"><span class="number">06 / صناعة الكتب</span><h2 id="bookStudioTitle">استوديو تنسيق الكتب</h2><p>حوّل مخطوطك إلى كتاب منسق، وعاين صفحاته قبل حفظه PDF أو طباعته.</p></div>
+ <div class="book-studio-heading"><span class="number">06 / استوديو الكتب</span><h2 id="bookStudioTitle">استوديو تنسيق الكتب</h2></div>
  <div class="book-steps"><button type="button" class="book-step active" data-book-step="1" aria-label="العودة إلى المخطوط">١ · المخطوط</button><button type="button" class="book-step" data-book-step="2" aria-label="العودة إلى بيانات الكتاب">٢ · بيانات الكتاب</button><button type="button" class="book-step" data-book-step="3" aria-label="العودة إلى التصميم">٣ · التصميم</button><span class="book-step" data-book-step="4">٤ · المعاينة والإخراج</span></div>
  <section class="book-stage" data-book-panel="1"><h3>أولاً: أضف العمل الكتابي</h3><div class="book-quick-title"><label for="bookTitle">عنوان الكتاب *</label><input id="bookTitle" maxlength="180" placeholder="اكتب عنوان الكتاب هنا"></div><label for="bookManuscript">نص الكتاب</label><textarea id="bookManuscript" class="book-manuscript" placeholder="ضع هنا نص الكتاب كاملاً...&#10;&#10;ضع # قبل عنوان الفصل لتمييزه."></textarea><div class="book-upload-row"><input id="bookFile" type="file" accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button id="bookChooseFile" class="secondary" type="button">استيراد Word أو PDF</button><span id="bookFileStatus" class="book-help">حتى 20 ميغابايت. ملفات PDF المصورة لاستخراج النص تحتاج OCR.</span><div class="book-count-row"><span id="bookCharCount" class="book-count">0 حرف</span><span id="bookWordCount" class="book-word-count">٠ كلمة</span></div></div><button id="bookQuickPreview" class="book-quick-button" type="button">معاينة سريعة بالإعدادات الجاهزة ←</button></section>
  <section class="book-stage hidden" data-book-panel="2"><h3>ثانياً: بيانات الكتاب</h3><details class="quiet-advanced book-metadata-options"><summary>بيانات إضافية للكتاب</summary><div class="book-fields">
@@ -202,7 +201,7 @@
 </section>
   </main>
   <footer><span class="footer-brand">LAMINE ACADEMIC CRITIC</span><span>—</span> لمين مساسط · القراءة في خدمة النص</footer>
-  <script src="{{ url_for('static', filename='app.js') }}?v=43"></script>
+  <script src="{{ url_for('static', filename='app.js') }}?v=44"></script>
   <script src="{{ url_for('static', filename='book-studio.js') }}?v=17"></script>
   <script src="{{ url_for('static', filename='ui-sounds.js') }}?v=1"></script>
   <script>
