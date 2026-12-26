@@ -648,10 +648,16 @@ class LiteraryResearchTests(unittest.TestCase):
 
         self.assertEqual(result["research_depth"], "deep")
         self.assertEqual(len(result["search_queries"]), 2)
-        self.assertEqual(post.call_args_list[0].kwargs["json"]["search_depth"], "advanced")
-        self.assertEqual(post.call_args_list[0].kwargs["json"]["max_results"], 10)
-        self.assertEqual(post.call_args_list[1].kwargs["json"]["search_depth"], "advanced")
-        self.assertEqual(post.call_args_list[1].kwargs["json"]["max_results"], 6)
+        search_calls = [
+            call for call in post.call_args_list
+            if call.args and call.args[0] == "https://api.tavily.com/search"
+        ]
+        self.assertEqual(len(search_calls), 2)
+        self.assertTrue(all(call.kwargs["json"]["search_depth"] == "advanced" for call in search_calls))
+        self.assertEqual(
+            sorted(call.kwargs["json"]["max_results"] for call in search_calls),
+            [6, 10],
+        )
 
 
     @patch("research_engine.time.sleep")
