@@ -733,24 +733,53 @@ def _search_openalex_sources(query, rows=5):
         return []
 
 
-def _merge_research_sources(*groups):
-    merged, positions = [], {}
-    for group in groups:
-        for source in group if isinstance(group, list) else []:
-            if not isinstance(source, dict):
+def _merge_research_sources(primary_sources, *index_groups):
+    """Enrich existing web candidates from indexes; never add unverified URLs to page recovery."""
+    merged = [dict(source) for source in primary_sources if isinstance(source, dict)]
+    lookup = {}
+    for index, source in enumerate(merged):
+        keys = _research_source_match_keys(source)
+        for key in keys:
+            lookup.setdefault(key, index)
+
+    for group in index_groups:
+        for indexed in group if isinstance(group, list) else []:
+            if not isinstance(indexed, dict):
                 continue
-            identity = _source_identity_url(source.get("url"))
-            if not identity:
+            matches = {
+                lookup[key] for key in _research_source_match_keys(indexed)
+                if key in lookup
+            }
+            if not matches:
                 continue
-            if identity not in positions:
-                positions[identity] = len(merged)
-                merged.append(dict(source))
-                continue
-            existing = merged[positions[identity]]
-            for key, value in source.items():
-                if value not in (None, "") and existing.get(key) in (None, ""):
-                    existing[key] = value
+            target = merged[min(matches)]
+            for key, value in indexed.items():
+                if key in {"title", "url", "domain", "content", "source_type", "source_provider"}:
+                    continue
+                if value not in (None, "", [], {}) and target.get(key) in (None, "", [], {}):
+                    target[key] = value
+            providers = set(target.get("index_providers") or [])
+            provider = indexed.get("source_provider")
+            if provider:
+                providers.add(str(provider))
+            if providers:
+                target["index_providers"] = sorted(providers)
     return merged
+
+
+def _research_source_match_keys(source):
+    keys = set()
+    doi = str(source.get("doi") or "").strip().lower()
+    doi = doi.removeprefix("https://doi.org/").removeprefix("http://doi.org/")
+    if doi:
+        keys.add("doi:" + doi)
+    identity = _source_identity_url(source.get("url"))
+    if identity:
+        keys.add("url:" + identity)
+    title = _normalize_research_text(source.get("title") or "")
+    if title:
+        keys.add("title:" + title)
+    return keys
 
 
 def _normalize_research_text(value):
@@ -1466,3 +1495,4 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     }
     _store_cached_result(cache_key, result)
     return result
+
