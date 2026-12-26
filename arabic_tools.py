@@ -1,5 +1,8 @@
 import os
 import re
+import time
+import threading
+from collections import OrderedDict
 from urllib.parse import quote
 
 import requests
@@ -143,8 +146,26 @@ def _grammar_context_checks(text):
 
     return "ضوابط تحقق صرفية ونحوية مرتبطة بالنص:\n- " + "\n- ".join(checks)
 
+# Reuse verified dictionary entries to reduce repeated external requests.
+# The cache is process-local and intentionally bounded for Render Free instances.
+_WIKTIONARY_CACHE_TTL = 6 * 60 * 60
+_WIKTIONARY_CACHE_LIMIT = 256
+_WIKTIONARY_CACHE = OrderedDict()
+_WIKTIONARY_CACHE_LOCK = threading.RLock()
+
+
 def _lookup_wiktionary(term):
     """Return an exact Arabic Wiktionary entry when one is available."""
+    cache_key = _normalize_arabic(term)
+    if cache_key:
+        with _WIKTIONARY_CACHE_LOCK:
+            cached = _WIKTIONARY_CACHE.get(cache_key)
+            if cached:
+                created, entry = cached
+                if time.time() - created <= _WIKTIONARY_CACHE_TTL:
+                    _WIKTIONARY_CACHE.move_to_end(cache_key)
+                    return dict(entry)
+                _WIKTIONARY_CACHE.pop(cache_key, None)
     try:
         search = reject_redirect(requests.get(
             WIKTIONARY_API,
@@ -191,11 +212,18 @@ def _lookup_wiktionary(term):
         extract = (page.get("extract") or "").strip()
         if not extract:
             return None
-        return {
+        entry = {
             "title": title,
             "extract": extract[:6500],
             "url": "https://ar.wiktionary.org/wiki/" + quote(title.replace(" ", "_"))
         }
+        if cache_key:
+            with _WIKTIONARY_CACHE_LOCK:
+                _WIKTIONARY_CACHE[cache_key] = (time.time(), dict(entry))
+                _WIKTIONARY_CACHE.move_to_end(cache_key)
+                while len(_WIKTIONARY_CACHE) > _WIKTIONARY_CACHE_LIMIT:
+                    _WIKTIONARY_CACHE.popitem(last=False)
+        return entry
     except (requests.RequestException, ValueError, TypeError):
         return None
 

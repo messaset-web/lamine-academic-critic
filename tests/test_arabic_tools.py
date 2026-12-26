@@ -32,6 +32,28 @@ class ArabicToolsTests(unittest.TestCase):
         self.assertIsNone(arabic_tools._lookup_wiktionary("لفظة"))
         self.assertFalse(get.call_args.kwargs["allow_redirects"])
 
+    @patch("arabic_tools.requests.get")
+    def test_wiktionary_reuses_cached_verified_entries(self, get):
+        from unittest.mock import Mock
+        arabic_tools._WIKTIONARY_CACHE.clear()
+        search = Mock(status_code=200)
+        search.json.return_value = {
+            "query": {"search": [{"title": "استعار"}]}
+        }
+        page = Mock(status_code=200)
+        page.json.return_value = {
+            "query": {"pages": {"1": {"extract": "مادة معجمية موثقة."}}}
+        }
+        get.side_effect = [search, page]
+
+        first = arabic_tools._lookup_wiktionary("استعار")
+        second = arabic_tools._lookup_wiktionary("استعار")
+
+        self.assertEqual(first, second)
+        self.assertEqual(first["extract"], "مادة معجمية موثقة.")
+        self.assertEqual(get.call_count, 2)
+        arabic_tools._WIKTIONARY_CACHE.clear()
+
     def test_dictionary_requires_a_word(self):
         response = self.client.post("/api/dictionary", json={"word": " "})
         self.assertEqual(response.status_code, 400)
