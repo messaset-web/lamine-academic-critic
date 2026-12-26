@@ -553,6 +553,242 @@ def _normalize_tavily_sources(payload):
     return sources
 
 
+
+CROSSREF_SEARCH_URL = "https://api.crossref.org/works"
+OPENALEX_SEARCH_URL = "https://api.openalex.org/works"
+
+
+def _first_text(value, limit=500):
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    return str(value or "").strip()[:limit]
+
+
+def _bibliographic_year(record):
+    for field in ("published-print", "published-online", "issued", "created"):
+        date_parts = (record.get(field) or {}).get("date-parts") or []
+        if date_parts and date_parts[0]:
+            try:
+                year = int(date_parts[0][0])
+                if 1000 <= year <= 3000:
+                    return str(year)
+            except (TypeError, ValueError, IndexError):
+                pass
+    return ""
+
+
+def _normalize_crossref_sources(payload):
+    if not isinstance(payload, dict):
+        return []
+    message = payload.get("message")
+    items = message.get("items") if isinstance(message, dict) else None
+    if not isinstance(items, list):
+        return []
+    sources, seen = [], set()
+    for record in items:
+        if not isinstance(record, dict):
+            continue
+        title = _first_text(record.get("title"), 240)
+        doi = str(record.get("DOI") or "").strip()
+        url = _safe_https_url(record.get("URL"))
+        if not url and doi:
+            url = _safe_https_url("https://doi.org/" + doi)
+        identity = _source_identity_url(url)
+        if not title or not identity or identity in seen:
+            continue
+        seen.add(identity)
+        names = []
+        authors = record.get("author") or []
+        for author in authors[:8] if isinstance(authors, list) else []:
+            if isinstance(author, dict):
+                name = " ".join(str(author.get(k) or "").strip() for k in ("given", "family")).strip()
+                if name:
+                    names.append(name)
+        journal = _first_text(record.get("container-title"), 240)
+        publisher = str(record.get("publisher") or "").strip()[:240]
+        year = _bibliographic_year(record)
+        host = (urlsplit(url).hostname or "").lower()
+        domain = host[4:] if host.startswith("www.") else host
+        content = "؛ ".join(v for v in (
+            "سجل فهرسة ببليوغرافي من Crossref",
+            "الدورية: " + journal if journal else "",
+            "الناشر: " + publisher if publisher else "",
+            "السنة: " + year if year else "",
+            "DOI: " + doi if doi else "",
+        ) if v)
+        source = {
+            "title": title, "url": url, "domain": domain[:180],
+            "author": "، ".join(names)[:240],
+            "source_type": "فهرس ببليوغرافي Crossref؛ لا يثبت التحكيم العلمي",
+            "content": content, "published_date": year, "doi": doi,
+            "isbn": _first_text(record.get("ISBN"), 80), "publisher": publisher,
+            "journal": journal, "volume": str(record.get("volume") or "")[:80],
+            "issue": str(record.get("issue") or "")[:80],
+            "pages": str(record.get("page") or "")[:80], "institution": "",
+            "source_provider": "crossref",
+        }
+        source.update(_extract_bibliographic_metadata(source))
+        sources.append(source)
+    return sources
+
+
+def _normalize_openalex_sources(payload):
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        return []
+    sources, seen = [], set()
+    for record in payload["results"]:
+        if not isinstance(record, dict):
+            continue
+        title = str(record.get("title") or "").strip()[:240]
+        doi = str(record.get("doi") or "").strip()
+        location = record.get("primary_location") or {}
+        raw_url = (location.get("landing_page_url") if isinstance(location, dict) else "") or doi
+        url = _safe_https_url(raw_url)
+        if not url and doi.startswith("https://doi.org/"):
+            url = _safe_https_url(doi)
+        identity = _source_identity_url(url)
+        if not title or not identity or identity in seen:
+            continue
+        seen.add(identity)
+        names = []
+        authorships = record.get("authorships") or []
+        for item in authorships[:8] if isinstance(authorships, list) else []:
+            author = item.get("author") if isinstance(item, dict) else {}
+            name = str((author or {}).get("display_name") or "").strip()
+            if name:
+                names.append(name)
+        primary_source = location.get("source") if isinstance(location, dict) else {}
+        journal = str((primary_source or {}).get("display_name") or "").strip()[:240]
+        year = str(record.get("publication_year") or "")
+        host = (urlsplit(url).hostname or "").lower()
+        domain = host[4:] if host.startswith("www.") else host
+        content = "؛ ".join(v for v in (
+            "سجل فهرسة بحثية من OpenAlex",
+            "الدورية أو الوعاء: " + journal if journal else "",
+            "السنة: " + year if year else "",
+            "DOI: " + doi if doi else "",
+        ) if v)
+        source = {
+            "title": title, "url": url, "domain": domain[:180],
+            "author": "، ".join(names)[:240],
+            "source_type": "فهرس بحثي OpenAlex؛ لا يثبت التحكيم العلمي",
+            "content": content, "published_date": year, "doi": doi,
+            "isbn": "", "publisher": "", "journal": journal,
+            "volume": "", "issue": "", "pages": "", "institution": "",
+            "source_provider": "openalex",
+        }
+        source.update(_extract_bibliographic_metadata(source))
+        sources.append(source)
+    return sources
+
+
+def _search_crossref_sources(query, rows=6):
+    try:
+        params = {
+            "query.bibliographic": str(query or "")[:500],
+            "rows": max(1, min(int(rows), 8)),
+            "select": "DOI,title,author,published-print,published-online,issued,created,container-title,publisher,type,volume,issue,page,URL,ISBN",
+        }
+        contact = os.getenv("CROSSREF_MAILTO", "").strip()
+        if contact:
+            params["mailto"] = contact
+        response = reject_redirect(requests.get(
+            CROSSREF_SEARCH_URL,
+            params=params,
+            headers={
+                "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0 (https://lamine-academic-critic.onrender.com)",
+                "Accept": "application/json",
+            },
+            timeout=12,
+            allow_redirects=False,
+        ))
+        if response.status_code >= 400:
+            logger.warning("literary_research_index_failure provider=crossref status=%s", response.status_code)
+            return []
+        return _normalize_crossref_sources(response.json())
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        logger.warning("literary_research_index_failure provider=crossref error=%s", type(exc).__name__)
+        return []
+
+
+def _search_openalex_sources(query, rows=5):
+    api_key = os.getenv("OPENALEX_API_KEY", "").strip()
+    if not api_key:
+        return []
+    try:
+        response = reject_redirect(requests.get(
+            OPENALEX_SEARCH_URL,
+            params={
+                "search": str(query or "")[:500],
+                "per-page": max(1, min(int(rows), 5)),
+                "select": "id,doi,title,publication_year,authorships,primary_location",
+            },
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "LAMINE-ACADEMIC-CRITIC/1.0",
+                "Authorization": "Bearer " + api_key,
+            },
+            timeout=12,
+            allow_redirects=False,
+        ))
+        if response.status_code >= 400:
+            logger.warning("literary_research_index_failure provider=openalex status=%s", response.status_code)
+            return []
+        return _normalize_openalex_sources(response.json())
+    except (requests.RequestException, ValueError, TypeError) as exc:
+        logger.warning("literary_research_index_failure provider=openalex error=%s", type(exc).__name__)
+        return []
+
+
+def _merge_research_sources(primary_sources, *index_groups):
+    """Enrich existing web candidates from indexes; never add unverified URLs to page recovery."""
+    merged = [dict(source) for source in primary_sources if isinstance(source, dict)]
+    lookup = {}
+    for index, source in enumerate(merged):
+        keys = _research_source_match_keys(source)
+        for key in keys:
+            lookup.setdefault(key, index)
+
+    for group in index_groups:
+        for indexed in group if isinstance(group, list) else []:
+            if not isinstance(indexed, dict):
+                continue
+            matches = {
+                lookup[key] for key in _research_source_match_keys(indexed)
+                if key in lookup
+            }
+            if not matches:
+                continue
+            target = merged[min(matches)]
+            for key, value in indexed.items():
+                if key in {"title", "url", "domain", "content", "source_type", "source_provider"}:
+                    continue
+                if value not in (None, "", [], {}) and target.get(key) in (None, "", [], {}):
+                    target[key] = value
+            providers = set(target.get("index_providers") or [])
+            provider = indexed.get("source_provider")
+            if provider:
+                providers.add(str(provider))
+            if providers:
+                target["index_providers"] = sorted(providers)
+    return merged
+
+
+def _research_source_match_keys(source):
+    keys = set()
+    doi = str(source.get("doi") or "").strip().lower()
+    doi = doi.removeprefix("https://doi.org/").removeprefix("http://doi.org/")
+    if doi:
+        keys.add("doi:" + doi)
+    identity = _source_identity_url(source.get("url"))
+    if identity:
+        keys.add("url:" + identity)
+    title = _normalize_research_text(source.get("title") or "")
+    if title:
+        keys.add("title:" + title)
+    return keys
+
+
 def _normalize_research_text(value):
     """Apply one consistent Unicode and Arabic normalization path to queries and sources."""
     value = unicodedata.normalize("NFKC", str(value or "")).casefold()
@@ -1138,7 +1374,11 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
 
     search_payload = {"results": raw_results}
 
-    sources = _normalize_tavily_sources(search_payload)
+    tavily_sources = _normalize_tavily_sources(search_payload)
+    expanded_query = _expand_literary_search_query(query)
+    crossref_sources = _search_crossref_sources(expanded_query, rows=6)
+    openalex_sources = _search_openalex_sources(expanded_query, rows=5)
+    sources = _merge_research_sources(tavily_sources, crossref_sources, openalex_sources)
     sources = _rank_sources_by_relevance(query, sources)
     sources = _diversify_sources_by_domain(sources, max_per_domain=2)
     if not sources:
@@ -1262,3 +1502,5 @@ def run_literary_research(query, api_key, model=None, depth="balanced"):
     }
     _store_cached_result(cache_key, result)
     return result
+
+
