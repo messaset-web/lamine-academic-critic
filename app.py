@@ -1,7 +1,7 @@
 import os
 import time
 import requests
-from flask import Flask, render_template, request, jsonify, send_from_directory
+from flask import Flask, render_template, request, jsonify, send_from_directory, make_response
 from arabic_tools import arabic_tools_bp
 from poet_identification import poet_identification_bp
 from http_safety import reject_redirect
@@ -10,6 +10,7 @@ from document_ingest import extract_document, DocumentExtractionError, MAX_UPLOA
 from research_engine import run_literary_research, LiteraryResearchError
 from self_monitor import start_self_monitor, get_monitor_status
 from comparison_engine import compare_texts, ComparisonError
+from visit_counter import increment_visit_count, get_visit_count
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
@@ -356,7 +357,16 @@ SYSTEM_PROMPT = r"""
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    is_new_visit = not request.cookies.get("lamine_visit_seen")
+    if is_new_visit:
+        increment_visit_count()
+    response = make_response(render_template("index.html", visit_count=get_visit_count()))
+    if is_new_visit:
+        response.set_cookie(
+            "lamine_visit_seen", "1", max_age=1800, httponly=True,
+            secure=request.is_secure, samesite="Lax", path="/"
+        )
+    return response
 
 @app.get("/robots.txt")
 def robots_txt():
