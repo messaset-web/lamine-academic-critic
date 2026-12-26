@@ -1076,3 +1076,15 @@ html{scroll-behavior:smooth}
   html{scroll-behavior:auto}
   .section-arrival{animation:none}
 }
+
+
+/* Mobile quick access: visible search affordance, compact results, safe anchor offsets. */
+main [id], .research-lab[id] { scroll-margin-top: 88px; }
+.quick-access-trigger { min-width: 44px; }
+@media (max-width: 620px) {
+  .quick-access-trigger { font-size: 0 !important; min-width: 44px; width: 44px; justify-content: center; padding: 6px; }
+  .quick-access-trigger::before { content: "⌕"; font-size: 25px; line-height: 1; color: #f4d99d; }
+  .quick-access-result small { display: none; }
+  .quick-access-result { min-height: 44px; padding: 9px 11px; }
+  .quick-access-inner input { min-height: 46px; }
+}
