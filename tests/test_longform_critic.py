@@ -372,6 +372,27 @@ class CreativeFingerprintPromptTests(unittest.TestCase):
         self.assertIn("لا تمنح درجات رقمية للأصالة", prompt)
 
 
+class ArgumentTraceabilityPromptTests(unittest.TestCase):
+    def test_chunk_prompt_captures_warrant_scope_and_counterevidence(self):
+        prompt = critic._chunk_prompt("رواية", "شامل", 1, 3, "نص")
+        self.assertIn("سلسلة الاستدلال", prompt)
+        self.assertIn("المعيار الذي يربطه بالحكم", prompt)
+        self.assertIn("أوسع من دليله", prompt)
+
+    def test_reduction_preserves_cross_axis_conflicts_and_reasoning_links(self):
+        prompt = critic._reduce_prompt("رواية", "شامل", ["مذكرة"], 1, 2)
+        self.assertIn("سلاسل الاستدلال للأحكام الجوهرية", prompt)
+        self.assertIn("الأحكام المتقاربة أو المتعارضة بين المحاور", prompt)
+        self.assertIn("اختلاف الوظيفة أو الزمن أو المنظور", prompt)
+
+    def test_final_prompt_audits_evidence_to_claim_links_without_forced_contradictions(self):
+        prompt = critic.build_longform_final_prompt("رواية", "بحثي موسع", "خريطة")
+        self.assertIn("سلسلة الاستدلال واتساق الأحكام", prompt)
+        self.assertIn("ما يثبت الحكم من شاهد ينسجم معه فحسب", prompt)
+        self.assertIn("لا تنتج قائمة آلية بكل اختلاف", prompt)
+        self.assertIn("لا تمنح درجات رقمية لقوة الاستدلال", prompt)
+
+
 class ThesisFalsificationPromptTests(unittest.TestCase):
     def test_chunk_prompt_preserves_local_counterevidence(self):
         prompt = critic._chunk_prompt("رواية", "شامل", 1, 3, "نص")
