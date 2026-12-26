@@ -443,7 +443,7 @@ class AcademicIndexTests(unittest.TestCase):
         get.return_value = response
         self.assertEqual(_search_crossref_sources("بحث أدبي", rows=99), [])
         self.assertEqual(get.call_args.kwargs["params"]["rows"], 8)
-        self.assertEqual(get.call_args.kwargs["timeout"], 12)
+        self.assertEqual(get.call_args.kwargs["timeout"], 3)
 
     @patch.dict(os.environ, {"OPENALEX_API_KEY": ""}, clear=False)
     @patch("research_engine.requests.get")
