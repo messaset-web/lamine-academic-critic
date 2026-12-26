@@ -493,10 +493,15 @@ class AcademicIndexTests(unittest.TestCase):
 
     @patch.dict(os.environ, {"OPENALEX_API_KEY": ""}, clear=False)
     @patch("research_engine.requests.get")
-    def test_openalex_is_skipped_without_configured_key(self, get):
+    def test_openalex_uses_public_free_access_without_configured_key(self, get):
         from research_engine import _search_openalex_sources
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {"results": []}
+        get.return_value = response
         self.assertEqual(_search_openalex_sources("الفلسفة"), [])
-        get.assert_not_called()
+        self.assertNotIn("Authorization", get.call_args.kwargs["headers"])
+        self.assertNotIn("api_key", get.call_args.kwargs["params"])
 
     @patch.dict(os.environ, {"OPENALEX_API_KEY": "free-test-key"}, clear=False)
     @patch("research_engine.requests.get")
@@ -514,23 +519,28 @@ class AcademicIndexTests(unittest.TestCase):
     def test_scholarly_indexes_are_queried_concurrently(self):
         import threading
         from research_engine import _search_scholarly_index_metadata
-        both_started = threading.Barrier(2)
+        all_started = threading.Barrier(3)
 
         def crossref(query, rows=6):
-            both_started.wait(timeout=2)
+            all_started.wait(timeout=2)
             return [{"source_provider": "crossref"}]
 
         def openalex(query, rows=5):
-            both_started.wait(timeout=2)
+            all_started.wait(timeout=2)
             return [{"source_provider": "openalex"}]
+
+        def semantic_scholar(query, rows=6):
+            all_started.wait(timeout=2)
+            return [{"source_provider": "semantic_scholar"}]
 
         with patch("research_engine._search_crossref_sources", side_effect=crossref), patch(
             "research_engine._search_openalex_sources", side_effect=openalex
-        ):
-            crossref_result, openalex_result = _search_scholarly_index_metadata("بحث أدبي")
+        ), patch("research_engine._search_semantic_scholar_sources", side_effect=semantic_scholar):
+            crossref_result, openalex_result, semantic_result = _search_scholarly_index_metadata("بحث أدبي")
 
         self.assertEqual(crossref_result[0]["source_provider"], "crossref")
         self.assertEqual(openalex_result[0]["source_provider"], "openalex")
+        self.assertEqual(semantic_result[0]["source_provider"], "semantic_scholar")
 
     @patch.dict(os.environ, {"CROSSREF_MAILTO": "research@example.org"}, clear=False)
     @patch("research_engine.requests.get")
@@ -579,10 +589,13 @@ class LiteraryResearchTests(unittest.TestCase):
         # Integration tests must remain deterministic and must not call live scholarly indexes.
         crossref = patch("research_engine._search_crossref_sources", return_value=[])
         openalex = patch("research_engine._search_openalex_sources", return_value=[])
+        semantic_scholar = patch("research_engine._search_semantic_scholar_sources", return_value=[])
         crossref.start()
         openalex.start()
+        semantic_scholar.start()
         self.addCleanup(crossref.stop)
         self.addCleanup(openalex.stop)
+        self.addCleanup(semantic_scholar.stop)
 
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")

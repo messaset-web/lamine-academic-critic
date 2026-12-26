@@ -3,6 +3,7 @@
 The application never fetches arbitrary publisher URLs itself. Tavily performs extraction,
 which avoids turning the app server into an open URL-fetching/SSRF endpoint.
 """
+import os
 import re
 import ipaddress
 from difflib import SequenceMatcher
@@ -142,10 +143,55 @@ def _extract_pages(urls, api_key):
     return extracted
 
 
+def _extract_pages_firecrawl(urls):
+    """Use Firecrawl only as a bounded, optional extraction fallback."""
+    api_key = os.getenv("FIRECRAWL_API_KEY", "").strip()
+    if not api_key:
+        return {}
+    urls = list(dict.fromkeys(url for url in (_safe_source_url(item) for item in urls) if url))[:8]
+    extracted = {}
+    for url in urls:
+        try:
+            response = reject_redirect(requests.post(
+                "https://api.firecrawl.dev/v2/scrape",
+                headers={"Authorization": "Bearer " + api_key, "Content-Type": "application/json"},
+                json={"url": url, "formats": ["markdown"], "onlyMainContent": True},
+                timeout=15,
+                allow_redirects=False,
+            ))
+            if response.status_code >= 400:
+                continue
+            payload = response.json()
+            data = payload.get("data") if isinstance(payload, dict) else None
+            content = data.get("markdown") if isinstance(data, dict) else ""
+            if isinstance(content, str) and len(content.strip()) >= 120:
+                extracted[_url_key(url)] = content.strip()[:7000]
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
+            continue
+    return extracted
+
+
 def enrich_sources_with_recovery(sources, api_key):
     """Attach readable page content; try at most two exact-title alternatives."""
     enriched = [dict(source) for source in sources]
-    original_pages = _extract_pages([item.get("url") for item in enriched], api_key)
+    source_urls = [item.get("url") for item in enriched]
+    tavily_extract_failed = False
+    try:
+        original_pages = _extract_pages(source_urls, api_key)
+    except SourceRecoveryError:
+        tavily_extract_failed = True
+        original_pages = _extract_pages_firecrawl(source_urls)
+        if not original_pages:
+            raise
+    firecrawl_originals = set(original_pages) if tavily_extract_failed else set()
+    if not tavily_extract_failed:
+        missing_urls = [
+            item.get("url") for item in enriched
+            if _url_key(item.get("url")) not in original_pages
+        ]
+        fallback_pages = _extract_pages_firecrawl(missing_urls)
+        firecrawl_originals = set(fallback_pages)
+        original_pages.update(fallback_pages)
 
     failed = []
     for source in enriched:
@@ -153,6 +199,7 @@ def enrich_sources_with_recovery(sources, api_key):
         if page:
             source["page_content"] = page
             source["page_status"] = "accessible"
+            source["page_provider"] = "firecrawl" if _url_key(source.get("url")) in firecrawl_originals else "tavily"
             source["alternate_url"] = ""
         else:
             source["page_content"] = ""
@@ -218,7 +265,7 @@ def enrich_sources_with_recovery(sources, api_key):
     # Keep the recovery budget capped at three title searches. Independent
     # lookups run concurrently; executor.map preserves input order for stable
     # ranking and citation numbering. Validation and extraction remain unchanged.
-    recovery_sources = failed[:3]
+    recovery_sources = [] if tavily_extract_failed else failed[:3]
     if len(recovery_sources) > 1:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=len(recovery_sources)) as executor:
@@ -226,7 +273,10 @@ def enrich_sources_with_recovery(sources, api_key):
     else:
         candidates = [candidate for candidate in (find_candidate(source) for source in recovery_sources) if candidate]
 
-    alternate_pages = _extract_pages([item["url"] for item in candidates], api_key)
+    try:
+        alternate_pages = _extract_pages([item["url"] for item in candidates], api_key)
+    except SourceRecoveryError:
+        alternate_pages = _extract_pages_firecrawl([item["url"] for item in candidates])
     for candidate in candidates:
         page = alternate_pages.get(_url_key(candidate["url"]))
         if not page or not _content_supports_title(candidate["source"].get("title"), page):
@@ -239,7 +289,12 @@ def enrich_sources_with_recovery(sources, api_key):
 
     for source in enriched:
         if source["page_status"] == "accessible":
-            source["verification_note"] = "أمكن فتح محتوى الصفحة الأصلية عبر خدمة استخراج المصادر."
+            provider = source.get("page_provider", "tavily")
+            source["verification_note"] = (
+                "أمكن فتح محتوى الصفحة الأصلية عبر Firecrawl كخدمة استخراج احتياطية."
+                if provider == "firecrawl"
+                else "أمكن فتح محتوى الصفحة الأصلية عبر خدمة استخراج المصادر."
+            )
         elif source["page_status"] == "recovered_alternative":
             source["verification_note"] = "تعذر استخراج الأصل؛ عُثر على صفحة بديلة ذات عنوان شديد التقارب، وظهرت مصطلحات العنوان في محتواها. هذا تطابق نصي أولي وليس إثباتاً ببليوغرافياً مستقلاً."
         else:
