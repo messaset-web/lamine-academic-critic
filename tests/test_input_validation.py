@@ -152,6 +152,13 @@ class RateLimiterCapacityTests(unittest.TestCase):
         self.assertIn("عدّلها إلى صيغة أضيق", SYSTEM_PROMPT)
         self.assertIn("لا تصطنع اعتراضاً", SYSTEM_PROMPT)
 
+    def test_system_prompt_requires_claim_evidence_warrant_and_cross_axis_consistency(self):
+        from app import SYSTEM_PROMPT
+        self.assertIn("اختبار سلسلة الاستدلال والاتساق بين المحاور", SYSTEM_PROMPT)
+        self.assertIn("هل يثبت الشاهد هذا الحكم، أم ينسجم معه فقط؟", SYSTEM_PROMPT)
+        self.assertIn("لا تعتبر اختلاف الأوصاف تناقضاً تلقائياً", SYSTEM_PROMPT)
+        self.assertIn("اتساق الأحكام وقوة الاستدلال", SYSTEM_PROMPT)
+
     def test_system_prompt_requires_hidden_assumption_and_epistemic_tension_analysis(self):
         from app import SYSTEM_PROMPT
         self.assertIn("محرك كشف الافتراضات والتوترات المعرفية", SYSTEM_PROMPT)
