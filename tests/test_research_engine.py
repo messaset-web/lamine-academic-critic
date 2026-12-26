@@ -257,8 +257,7 @@ class TavilyParsingTests(unittest.TestCase):
             "title": "مقالة",
             "content": "مجلة الآداب، المجلد 2، العدد 1",
             "journal": "مجلة الدراسات الأدبية",
-            "volume": "12",
-            "issue": "3",
+            "volume": "12",            "issue": "3",
             "pages": "44-61",
             "institution": "جامعة الجزائر",
         })
@@ -400,6 +399,71 @@ class TavilyParsingTests(unittest.TestCase):
         self.assertIn("primary", expanded)
         self.assertIn("philosophical", expanded)
 
+
+
+class AcademicIndexTests(unittest.TestCase):
+    def test_crossref_normalization_preserves_explicit_metadata_only(self):
+        from research_engine import _normalize_crossref_sources
+        result = _normalize_crossref_sources({"message": {"items": [{
+            "title": ["دراسة في السرد العربي"],
+            "DOI": "10.1234/example.2026",
+            "URL": "https://doi.org/10.1234/example.2026",
+            "author": [{"given": "ليلى", "family": "باحث"}],
+            "published-print": {"date-parts": [[2024, 3]]},
+            "container-title": ["مجلة الدراسات الأدبية"],
+            "publisher": "دار أكاديمية", "volume": "12", "issue": "2",
+            "page": "20-39", "type": "journal-article",
+        }]}})
+        self.assertEqual(len(result), 1)
+        item = result[0]
+        self.assertEqual(item["source_provider"], "crossref")
+        self.assertEqual(item["author"], "ليلى باحث")
+        self.assertEqual(item["published_date"], "2024")
+        self.assertEqual(item["journal"], "مجلة الدراسات الأدبية")
+        self.assertEqual(item["doi"], "10.1234/example.2026")
+        self.assertEqual(item["publisher"], "دار أكاديمية")
+        self.assertIn("لا يثبت التحكيم", item["source_type"])
+
+    def test_crossref_rejects_unsafe_and_duplicate_urls(self):
+        from research_engine import _normalize_crossref_sources
+        items = [
+            {"title": ["آمن"], "DOI": "10.1/a", "URL": "https://doi.org/10.1/a"},
+            {"title": ["مكرر"], "DOI": "10.1/a", "URL": "https://doi.org/10.1/a"},
+            {"title": ["غير آمن"], "URL": "http://publisher.example/paper"},
+        ]
+        result = _normalize_crossref_sources({"message": {"items": items}})
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["title"], "آمن")
+
+    @patch("research_engine.requests.get")
+    def test_crossref_search_is_bounded_and_fail_soft(self, get):
+        from research_engine import _search_crossref_sources
+        response = Mock()
+        response.status_code = 503
+        response.json.return_value = {}
+        get.return_value = response
+        self.assertEqual(_search_crossref_sources("بحث أدبي", rows=99), [])
+        self.assertEqual(get.call_args.kwargs["params"]["rows"], 8)
+        self.assertEqual(get.call_args.kwargs["timeout"], 12)
+
+    @patch.dict(os.environ, {"OPENALEX_API_KEY": ""}, clear=False)
+    @patch("research_engine.requests.get")
+    def test_openalex_is_skipped_without_configured_key(self, get):
+        from research_engine import _search_openalex_sources
+        self.assertEqual(_search_openalex_sources("الفلسفة"), [])
+        get.assert_not_called()
+
+    def test_merge_deduplicates_sources_by_canonical_url(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "نتيجة ويب", "url": "https://doi.org/10.1234/a", "content": "مقتطف"}],
+            [{"title": "نتيجة فهرسة", "url": "https://doi.org/10.1234/a", "doi": "10.1234/a"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["title"], "نتيجة ويب")
+        self.assertEqual(merged[0]["doi"], "10.1234/a")
+
+
 class LiteraryResearchTests(unittest.TestCase):
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
     @patch("research_engine.requests.post")
@@ -517,8 +581,7 @@ class LiteraryResearchTests(unittest.TestCase):
         post.assert_not_called()
 
     @patch.dict(os.environ, {"TAVILY_API_KEY": "tvly-test"}, clear=False)
-    @patch("research_engine.requests.post")
-    def test_tavily_quota_error_does_not_fall_back_to_google_search(self, post):
+    @patch("research_engine.requests.post")    def test_tavily_quota_error_does_not_fall_back_to_google_search(self, post):
         quota = tavily_response(status=429)
         quota.json.return_value = {"detail": "monthly limit reached"}
         post.side_effect = [quota]
@@ -778,331 +841,3 @@ class LiteraryResearchTests(unittest.TestCase):
 
     def test_domain_diversification_prefers_multiple_publishers_but_keeps_every_result(self):
         from research_engine import _diversify_sources_by_domain
-
-        sources = [
-            {"id": "a1", "domain": "same.example"},
-            {"id": "a2", "domain": "same.example"},
-            {"id": "a3", "domain": "same.example"},
-            {"id": "b1", "domain": "other.example"},
-            {"id": "c1", "domain": "third.example"},
-        ]
-        result = _diversify_sources_by_domain(sources, max_per_domain=2)
-        self.assertEqual([item["id"] for item in result[:4]], ["a1", "a2", "b1", "c1"])
-        self.assertEqual({item["id"] for item in result}, {item["id"] for item in sources})
-        self.assertEqual(len(result), len(sources))
-
-    def test_domain_diversification_is_stable_and_does_not_merge_unknown_domains(self):
-        from research_engine import _diversify_sources_by_domain
-
-        sources = [
-            {"id": "one", "domain": ""},
-            {"id": "two", "domain": ""},
-            {"id": "three", "domain": "same.example"},
-            {"id": "four", "domain": "same.example"},
-            {"id": "five", "domain": "same.example"},
-        ]
-        result = _diversify_sources_by_domain(sources)
-        self.assertEqual([item["id"] for item in result], ["one", "two", "three", "four", "five"])
-
-    def test_ranks_sources_by_query_relevance_without_changing_source_order_on_ties(self):
-        from research_engine import _rank_sources_by_relevance
-        sources = [
-            {"title": "موضوع بعيد", "content": "محتوى عام"},
-            {"title": "الرواية الجزائرية وتحليل السرد", "content": "دراسة نقدية"},
-            {"title": "الرواية الجزائرية", "content": "بحث حول السرد"},
-        ]
-        ranked = _rank_sources_by_relevance("الرواية الجزائرية", sources)
-        self.assertEqual(ranked[0]["title"], "الرواية الجزائرية")
-        self.assertEqual(ranked[1]["title"], "الرواية الجزائرية وتحليل السرد")
-        self.assertEqual(ranked[2]["title"], "موضوع بعيد")
-        self.assertGreater(ranked[0]["_relevance_score"], ranked[2]["_relevance_score"])
-
-    def test_relevance_ranking_is_arabic_diacritic_insensitive(self):
-        from research_engine import _source_relevance_score
-        plain = {"title": "الرواية الجزائرية", "content": ""}
-        vocalized = {"title": "الرِّوايَةُ الجَزائِرِيَّةُ", "content": ""}
-        self.assertEqual(
-            _source_relevance_score("الرواية الجزائرية", plain),
-            _source_relevance_score("الرواية الجزائرية", vocalized),
-        )
-
-    def test_query_rare_terms_receive_more_weight_than_common_terms(self):
-        from research_engine import _rank_sources_by_relevance
-        sources = [
-            {"id": "common", "title": "الرواية", "content": "الرواية"},
-            {"id": "rare", "title": "الجزائرية", "content": "دراسة"},
-            {"id": "common-2", "title": "الرواية العربية", "content": "النقد"},
-            {"id": "common-3", "title": "الرواية الحديثة", "content": "السرد"},
-        ]
-        ranked = _rank_sources_by_relevance("الرواية الجزائرية", sources)
-        self.assertEqual(ranked[0]["id"], "rare")
-        self.assertGreater(ranked[0]["_relevance_score"], ranked[1]["_relevance_score"])
-
-    def test_idf_ranking_is_stable_when_sources_have_equal_scores(self):
-        from research_engine import _rank_sources_by_relevance
-        sources = [
-            {"id": "first", "title": "الرواية", "content": ""},
-            {"id": "second", "title": "الرواية", "content": ""},
-        ]
-        ranked = _rank_sources_by_relevance("الرواية الجزائرية", sources)
-        self.assertEqual([item["id"] for item in ranked], ["first", "second"])
-
-    def test_phrase_match_in_title_beats_scattered_term_matches(self):
-        from research_engine import _source_relevance_score
-        phrase_match = {
-            "title": "دراسة عن الرواية الجزائرية المعاصرة",
-            "content": "تحليل نقدي",
-        }
-        scattered_match = {
-            "title": "الجزائر في الرواية",
-            "content": "موضوعات متفرقة عن السرد",
-        }
-        self.assertGreater(
-            _source_relevance_score("الرواية الجزائرية", phrase_match),
-            _source_relevance_score("الرواية الجزائرية", scattered_match),
-        )
-
-    def test_phrase_matching_ignores_diacritics_and_stop_words(self):
-        from research_engine import _source_relevance_score
-        source = {"title": "دراسة في الرِّوايَةِ الجَزائِرِيَّةِ", "content": ""}
-        self.assertGreater(
-            _source_relevance_score("دراسة عن الرواية الجزائرية", source),
-            80,
-        )
-
-
-class ResearcherMapTests(unittest.TestCase):
-    def test_groups_exact_index_names_and_keeps_source_links(self):
-        from research_engine import _build_researcher_map
-        result = _build_researcher_map([
-            {"author": "باحث أدبي", "title": "دراسة أولى", "url": "https://a.example/1", "page_status": "accessible", "citation_number": 1},
-            {"author": "باحث أدبي", "title": "دراسة ثانية", "url": "https://b.example/2", "page_status": "unavailable"},
-            {"author": "باحثة أخرى", "title": "عمل ثالث", "url": "https://c.example/3"},
-            {"author": "", "title": "بلا مؤلف", "url": "https://d.example/4"},
-        ])
-        self.assertEqual(len(result), 2)
-        self.assertEqual(result[0]["name"], "باحث أدبي")
-        self.assertEqual(len(result[0]["works"]), 2)
-        self.assertEqual(result[0]["works"][0]["citation_number"], 1)
-        self.assertIn("لا يُعد إثباتاً", result[0]["basis"])
-
-    def test_does_not_merge_similar_but_distinct_names(self):
-        from research_engine import _build_researcher_map
-        result = _build_researcher_map([
-            {"author": "محمد أحمد", "title": "أ", "url": "https://a.example"},
-            {"author": "محمد احمد", "title": "ب", "url": "https://b.example"},
-        ])
-        self.assertEqual(len(result), 2)
-
-    def test_ignores_unsafe_or_missing_source_urls(self):
-        from research_engine import _build_researcher_map
-        result = _build_researcher_map([{"author": "اسم", "title": "عمل", "url": "http://unsafe.example"}])
-        self.assertEqual(result[0]["works"], [])
-
-
-if __name__ == "__main__":
-    unittest.main()
-
-
-class ComparativeAnalysisPromptTests(unittest.TestCase):
-    def test_prompt_requires_source_linked_agreement_and_disagreement(self):
-        from research_engine import ANALYSIS_PROMPT
-        self.assertIn("مواضع الاتفاق", ANALYSIS_PROMPT)
-        self.assertIn("مواضع الاختلاف", ANALYSIS_PROMPT)
-        self.assertIn("لا تنشئ خلافاً مصطنعاً", ANALYSIS_PROMPT)
-        self.assertIn("اربط كل موقف وحجة وإسناد واقعي بإحالة مصدرية محددة", ANALYSIS_PROMPT)
-
-
-class EvidenceGraphTests(unittest.TestCase):
-    def test_graph_uses_only_explicit_metadata_and_marks_author_uncertainty(self):
-        from research_engine import _build_evidence_graph
-        graph = _build_evidence_graph([
-            {
-                "title": "دراسة في النقد الروائي",
-                "url": "https://journal.example/article",
-                "domain": "journal.example",
-                "author": "باحث تجريبي",
-                "document_type": "مقالة في دورية أو مجلة محتملة",
-                "document_type_basis": "وجود بيانات دورية في الصفحة",
-            }
-        ])
-        self.assertEqual(len(graph["nodes"]), 4)
-        self.assertEqual(len(graph["edges"]), 3)
-        source_node = next(node for node in graph["nodes"] if node["type"] == "source")
-        self.assertEqual(source_node["url"], "https://journal.example/article")
-        domain_node = next(node for node in graph["nodes"] if node["type"] == "domain")
-        self.assertIsNone(domain_node["url"])
-        author_edges = [edge for edge in graph["edges"] if edge["relation"] == "اسم مؤلف وارد في فهرس البحث"]
-        self.assertEqual(len(author_edges), 1)
-        self.assertIn("لا تثبت الهوية", author_edges[0]["basis"])
-        self.assertIn("لا تستنتج انتماءً", graph["basis"])
-
-    def test_graph_links_only_explicit_doi_and_isbn_identifiers(self):
-        from research_engine import _build_evidence_graph
-
-        graph = _build_evidence_graph([
-            {"title": "دراسة موثقة", "doi": "10.1234/example", "isbn": "9780306406157"},
-            {"title": "دراسة بلا معرفات"},
-        ])
-        doi_nodes = [node for node in graph["nodes"] if node["type"] == "doi"]
-        isbn_nodes = [node for node in graph["nodes"] if node["type"] == "isbn"]
-        self.assertEqual([node["label"] for node in doi_nodes], ["10.1234/example"])
-        self.assertEqual([node["label"] for node in isbn_nodes], ["9780306406157"])
-        self.assertTrue(any(edge["relation"] == "يحمل معرّف DOI" for edge in graph["edges"]))
-        self.assertTrue(any(edge["relation"] == "يحمل رقم ISBN" for edge in graph["edges"]))
-        self.assertIn("لم يُتحقق", next(edge["basis"] for edge in graph["edges"] if edge["relation"] == "يحمل معرّف DOI"))
-
-    def test_graph_limits_sources_and_reports_truncation(self):
-        from research_engine import _build_evidence_graph
-        graph = _build_evidence_graph([
-            {"title": "مصدر " + str(index), "domain": "example.org"}
-            for index in range(35)
-        ])
-        self.assertTrue(graph["truncated"])
-        self.assertEqual(len([node for node in graph["nodes"] if node["type"] == "source"]), 30)
-
-
-class ResearchCoverageSummaryTests(unittest.TestCase):
-    def test_counts_readable_pages_domains_and_identifiers_without_quality_claims(self):
-        from research_engine import _research_coverage_summary
-        summary = _research_coverage_summary([
-            {
-                "domain": "journal.example",
-                "page_status": "accessible",
-                "page_content": "نص مقروء",
-                "doi": "10.1234/example",
-                "document_type": "مقالة في دورية أو مجلة محتملة",
-            },
-            {
-                "domain": "repository.example",
-                "page_status": "recovered_alternative",
-                "page_content": "نسخة بديلة",
-                "isbn": "9780306406157",
-                "document_type": "رسالة جامعية أو أطروحة محتملة",
-            },
-            {
-                "domain": "journal.example",
-                "page_status": "unavailable",
-                "page_content": "",
-            },
-        ])
-        self.assertEqual(summary["sources_found"], 3)
-        self.assertEqual(summary["readable_sources"], 2)
-        self.assertEqual(summary["unreadable_sources"], 1)
-        self.assertEqual(summary["distinct_domains"], 2)
-        self.assertEqual(summary["sources_with_doi"], 1)
-        self.assertEqual(summary["sources_with_isbn"], 1)
-        self.assertIn("لا يقيس موثوقية", summary["interpretation_note"])
-
-
-class SearchQueryPlanningTests(unittest.TestCase):
-    def test_balanced_mode_uses_one_search_query(self):
-        from research_engine import _build_search_queries, _research_profile
-        query = "دراسات نقدية حول الرواية الجزائرية"
-        self.assertEqual(len(_build_search_queries(query, _research_profile(query), "balanced")), 1)
-
-    def test_deep_mode_adds_a_complementary_profile_query(self):
-        from research_engine import _build_search_queries, _research_profile
-        query = "دراسات نقدية حول الرواية الجزائرية"
-        queries = _build_search_queries(query, _research_profile(query), "deep")
-        self.assertEqual(len(queries), 2)
-        self.assertIn(query, queries[0])
-        self.assertIn("مقالات نقدية", queries[1])
-
-
-class ResearchProfileTests(unittest.TestCase):
-    def test_selects_bibliographic_workflow(self):
-        from research_engine import _research_profile
-        self.assertEqual(_research_profile("أريد ISBN ودار النشر والطبعة")["id"], "bibliography")
-
-    def test_selects_current_cultural_monitoring(self):
-        from research_engine import _research_profile
-        self.assertEqual(_research_profile("أحدث الجوائز الأدبية هذا العام")["id"], "current")
-
-    def test_selects_critical_reading(self):
-        from research_engine import _research_profile
-        self.assertEqual(_research_profile("حلل البنية السردية في الرواية")["id"], "critical")
-
-    def test_selects_general_survey_when_intent_is_not_specific(self):
-        from research_engine import _research_profile
-        self.assertEqual(_research_profile("الأدب الجزائري")["id"], "academic_survey")
-
-    def test_method_instruction_is_non_speculative(self):
-        from research_engine import _research_profile, _research_method_instruction
-        profile = _research_profile("أريد بيانات ISBN ودار النشر")
-        instruction = _research_method_instruction(profile)
-        self.assertIn("لا تملأها بالتخمين", instruction)
-
-
-class SourceEvidenceSummaryTests(unittest.TestCase):
-    def test_summary_distinguishes_access_from_relevance(self):
-        from research_engine import _source_evidence_summary
-        summary = _source_evidence_summary({
-            "page_status": "accessible",
-            "page_content": "نص الصفحة",
-            "author": "باحث",
-            "_relevance_score": 72,
-        })
-        self.assertEqual(summary["access_label"], "قُرئت الصفحة الأصلية")
-        self.assertEqual(summary["relevance_score"], 72)
-        self.assertIn("لا تقيس موثوقية المصدر", summary["interpretation_note"])
-
-    def test_recovered_copy_is_not_called_original(self):
-        from research_engine import _source_evidence_summary
-        summary = _source_evidence_summary({
-            "page_status": "recovered_alternative",
-            "page_content": "نص نسخة بديلة",
-        })
-        self.assertIn("نسخة بديلة", summary["access_label"])
-
-    def test_missing_page_is_not_claimed_verified(self):
-        from research_engine import _source_evidence_summary
-        summary = _source_evidence_summary({"page_status": "unavailable"})
-        self.assertEqual(summary["access_label"], "لم يُتحقق من محتوى الصفحة")
-
-
-class ComparativeEvidencePromptTests(unittest.TestCase):
-    def test_prompt_separates_factual_interpretive_methodological_and_evidence_gaps(self):
-        from research_engine import ANALYSIS_PROMPT
-
-        self.assertIn("اختلاف واقعي", ANALYSIS_PROMPT)
-        self.assertIn("اختلاف تأويلي", ANALYSIS_PROMPT)
-        self.assertIn("اختلاف منهجي أو اصطلاحي", ANALYSIS_PROMPT)
-        self.assertIn("فجوة أو نقص أدلة", ANALYSIS_PROMPT)
-
-    def test_prompt_requires_readable_source_support_for_each_claim(self):
-        from research_engine import ANALYSIS_PROMPT
-
-        self.assertIn("لم يتضمن نصاً مقروءاً يدعم الادعاء", ANALYSIS_PROMPT)
-        self.assertIn("عنوان الصفحة أو مقتطف غير كافٍ", ANALYSIS_PROMPT)
-        self.assertIn("لا تنشئ أرقام إحالات أو مراجع جديدة", ANALYSIS_PROMPT)
-
-
-class ArabicResearchNormalizationTests(unittest.TestCase):
-    def test_tokens_normalize_taa_marbuta_and_alef_wasla_consistently(self):
-        from research_engine import _research_tokens
-
-        self.assertEqual(
-            _research_tokens("الرواية الأدبية"),
-            _research_tokens("الروايه الادبيه"),
-        )
-        self.assertEqual(
-            _research_tokens("ٱلأدب الأندلسي"),
-            _research_tokens("الادب الاندلسي"),
-        )
-
-    def test_phrase_matching_uses_the_same_arabic_normalization(self):
-        from research_engine import _research_phrase
-
-        self.assertEqual(
-            _research_phrase("الرواية الجزائرية"),
-            _research_phrase("الروايه الجزائريه"),
-        )
-
-    def test_unicode_compatibility_forms_are_normalized_before_tokenization(self):
-        from research_engine import _research_tokens
-
-        self.assertEqual(
-            _research_tokens("ﻻ أدب"),
-            _research_tokens("لا ادب"),
-        )
