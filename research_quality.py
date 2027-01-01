@@ -14,7 +14,11 @@ def _normalise(value):
     value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه",
     }))
-    return re.sub(r"\s+", " ", value).strip()
+    value = "".join(
+        char for char in unicodedata.normalize("NFKD", value)
+        if not unicodedata.combining(char)
+    )
+    return re.sub(r"\\s+", " ", value).strip()
 
 
 def classify_research_source(source):
