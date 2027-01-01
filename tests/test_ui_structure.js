@@ -95,3 +95,13 @@ assert.ok(!/<(?:input|textarea)\b(?=[^>]*\bid="bookArtBrief")[^>]*\bplaceholder=
 assert.ok(!html.includes("تُبنى القراءات الثلاث ثم تُوازن قبل الحكم"), "remove explanatory loading microcopy");
 assert.ok(!html.includes("تُفحص حداثة المعلومات وتُجمع الإحالات"), "remove explanatory search loading microcopy");
 assert.ok(!/<input\\b(?=[^>]*\\bid="bookAuthor")[^>]*\\bplaceholder=/.test(html), "author field must not repeat its label");
+
+
+// Reports must render academic tables, ordered lists, code blocks, and safe external links.
+assert.ok(app.includes("function markdownInline(value)"), "report renderer must isolate safe inline formatting");
+assert.ok(app.includes("function markdownCells(line)"), "report renderer must parse table cells");
+assert.ok(app.includes('<div class="report-table-wrap"><table>'), "research and critique tables must render as semantic tables");
+assert.ok(app.includes('target="_blank" rel="noopener noreferrer"'), "external report links must open safely");
+assert.ok(app.includes('output.push("<pre><code>"'), "code blocks must preserve their content safely");
+assert.ok(app.includes('const nextType = ordered ? "ol" : "ul"'), "ordered and unordered lists must remain distinct");
+assert.ok(app.includes('if (url.protocol !== "https:"'), "report links must reject unsafe protocols");
