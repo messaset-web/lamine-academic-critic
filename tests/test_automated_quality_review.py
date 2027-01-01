@@ -119,7 +119,7 @@ This is the only proposed change."""
 +new_value = 2
 ```"""
         with self.assertRaises(ValueError):
-            extract_patch(block + "\\n" + block)
+            extract_patch(block + "\n" + block)
     def test_incomplete_headers_are_rejected(self):
         answer = """```diff
 --- a/research_quality.py
