@@ -41,7 +41,7 @@ def classify_research_source(source):
         "النص الكامل للروايه", "النص الكامل للديوان", "النص الكامل للقصيده", "النص الكامل للقصائد",
         "النص الكامل للمسرحيه", "طبعه محققه",
         "روايه كامله", "مسرحيه كامله", "full text of the novel",
-        "critical edition of", "complete text of",
+        "critical edition of", "complete text of", "texte integral", "texte complet",
     )
     scholarly_strong_markers = (
         "ملخص", "الكلمات المفتاحيه", "منهجيه البحث", "نتائج الدراسه",
@@ -56,14 +56,14 @@ def classify_research_source(source):
         "رساله ماجستير", "رساله دكتوراه", "اطروحه", "doctoral thesis",
         "phd thesis", "dissertation", "these de doctorat", "memoire de master",
     )
-    book_markers = ("isbn", "دار النشر", "الطبعه", "book chapter", "monograph")
-    reference_markers = ("موسوعه", "معجم", "قاموس", "encyclopedia", "dictionary", "lexicon")
+    book_markers = ("isbn", "دار النشر", "الطبعه", "book chapter", "monograph", "ouvrage", "maison d edition", "monographie")
+    reference_markers = ("موسوعه", "معجم", "قاموس", "encyclopedia", "dictionary", "lexicon", "dictionnaire", "encyclopedie")
     journalism_markers = (
         "خبر ثقافي", "اخبار ثقافيه", "مراسل", "وكاله انباء", "بيان صحفي",
         "press release", "news report", "خبر اليوم",
-        "communique de presse", "article de presse", "actualites culturelles",
+        "communique de presse", "article de presse", "actualites culturelles", "actualite culturelle",
     )
-    opinion_markers = ("مقال راي", "وجهه نظر", "رأي الكاتب", "opinion", "commentary", "مدونه")
+    opinion_markers = ("مقال راي", "وجهه نظر", "رأي الكاتب", "opinion", "commentary", "مدونه", "tribune", "chronique", "point de vue")
 
     explicit_primary_types = (
         "نص اصلي", "متن ادبي", "ديوان شعر", "النص الكامل للديوان", "روايه كامله",
