@@ -1,7 +1,9 @@
 import os
+import re
 import time
+from io import BytesIO
 import requests
-from flask import Flask, render_template, request, jsonify, send_from_directory, make_response
+from flask import Flask, render_template, request, jsonify, send_from_directory, make_response, send_file
 from arabic_tools import arabic_tools_bp
 from poet_identification import poet_identification_bp
 from http_safety import reject_redirect
@@ -11,6 +13,11 @@ from research_engine import run_literary_research, LiteraryResearchError
 from self_monitor import start_self_monitor, get_monitor_status
 from comparison_engine import compare_texts, ComparisonError
 from visit_counter import increment_visit_count, get_visit_count, get_daily_visit_count, get_visit_storage_status
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Cm, Pt
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 
 app = Flask(__name__)
 app.register_blueprint(arabic_tools_bp)
@@ -601,6 +608,183 @@ def extract_uploaded_document():
         "filename": uploaded.filename,
         "characters": len(extracted)
     })
+
+
+def _set_docx_rtl(paragraph):
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    p_pr = paragraph._p.get_or_add_pPr()
+    if p_pr.find(qn("w:bidi")) is None:
+        p_pr.append(OxmlElement("w:bidi"))
+
+
+def _docx_add_text(paragraph, value):
+    value = re.sub(r"\*\*(.+?)\*\*", r"\1", str(value or ""))
+    value = re.sub(r"\*(.+?)\*", r"\1", value)
+    run = paragraph.add_run(value)
+    run.font.name = "Arial"
+    run.font.size = Pt(12)
+    r_pr = run._element.get_or_add_rPr()
+    fonts = r_pr.rFonts
+    if fonts is None:
+        fonts = OxmlElement("w:rFonts")
+        r_pr.insert(0, fonts)
+    for key in ("ascii", "hAnsi", "cs", "eastAsia"):
+        fonts.set(qn("w:" + key), "Arial")
+    r_pr.append(OxmlElement("w:rtl"))
+
+
+def _docx_table_cells(line):
+    return [cell.replace(r"\|", "|").strip() for cell in line.strip().strip("|").split("|")]
+
+
+@app.post("/api/export-report-docx")
+def export_report_docx():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "صيغة الطلب غير صحيحة."}), 400
+    report_text = data.get("report", "")
+    title = data.get("title", "تقرير LAMINE ACADEMIC CRITIC")
+    if not isinstance(report_text, str) or not isinstance(title, str):
+        return jsonify({"error": "عنوان التقرير ومحتواه يجب أن يكونا نصين."}), 400
+    report_text = report_text.strip()
+    title = title.strip()[:160] or "تقرير LAMINE ACADEMIC CRITIC"
+    if len(report_text) < 20:
+        return jsonify({"error": "لا يوجد تقرير كافٍ للتصدير."}), 400
+    if len(report_text) > 450_000:
+        return jsonify({"error": "التقرير يتجاوز الحد الآمن لتصدير Word (450 ألف حرف)."}), 413
+
+    document = Document()
+    section = document.sections[0]
+    section.page_width = Cm(21)
+    section.page_height = Cm(29.7)
+    section.top_margin = Cm(2.2)
+    section.bottom_margin = Cm(2.2)
+    section.left_margin = Cm(2.2)
+    section.right_margin = Cm(2.2)
+    document.core_properties.title = title
+    document.core_properties.author = "LAMINE ACADEMIC CRITIC"
+
+    header = section.header.paragraphs[0]
+    _set_docx_rtl(header)
+    header.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _docx_add_text(header, "LAMINE ACADEMIC CRITIC · لمين مساسط")
+    footer = section.footer.paragraphs[0]
+    _set_docx_rtl(footer)
+    footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _docx_add_text(footer, "تقرير تحليلي · ")
+    page_field = OxmlElement("w:fldSimple")
+    page_field.set(qn("w:instr"), "PAGE")
+    footer._p.append(page_field)
+
+    heading = document.add_heading(title, level=0)
+    _set_docx_rtl(heading)
+    for run in heading.runs:
+        run.font.name = "Arial"
+        run.font.size = Pt(22)
+        run.bold = True
+
+    lines = report_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    index = 0
+    in_code = False
+    code_buffer = []
+    fence = chr(96) * 3
+    while index < len(lines):
+        line = lines[index]
+        if line.strip().startswith(fence):
+            if in_code:
+                paragraph = document.add_paragraph()
+                _set_docx_rtl(paragraph)
+                paragraph.paragraph_format.left_indent = Cm(0.4)
+                paragraph.paragraph_format.right_indent = Cm(0.4)
+                _docx_add_text(paragraph, "\n".join(code_buffer))
+                code_buffer = []
+                in_code = False
+            else:
+                in_code = True
+            index += 1
+            continue
+        if in_code:
+            code_buffer.append(line)
+            index += 1
+            continue
+        if not line.strip():
+            index += 1
+            continue
+
+        table_separator = index + 1 < len(lines) and bool(re.match(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$", lines[index + 1]))
+        if "|" in line and table_separator:
+            headers = _docx_table_cells(line)
+            index += 2
+            rows = []
+            while index < len(lines) and "|" in lines[index] and lines[index].strip():
+                rows.append(_docx_table_cells(lines[index]))
+                index += 1
+            table = document.add_table(rows=1, cols=len(headers))
+            table.style = "Light Shading Accent 1"
+            for column, value in enumerate(headers):
+                cell = table.rows[0].cells[column]
+                cell.text = ""
+                paragraph = cell.paragraphs[0]
+                _set_docx_rtl(paragraph)
+                _docx_add_text(paragraph, value)
+            for row in rows:
+                cells = table.add_row().cells
+                for column in range(len(headers)):
+                    cells[column].text = ""
+                    paragraph = cells[column].paragraphs[0]
+                    _set_docx_rtl(paragraph)
+                    _docx_add_text(paragraph, row[column] if column < len(row) else "")
+            continue
+
+        heading_match = re.match(r"^\s*(#{1,6})\s+(.+?)\s*#*\s*$", line)
+        if heading_match:
+            paragraph = document.add_heading(level=min(len(heading_match.group(1)), 3))
+            _set_docx_rtl(paragraph)
+            _docx_add_text(paragraph, heading_match.group(2))
+            index += 1
+            continue
+        if re.match(r"^\s*(?:-{3,}|\*{3,}|_{3,})\s*$", line):
+            paragraph = document.add_paragraph("ــــــــــــــــــــــــــــــــــــــــــــــــــــــــ")
+            _set_docx_rtl(paragraph)
+            index += 1
+            continue
+        if re.match(r"^\s*>\s?", line):
+            paragraph = document.add_paragraph()
+            _set_docx_rtl(paragraph)
+            paragraph.paragraph_format.right_indent = Cm(0.6)
+            _docx_add_text(paragraph, re.sub(r"^\s*>\s?", "", line))
+            index += 1
+            continue
+        ordered = re.match(r"^\s*\d+[.)]\s+(.+)$", line)
+        unordered = re.match(r"^\s*[-*+]\s+(.+)$", line)
+        if ordered or unordered:
+            paragraph = document.add_paragraph(style="List Number" if ordered else "List Bullet")
+            _set_docx_rtl(paragraph)
+            _docx_add_text(paragraph, (ordered or unordered).group(1))
+            index += 1
+            continue
+
+        paragraph = document.add_paragraph()
+        _set_docx_rtl(paragraph)
+        paragraph.paragraph_format.line_spacing = 1.45
+        paragraph.paragraph_format.space_after = Pt(7)
+        _docx_add_text(paragraph, line)
+        index += 1
+
+    if in_code and code_buffer:
+        paragraph = document.add_paragraph()
+        _set_docx_rtl(paragraph)
+        _docx_add_text(paragraph, "\n".join(code_buffer))
+
+    output = BytesIO()
+    document.save(output)
+    output.seek(0)
+    return send_file(
+        output,
+        as_attachment=True,
+        download_name="LAMINE-ACADEMIC-CRITIC-Report.docx",
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
 
 @app.get("/service-worker.js")
 def service_worker():
