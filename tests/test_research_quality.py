@@ -193,6 +193,26 @@ class EvidenceRoleTests(unittest.TestCase):
         self.assertEqual(result["evidence_role"], "دراسة أو مقالة بحثية محتملة")
 
 
+    def test_french_academic_article_is_classified_from_document_signals(self):
+        result = classify_research_source({
+            "title": "Étude de la littérature algérienne contemporaine",
+            "page_content": (
+                "Résumé. Mots-clés. Méthodologie. Résultats de l'étude. "
+                "Références bibliographiques."
+            ),
+            "page_status": "accessible",
+        })
+        self.assertEqual(result["evidence_role"], "دراسة أو مقالة بحثية محتملة")
+
+    def test_french_peer_review_claim_is_not_treated_as_independently_verified(self):
+        result = classify_research_source({
+            "title": "Article scientifique",
+            "page_content": "Cette revue est une revue à comité de lecture.",
+            "page_status": "accessible",
+        })
+        self.assertIn("لم يُتحقق منها مستقلاً", result["peer_review_status"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
