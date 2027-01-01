@@ -878,13 +878,17 @@ def _research_source_match_keys(source):
 
 
 def _normalize_research_text(value):
-    """Apply one consistent Unicode and Arabic normalization path to queries and sources."""
+    """Normalize Arabic and fold Latin accents so French and Arabic terms compare consistently."""
     value = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
-    return value.translate(str.maketrans({
+    value = re.sub(r"[\\u064b-\\u065f\\u0670\\u0640]", "", value)
+    value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
         "ى": "ي", "ة": "ه",
     }))
+    return "".join(
+        char for char in unicodedata.normalize("NFKD", value)
+        if not unicodedata.combining(char)
+    )
 
 
 def _research_tokens(value):
@@ -1239,19 +1243,19 @@ def _research_profile(query):
     value = _cache_key(query)
     profiles = (
         ("bibliography", "التوثيق الببليوغرافي",
-         ("isbn", "doi", "دار النشر", "الطبعة", "إصدارات", "مؤلفات", "كتب", "ببليوغرافيا", "فهرس", "catalogue")),
+         ("isbn", "doi", "دار النشر", "الطبعة", "إصدارات", "مؤلفات", "كتب", "ببليوغرافيا", "فهرس", "catalogue", "bibliographie", "éditeur", "ouvrage", "édition")),
         ("current", "الرصد الثقافي الراهن",
-         ("آخر", "أحدث", "حالياً", "هذا العام", "اليوم", "مؤخراً", "جديد", "فعاليات", "جوائز", "معرض")),
+         ("آخر", "أحدث", "حالياً", "هذا العام", "اليوم", "مؤخراً", "جديد", "فعاليات", "جوائز", "معرض", "actualité", "aujourd'hui", "dernier", "dernière", "récemment", "événement")),
         ("comparison", "المقارنة بين الاتجاهات أو الأعمال",
          ("قارن", "مقارنة", "الفروق", "الاختلاف", "التشابه", "بين ", "versus", "compare")),
         ("author", "البحث في الأعلام والمؤلفين",
-         ("سيرة", "حياة", "مسيرة", "أعمال ", "مؤلفات ", "من هو", "من هي", "الشاعر", "الروائي", "الكاتب", "الفيلسوف")),
+         ("سيرة", "حياة", "مسيرة", "أعمال ", "مؤلفات ", "من هو", "من هي", "الشاعر", "الروائي", "الكاتب", "الفيلسوف", "biographie", "auteur", "oeuvres")),
         ("movement", "دراسة المدارس والتيارات الأدبية والفكرية",
-         ("مدرسة أدبية", "تيار أدبي", "حركة أدبية", "مذهب أدبي", "الرومانسية", "الواقعية", "الرمزية", "السريالية", "الوجودية", "ما بعد الحداثة", "modernism", "romanticism")),
+         ("مدرسة أدبية", "تيار أدبي", "حركة أدبية", "مذهب أدبي", "الرومانسية", "الواقعية", "الرمزية", "السريالية", "الوجودية", "ما بعد الحداثة", "modernism", "romanticism", "mouvement littéraire", "courant littéraire", "école littéraire")),
         ("translation", "دراسة الترجمة والتلقي",
-         ("ترجمة أدبية", "الترجمة", "المترجم", "ترجمات", "التلقي", "ترجمة الرواية", "ترجمة الشعر", "literary translation", "reception")),
+         ("ترجمة أدبية", "الترجمة", "المترجم", "ترجمات", "التلقي", "ترجمة الرواية", "ترجمة الشعر", "literary translation", "reception", "traduction", "traducteur", "réception")),
         ("critical", "القراءة النقدية والأدبية",
-         ("حلل", "تحليل", "قراءة نقدية", "بنية", "جمالية", "أسلوب", "صورة", "سرد", "قصيدة", "رواية", "بلاغة", "شعرية")),
+         ("حلل", "تحليل", "قراءة نقدية", "بنية", "جمالية", "أسلوب", "صورة", "سرد", "قصيدة", "رواية", "بلاغة", "شعرية", "critique littéraire", "analyse littéraire", "analyse textuelle")),
         ("historical", "التتبع التاريخي وتطور الأفكار",
          ("تاريخ", "نشأة", "تطور", "مراحل", "تاريخياً", "القرن", "مدرسة", "تيار")),
         ("conceptual", "البحث المفاهيمي والفلسفي",
