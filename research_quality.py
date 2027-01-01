@@ -4,6 +4,7 @@ This module ranks *how a source can be used*, not the reputation of its host.
 No domain, DOI, ISBN, or search-engine relevance score is treated as proof
 of peer review, authorship, or factual correctness.
 """
+import math
 import re
 import unicodedata
 
@@ -206,17 +207,30 @@ def rank_research_sources(query, sources):
     indexed = []
     for index, source in enumerate(sources if isinstance(sources, list) else []):
         item = dict(source)
-        if not item.get("evidence_role"):
+        # Search providers and older cached records may serialize the priority
+        # as a string, or carry a role without its numeric priority. Rebuild
+        # incomplete classifications instead of silently ranking them last.
+        raw_priority = item.get("evidence_priority")
+        try:
+            evidence_priority = int(raw_priority)
+        except (TypeError, ValueError, OverflowError):
+            evidence_priority = None
+        if evidence_priority not in range(8):
             item.update(classify_research_source(item))
+            evidence_priority = item.get("evidence_priority", 7)
+        else:
+            item["evidence_priority"] = evidence_priority
         readable = item.get("page_status") in ("accessible", "recovered_alternative") and bool(
             item.get("page_content")
         )
         relevance = item.get("_relevance_score", 0)
         try:
             relevance = float(relevance)
-        except (TypeError, ValueError):
+            if not math.isfinite(relevance):
+                relevance = 0.0
+        except (TypeError, ValueError, OverflowError):
             relevance = 0.0
-        priority = priority_order.get(item.get("evidence_priority", 99), 99)
+        priority = priority_order.get(evidence_priority, 99)
         searchable = _normalise(" ".join((
             str(item.get("title") or ""),
             str(item.get("page_content") or item.get("content") or "")[:9000],
