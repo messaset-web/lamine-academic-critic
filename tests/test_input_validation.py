@@ -174,7 +174,7 @@ class RateLimiterCapacityTests(unittest.TestCase):
         from io import BytesIO
         from docx import Document
 
-        response = self.client.post(
+        response = app_module.app.test_client().post(
             "/api/export-report-docx",
             json={
                 "title": "تقرير اختباري",
@@ -197,9 +197,9 @@ class RateLimiterCapacityTests(unittest.TestCase):
         self.assertEqual(document.tables[0].cell(1, 0).text, "اللغة")
 
     def test_report_docx_export_rejects_invalid_or_oversized_input(self):
-        invalid = self.client.post("/api/export-report-docx", json={"report": 12, "title": "عنوان"})
+        invalid = app_module.app.test_client().post("/api/export-report-docx", json={"report": 12, "title": "عنوان"})
         self.assertEqual(invalid.status_code, 400)
-        oversized = self.client.post(
+        oversized = app_module.app.test_client().post(
             "/api/export-report-docx",
             json={"report": "س" * 450_001, "title": "تقرير"},
         )
