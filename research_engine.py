@@ -885,10 +885,16 @@ def _normalize_research_text(value):
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
         "ى": "ي", "ة": "ه",
     }))
-    return "".join(
-        char for char in unicodedata.normalize("NFKD", value)
-        if not unicodedata.combining(char) or "ARABIC" in unicodedata.name(char, "")
-    )
+    folded = []
+    for char in value:
+        if unicodedata.name(char, "").startswith("LATIN"):
+            folded.extend(
+                part for part in unicodedata.normalize("NFKD", char)
+                if not unicodedata.combining(part)
+            )
+        else:
+            folded.append(char)
+    value = "".join(folded)
 
 
 def _research_tokens(value):
