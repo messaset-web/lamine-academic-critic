@@ -620,6 +620,8 @@ def _set_docx_rtl(paragraph):
 def _docx_add_text(paragraph, value):
     value = re.sub(r"\*\*(.+?)\*\*", r"\1", str(value or ""))
     value = re.sub(r"\*(.+?)\*", r"\1", value)
+    value = re.sub(r"\[([^\]]+)\]\((https://[^)\s]+)\)", r"\1 — \2", value)
+    value = re.sub(r"\x60([^\x60]+)\x60", r"\1", value)
     run = paragraph.add_run(value)
     run.font.name = "Arial"
     run.font.size = Pt(12)
