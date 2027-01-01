@@ -14,10 +14,16 @@ def _normalise(value):
     value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه",
     }))
-    value = "".join(
-        char for char in unicodedata.normalize("NFKD", value)
-        if not unicodedata.combining(char) or "ARABIC" in unicodedata.name(char, "")
-    )
+    folded = []
+    for char in value:
+        if unicodedata.name(char, "").startswith("LATIN"):
+            folded.extend(
+                part for part in unicodedata.normalize("NFKD", char)
+                if not unicodedata.combining(part)
+            )
+        else:
+            folded.append(char)
+    value = "".join(folded)
     return re.sub(r"\s+", " ", value).strip()
 
 
