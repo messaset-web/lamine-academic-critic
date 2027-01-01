@@ -120,6 +120,42 @@ This is the only proposed change."""
 ```"""
         with self.assertRaises(ValueError):
             extract_patch(block + "\n" + block)
+
+    def test_bare_file_headers_are_normalized(self):
+        answer = """\x60\x60\x60diff
+--- research_quality.py
++++ research_quality.py
+@@ -1 +1 @@
+-old_value = 1
++new_value = 2
+\x60\x60\x60"""
+        patch = extract_patch(answer)
+        self.assertIn("--- a/research_quality.py", patch)
+        self.assertIn("+++ b/research_quality.py", patch)
+
+    def test_b_prefixed_old_and_new_headers_are_normalized(self):
+        answer = """\x60\x60\x60diff
+--- b/research_quality.py
++++ b/research_quality.py
+@@ -1 +1 @@
+-old_value = 1
++new_value = 2
+\x60\x60\x60"""
+        patch = extract_patch(answer)
+        self.assertIn("--- a/research_quality.py", patch)
+        self.assertIn("+++ b/research_quality.py", patch)
+
+    def test_path_traversal_is_rejected(self):
+        answer = """\x60\x60\x60diff
+--- ../research_quality.py
++++ ../research_quality.py
+@@ -1 +1 @@
+-old_value = 1
++new_value = 2
+\x60\x60\x60"""
+        with self.assertRaises(ValueError):
+            extract_patch(answer)
+
     def test_incomplete_headers_are_rejected(self):
         answer = """```diff
 --- a/research_quality.py
