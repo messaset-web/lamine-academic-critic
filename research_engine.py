@@ -877,7 +877,7 @@ def _research_source_match_keys(source):
     # translations, editions, and authors can share the same title. Only use
     # title-based enrichment when both records identify the same author.
     if title and author:
-        author = " ".join(re.findall(r"[\\w]+", author, flags=re.UNICODE))
+        author = re.sub(r"\s+", " ", author).strip()
         if author:
             keys.add("title-author:" + title + "|" + author)
     return keys
