@@ -16,7 +16,7 @@ def _normalise(value):
     }))
     value = "".join(
         char for char in unicodedata.normalize("NFKD", value)
-        if not unicodedata.combining(char)
+        if not unicodedata.combining(char) or "ARABIC" in unicodedata.name(char, "")
     )
     return re.sub(r"\s+", " ", value).strip()
 
