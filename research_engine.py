@@ -878,27 +878,68 @@ def _research_source_match_keys(source):
 
 
 def _normalize_research_text(value):
-    """Apply one consistent Unicode and Arabic normalization path to queries and sources."""
+    """Normalize Arabic and fold Latin accents so French and Arabic terms compare consistently."""
     value = unicodedata.normalize("NFKC", str(value or "")).casefold()
     value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
-    return value.translate(str.maketrans({
+    value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
         "ى": "ي", "ة": "ه",
     }))
+    folded = []
+    for char in value:
+        if unicodedata.name(char, "").startswith("LATIN"):
+            folded.extend(
+                part for part in unicodedata.normalize("NFKD", char)
+                if not unicodedata.combining(part)
+            )
+        else:
+            folded.append(char)
+    value = "".join(folded)
+    return value
 
 
 def _research_tokens(value):
-    """Return normalized Arabic/Latin terms for deterministic relevance ranking."""
+    """Return normalized Arabic/Latin terms with a small French-Arabic research lexicon."""
     value = _normalize_research_text(value)
     stop_words = {
         "من", "في", "عن", "على", "الى", "إلى", "مع", "هذا", "هذه",
         "ذلك", "تلك", "حول", "بين", "بعد", "قبل", "ما", "هل", "هو",
         "هي", "the", "and", "for", "with", "from", "into", "about",
+        "les", "des", "une", "un", "dans", "pour", "sur", "avec",
+        "par", "que", "qui", "est", "sont", "aux", "du", "de", "la", "le",
     }
-    return {
-        token for token in re.findall(r"[\w]+", value, flags=re.UNICODE)
-        if len(token) >= 2 and token not in stop_words
+    aliases = {
+        "litterature": "ادب", "litteratures": "ادب",
+        "algerien": "جزائري", "algerienne": "جزائري",
+        "algeriens": "جزائري", "algeriennes": "جزائري",
+        "poesie": "شعر", "poeme": "قصيده", "poemes": "قصيده",
+        "roman": "روايه", "romans": "روايه", "romanesque": "روايه",
+        "nouvelle": "قصه", "nouvelles": "قصه",
+        "theatre": "مسرح", "dramaturgie": "مسرح",
+        "critique": "نقد", "philosophie": "فلسفه", "philosophe": "فيلسوف",
+        "esthetique": "جماليات", "esthetiques": "جماليات",
+        "etude": "دراسه", "etudes": "دراسه",
+        "recherche": "بحث", "recherches": "بحث",
+        "these": "اطروحه", "memoire": "رساله",
+        "traduction": "ترجمه", "traducteur": "مترجم",
+        "reception": "تلقي", "biographie": "سيره",
+        "bibliographie": "ببليوغرافيا", "editeur": "ناشر",
+        "edition": "طبعه", "editions": "طبعه",
+        "mouvement": "حركه", "courant": "تيار",
+        "definition": "تعريف", "concept": "مفهوم",
+        "histoire": "تاريخ", "contemporain": "معاصر",
+        "contemporaine": "معاصر", "moderne": "حديث",
     }
+    tokens = set()
+    for token in re.findall(r"[\w]+", value, flags=re.UNICODE):
+        if len(token) < 2 or token in stop_words:
+            continue
+        folded = "".join(
+            char for char in unicodedata.normalize("NFKD", token)
+            if not unicodedata.combining(char)
+        )
+        tokens.add(aliases.get(folded, folded))
+    return tokens
 
 
 def _research_phrase(value):
@@ -1115,12 +1156,28 @@ def _expand_literary_search_query(query):
             for term in vocabulary.split():
                 if term not in selected:
                     selected.append(term)
+    french_routes = (
+        (("litterature", "litteraire", "litteraires"), "litterature etudes litteraires histoire litteraire"),
+        (("poesie", "poeme", "poetique"), "poesie poetique recueil poemes etudes poetiques"),
+        (("roman", "romanesque", "narration"), "roman litteraire etudes narratives narratologie"),
+        (("critique", "analyse", "esthetique"), "critique litteraire analyse textuelle theorie litteraire esthetique"),
+        (("philosophie", "penseur", "philosophe"), "philosophie histoire des idees textes primaires"),
+        (("traduction", "traducteur", "reception"), "traduction litteraire traductologie reception"),
+        (("biographie", "bibliographie", "oeuvres", "auteur"), "biographie bibliographie oeuvre complete parcours intellectuel"),
+        (("mouvement", "courant", "ecole"), "mouvement litteraire courant esthetique histoire litteraire"),
+        (("these", "memoire", "recherche", "etude"), "these memoire universitaire article scientifique revue academique"),
+    )
+    for triggers, vocabulary in french_routes:
+        if any(trigger in normalized for trigger in triggers):
+            for term in vocabulary.split():
+                if term not in selected:
+                    selected.append(term)
     if not selected:
         selected = [
             "أدب", "أدبي", "دراسة", "بحث", "نقد", "literature",
             "literary studies", "scholarly research",
         ]
-    return query + " " + " ".join(selected[:40])
+    return query + " " + " ".join(selected[:48])
 
 
 
@@ -1193,19 +1250,19 @@ def _research_profile(query):
     value = _cache_key(query)
     profiles = (
         ("bibliography", "التوثيق الببليوغرافي",
-         ("isbn", "doi", "دار النشر", "الطبعة", "إصدارات", "مؤلفات", "كتب", "ببليوغرافيا", "فهرس", "catalogue")),
+         ("isbn", "doi", "دار النشر", "الطبعة", "إصدارات", "مؤلفات", "كتب", "ببليوغرافيا", "فهرس", "catalogue", "bibliographie", "éditeur", "ouvrage", "édition")),
         ("current", "الرصد الثقافي الراهن",
-         ("آخر", "أحدث", "حالياً", "هذا العام", "اليوم", "مؤخراً", "جديد", "فعاليات", "جوائز", "معرض")),
+         ("آخر", "أحدث", "حالياً", "هذا العام", "اليوم", "مؤخراً", "جديد", "فعاليات", "جوائز", "معرض", "actualité", "aujourd'hui", "dernier", "dernière", "récemment", "événement")),
         ("comparison", "المقارنة بين الاتجاهات أو الأعمال",
          ("قارن", "مقارنة", "الفروق", "الاختلاف", "التشابه", "بين ", "versus", "compare")),
         ("author", "البحث في الأعلام والمؤلفين",
-         ("سيرة", "حياة", "مسيرة", "أعمال ", "مؤلفات ", "من هو", "من هي", "الشاعر", "الروائي", "الكاتب", "الفيلسوف")),
+         ("سيرة", "حياة", "مسيرة", "أعمال ", "مؤلفات ", "من هو", "من هي", "الشاعر", "الروائي", "الكاتب", "الفيلسوف", "biographie", "auteur", "oeuvres")),
         ("movement", "دراسة المدارس والتيارات الأدبية والفكرية",
-         ("مدرسة أدبية", "تيار أدبي", "حركة أدبية", "مذهب أدبي", "الرومانسية", "الواقعية", "الرمزية", "السريالية", "الوجودية", "ما بعد الحداثة", "modernism", "romanticism")),
+         ("مدرسة أدبية", "تيار أدبي", "حركة أدبية", "مذهب أدبي", "الرومانسية", "الواقعية", "الرمزية", "السريالية", "الوجودية", "ما بعد الحداثة", "modernism", "romanticism", "mouvement littéraire", "courant littéraire", "école littéraire")),
         ("translation", "دراسة الترجمة والتلقي",
-         ("ترجمة أدبية", "الترجمة", "المترجم", "ترجمات", "التلقي", "ترجمة الرواية", "ترجمة الشعر", "literary translation", "reception")),
+         ("ترجمة أدبية", "الترجمة", "المترجم", "ترجمات", "التلقي", "ترجمة الرواية", "ترجمة الشعر", "literary translation", "reception", "traduction", "traducteur", "réception")),
         ("critical", "القراءة النقدية والأدبية",
-         ("حلل", "تحليل", "قراءة نقدية", "بنية", "جمالية", "أسلوب", "صورة", "سرد", "قصيدة", "رواية", "بلاغة", "شعرية")),
+         ("حلل", "تحليل", "قراءة نقدية", "بنية", "جمالية", "أسلوب", "صورة", "سرد", "قصيدة", "رواية", "بلاغة", "شعرية", "critique littéraire", "analyse littéraire", "analyse textuelle")),
         ("historical", "التتبع التاريخي وتطور الأفكار",
          ("تاريخ", "نشأة", "تطور", "مراحل", "تاريخياً", "القرن", "مدرسة", "تيار")),
         ("conceptual", "البحث المفاهيمي والفلسفي",

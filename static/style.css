@@ -1101,3 +1101,27 @@ main [id], .research-lab[id] { scroll-margin-top: 88px; }
 
 /* Minimal total-visit counter in the footer. */
 .visit-counter{display:inline-flex;align-items:center;gap:5px;margin-inline-start:10px;padding:3px 9px;border:1px solid rgba(212,169,86,.28);border-radius:20px;color:#e8d7b4;font-size:12px;white-space:nowrap}.visit-counter strong{color:#f0cc7b;font-variant-numeric:tabular-nums}
+
+
+/* Reading and research refinement: stable long-form typography and accessible controls. */
+:where(button,select,textarea,input,[role="button"]):focus-visible{outline:3px solid #f5d58b;outline-offset:3px}
+.report,.research-result{min-width:0}
+.report{overflow-wrap:anywhere;word-break:normal;text-wrap:pretty}
+.report table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;font-size:.92em}
+.report th,.report td{border:1px solid #c9bda8;padding:9px 11px;vertical-align:top}
+.report th{background:#e8dfce;color:#59472c}
+.report pre{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.report a{color:#315d58;text-decoration-thickness:1px;text-underline-offset:3px}
+.research-sources{min-width:0}
+.research-source,.source-card{overflow-wrap:anywhere}
+@media(max-width:600px){
+  .report{padding:19px 15px;font-size:16px;line-height:1.95;border-radius:10px}
+  .report h1{font-size:25px}.report h2{font-size:22px}.report h3{font-size:19px}
+  .report table{font-size:14px}
+  .research-lab,.language-tools{padding:18px 13px}
+  .tool-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .research-result-head,.result-title{align-items:flex-start;flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
