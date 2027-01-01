@@ -179,18 +179,18 @@ class RateLimiterCapacityTests(unittest.TestCase):
             json={
                 "title": "تقرير اختباري",
                 "report": (
-                    "# عنوان التقرير\\n\\n"
-                    "فقرة عربية **بارزة**.\\n\\n"
-                    "- نقطة أولى\\n"
-                    "1. نقطة مرقمة\\n\\n"
-                    "| المحور | الحكم |\\n|---|---|\\n| اللغة | متماسكة |"
+                    "# عنوان التقرير\n\n"
+                    "فقرة عربية **بارزة**.\n\n"
+                    "- نقطة أولى\n"
+                    "1. نقطة مرقمة\n\n"
+                    "| المحور | الحكم |\n|---|---|\n| اللغة | متماسكة |"
                 ),
             },
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("wordprocessingml.document", response.mimetype)
         document = Document(BytesIO(response.data))
-        text = "\\n".join(paragraph.text for paragraph in document.paragraphs)
+        text = "\n".join(paragraph.text for paragraph in document.paragraphs)
         self.assertIn("عنوان التقرير", text)
         self.assertIn("فقرة عربية", text)
         self.assertEqual(len(document.tables), 1)
