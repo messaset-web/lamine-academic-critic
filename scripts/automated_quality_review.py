@@ -100,12 +100,17 @@ def extract_gemini_text(data: dict) -> str:
 
 
 def extract_patch(answer: str) -> str:
+    """Extract exactly one diff block while tolerating harmless surrounding prose."""
+    if not isinstance(answer, str):
+        raise ValueError("إجابة النموذج ليست نصاً صالحاً.")
     if answer.strip() == "NO_CHANGE":
         return ""
-    match = re.fullmatch(r"\s*```diff\s*\n(.*?)\n```\s*", answer, re.S)
-    if not match:
-        raise ValueError("يجب أن تتضمن إجابة النموذج كتلة diff واحدة فقط دون نص إضافي.")
-    patch = match.group(1).strip() + "\n"
+    # Gemini may add a short explanation around the patch. Accept it only
+    # when there is exactly one properly fenced diff block.
+    matches = list(re.finditer(r"(?ms)^```diff[ \\t]*\\r?\\n(.*?)\\r?\\n```[ \\t]*$", answer))
+    if len(matches) != 1:
+        raise ValueError("يجب أن تتضمن إجابة النموذج كتلة diff واحدة فقط.")
+    patch = matches[0].group(1).strip() + "\\n"
     if len(patch) > MAX_PATCH_CHARS:
         raise ValueError("الرقعة أكبر من الحد المسموح.")
     if any(x in patch for x in ("GIT binary patch", "new file mode", "deleted file mode", "rename from", "rename to")):
