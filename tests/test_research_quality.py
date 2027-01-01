@@ -204,6 +204,55 @@ class EvidenceRoleTests(unittest.TestCase):
         })
         self.assertEqual(result["evidence_role"], "دراسة أو مقالة بحثية محتملة")
 
+    def test_string_evidence_priority_is_normalized_before_ranking(self):
+        ranked = rank_research_sources("دراسة نقدية في الشعر", [
+            {
+                "title": "مقال عام",
+                "page_content": "تعليق عام",
+                "page_status": "accessible",
+                "evidence_role": "مادة ويب عامة؛ طبيعتها غير محسومة",
+                "evidence_priority": "7",
+            },
+            {
+                "title": "دراسة نقدية",
+                "page_content": "الملخص والمنهجية ونتائج الدراسة والمراجع",
+                "page_status": "accessible",
+                "evidence_role": "دراسة أو مقالة بحثية محتملة",
+                "evidence_priority": "2",
+            },
+        ])
+        self.assertEqual(ranked[0]["title"], "دراسة نقدية")
+        self.assertEqual(ranked[0]["evidence_priority"], 2)
+
+    def test_incomplete_cached_classification_is_rebuilt(self):
+        ranked = rank_research_sources("دراسة نقدية في الشعر", [
+            {
+                "title": "دراسة نقدية",
+                "page_content": "الملخص والمنهجية ونتائج الدراسة والمراجع",
+                "page_status": "accessible",
+                "evidence_role": "تصنيف قديم بلا أولوية",
+            },
+        ])
+        self.assertEqual(ranked[0]["evidence_priority"], 2)
+        self.assertEqual(ranked[0]["evidence_role"], "دراسة أو مقالة بحثية محتملة")
+
+    def test_non_finite_relevance_score_does_not_break_stable_ranking(self):
+        ranked = rank_research_sources("الشعر", [
+            {
+                "title": "مادة عامة",
+                "page_content": "مادة عامة",
+                "page_status": "accessible",
+                "_relevance_score": float("nan"),
+            },
+            {
+                "title": "نص أصلي",
+                "page_content": "النص الكامل للديوان في طبعة محققة",
+                "page_status": "accessible",
+                "_relevance_score": 20,
+            },
+        ])
+        self.assertEqual(ranked[0]["title"], "نص أصلي")
+
     def test_french_peer_review_claim_is_not_treated_as_independently_verified(self):
         result = classify_research_source({
             "title": "Article scientifique",
