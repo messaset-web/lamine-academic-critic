@@ -170,5 +170,41 @@ class RateLimiterCapacityTests(unittest.TestCase):
 
 
 
+    def test_report_docx_export_preserves_headings_lists_and_tables(self):
+        from io import BytesIO
+        from docx import Document
+
+        response = app_module.app.test_client().post(
+            "/api/export-report-docx",
+            json={
+                "title": "تقرير اختباري",
+                "report": (
+                    "# عنوان التقرير\n\n"
+                    "فقرة عربية **بارزة**.\n\n"
+                    "- نقطة أولى\n"
+                    "1. نقطة مرقمة\n\n"
+                    "| المحور | الحكم |\n|---|---|\n| اللغة | متماسكة |"
+                ),
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("wordprocessingml.document", response.mimetype)
+        document = Document(BytesIO(response.data))
+        text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+        self.assertIn("عنوان التقرير", text)
+        self.assertIn("فقرة عربية", text)
+        self.assertEqual(len(document.tables), 1)
+        self.assertEqual(document.tables[0].cell(1, 0).text, "اللغة")
+
+    def test_report_docx_export_rejects_invalid_or_oversized_input(self):
+        invalid = app_module.app.test_client().post("/api/export-report-docx", json={"report": 12, "title": "عنوان"})
+        self.assertEqual(invalid.status_code, 400)
+        oversized = app_module.app.test_client().post(
+            "/api/export-report-docx",
+            json={"report": "س" * 450_001, "title": "تقرير"},
+        )
+        self.assertEqual(oversized.status_code, 413)
+
+
 if __name__ == "__main__":
     unittest.main()

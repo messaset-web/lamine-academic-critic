@@ -348,6 +348,44 @@ async function lookupPoet(text, analysisId) {
   }
 }
 
+
+async function exportReportToWord(reportText, title, button) {
+  if (!reportText) return;
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = "يجري تجهيز Word...";
+  try {
+    const response = await fetch("/api/export-report-docx", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({report: reportText, title})
+    });
+    if (!response.ok) {
+      let message = "تعذر إنشاء ملف Word.";
+      try { const data = await response.json(); message = data.error || message; } catch {}
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "LAMINE-ACADEMIC-CRITIC-Report.docx";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    button.textContent = "تم تجهيز Word";
+    setTimeout(() => { button.textContent = originalLabel; }, 1800);
+  } catch (error) {
+    button.textContent = originalLabel;
+    const message = error && error.message ? error.message : "تعذر تصدير التقرير.";
+    const target = button.id === "exportResearch" ? document.getElementById("researchError") : document.getElementById("error");
+    if (target) target.textContent = message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 document.getElementById("copy").addEventListener("click", async () => {
   if (!lastReport) return;
   try {
@@ -356,6 +394,10 @@ document.getElementById("copy").addEventListener("click", async () => {
     setTimeout(() => document.getElementById("copy").textContent = "نسخ التقرير", 1800);
   } catch { document.getElementById("copy").textContent = "تعذر النسخ"; }
 });
+document.getElementById("exportReport").addEventListener("click", event => {
+  exportReportToWord(lastReport, "محضر القراءة النقدية", event.currentTarget);
+});
+
 
 
 // أدوات اللغة العربية المستقلة: لا تغيّر مسار التحليل النقدي.
@@ -767,6 +809,13 @@ if (grammarButton) {
       } catch { copyButton.textContent = "تعذر النسخ"; }
     });
   }
+  const exportButton = document.getElementById("exportResearch");
+  if (exportButton) {
+    exportButton.addEventListener("click", () => {
+      exportReportToWord(lastResearchText, "نتيجة المرصد الأدبي والفكري", exportButton);
+    });
+  }
+
 })();
 
 
