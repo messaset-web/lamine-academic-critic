@@ -895,6 +895,7 @@ def _normalize_research_text(value):
         else:
             folded.append(char)
     value = "".join(folded)
+    return value
 
 
 def _research_tokens(value):
