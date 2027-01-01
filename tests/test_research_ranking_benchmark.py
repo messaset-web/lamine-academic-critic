@@ -33,6 +33,17 @@ CASES = [
         ],
     },
     {
+        "query": "littérature algérienne contemporaine",
+        "relevant": {"fr-dz-literature-1", "fr-dz-literature-2"},
+        "sources": [
+            {"id": "fr-dz-literature-1", "title": "Études sur la littérature algérienne contemporaine", "content": "Histoire littéraire et romans algériens"},
+            {"id": "fr-dz-literature-2", "title": "La poésie algérienne moderne", "content": "Analyse de la littérature en Algérie"},
+            {"id": "fr-paris-novel", "title": "Le roman français contemporain", "content": "Littérature française"},
+            {"id": "ar-dz-literature", "title": "الأدب الجزائري المعاصر", "content": "الرواية والشعر في الجزائر"},
+            {"id": "fr-general", "title": "Introduction à la critique littéraire", "content": "Théorie et analyse"},
+        ],
+    },
+    {
         "query": "modern Arabic poetry",
         "relevant": {"modern-poetry-1", "modern-poetry-2"},
         "sources": [
@@ -60,6 +71,12 @@ def reciprocal_rank(ranked_ids, relevant_ids):
 
 
 class LiteraryRankingBenchmarkTests(unittest.TestCase):
+    def test_french_query_matches_french_and_arabic_evidence(self):
+        case = next(item for item in CASES if item["query"] == "littérature algérienne contemporaine")
+        ranked_ids = [item["id"] for item in _rank_sources_by_relevance(case["query"], case["sources"])]
+        self.assertIn(ranked_ids[0], case["relevant"])
+        self.assertGreaterEqual(precision_at_k(ranked_ids, case["relevant"], 3), 2 / 3)
+
     def test_synthetic_multilingual_corpus_meets_precision_and_reciprocal_rank_floor(self):
         precisions = []
         reciprocal_ranks = []
