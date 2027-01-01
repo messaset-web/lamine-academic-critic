@@ -920,7 +920,7 @@ def _research_tokens(value):
         "contemporaine": "معاصر", "moderne": "حديث",
     }
     tokens = set()
-    for token in re.findall(r"[\\w]+", value, flags=re.UNICODE):
+    for token in re.findall(r"[\w]+", value, flags=re.UNICODE):
         if len(token) < 2 or token in stop_words:
             continue
         folded = "".join(
