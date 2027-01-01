@@ -107,10 +107,10 @@ def extract_patch(answer: str) -> str:
         return ""
     # Gemini may add a short explanation around the patch. Accept it only
     # when there is exactly one properly fenced diff block.
-    matches = list(re.finditer(r"(?ms)^```diff[ \\t]*\\r?\\n(.*?)\\r?\\n```[ \\t]*$", answer))
+    matches = list(re.finditer(r"(?ms)^```diff[ \t]*\r?\n(.*?)\r?\n```[ \t]*$", answer))
     if len(matches) != 1:
         raise ValueError("يجب أن تتضمن إجابة النموذج كتلة diff واحدة فقط.")
-    patch = matches[0].group(1).strip() + "\\n"
+    patch = matches[0].group(1).strip() + "\n"
     if len(patch) > MAX_PATCH_CHARS:
         raise ValueError("الرقعة أكبر من الحد المسموح.")
     if any(x in patch for x in ("GIT binary patch", "new file mode", "deleted file mode", "rename from", "rename to")):
