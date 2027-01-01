@@ -98,7 +98,7 @@ class ExtractPatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract_patch(answer)
 
-    def test_extra_prose_outside_diff_is_rejected(self):
+    def test_surrounding_prose_around_single_diff_is_accepted(self):
         answer = """Here is the patch:
 ```diff
 --- a/research_quality.py
@@ -106,10 +106,20 @@ class ExtractPatchTests(unittest.TestCase):
 @@ -1 +1 @@
 -old_value = 1
 +new_value = 2
+```
+This is the only proposed change."""
+        self.assertIn("+new_value = 2", extract_patch(answer))
+
+    def test_multiple_diff_blocks_are_rejected(self):
+        block = """```diff
+--- a/research_quality.py
++++ b/research_quality.py
+@@ -1 +1 @@
+-old_value = 1
++new_value = 2
 ```"""
         with self.assertRaises(ValueError):
-            extract_patch(answer)
-
+            extract_patch(block + "\n" + block)
     def test_incomplete_headers_are_rejected(self):
         answer = """```diff
 --- a/research_quality.py
