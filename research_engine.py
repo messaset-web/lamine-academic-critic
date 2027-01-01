@@ -872,8 +872,14 @@ def _research_source_match_keys(source):
     if identity:
         keys.add("url:" + identity)
     title = _normalize_research_text(source.get("title") or "")
-    if title:
-        keys.add("title:" + title)
+    author = _normalize_research_text(source.get("author") or "")
+    # A title alone is not a safe bibliographic identity: unrelated works,
+    # translations, editions, and authors can share the same title. Only use
+    # title-based enrichment when both records identify the same author.
+    if title and author:
+        author = " ".join(re.findall(r"[\\w]+", author, flags=re.UNICODE))
+        if author:
+            keys.add("title-author:" + title + "|" + author)
     return keys
 
 
