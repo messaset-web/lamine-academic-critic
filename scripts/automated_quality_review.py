@@ -130,7 +130,7 @@ def extract_patch(answer: str) -> str:
         # Accept common unified-diff path spellings from Gemini, including
         # a/name, b/name, and bare name; discard optional tab-separated dates.
         def clean_header_path(header: str) -> str:
-            value = header[4:].split("\\t", 1)[0].strip()
+            value = header[4:].split("\t", 1)[0].strip()
             if value.startswith(("a/", "b/")):
                 value = value[2:]
             if not value or value == "/dev/null" or value.startswith("/") or "\\\\" in value:
@@ -156,7 +156,7 @@ def extract_patch(answer: str) -> str:
         raise ValueError("الرقعة تحاول تغيير ملفات خارج النطاق المسموح.")
     if len(lines) > MAX_DIFF_LINES:
         raise ValueError("الرقعة تتجاوز حد الأسطر.")
-    return "\\n".join(lines).rstrip() + "\\n"
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def api(method: str, path: str, body: dict) -> dict:
