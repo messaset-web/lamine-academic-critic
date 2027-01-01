@@ -79,19 +79,158 @@ function safeSourceUrl(value) {
   }
 }
 
-function markdownLite(md) {
-  let s = escapeHtml(md);
-  s = s.replace(/^### (.*)$/gm, "<h3>$1</h3>")
-       .replace(/^## (.*)$/gm, "<h2>$1</h2>")
-       .replace(/^# (.*)$/gm, "<h1>$1</h1>")
-       .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-       .replace(/\*(.*?)\*/g, "<em>$1</em>")
-       .replace(/^&gt; (.*)$/gm, "<blockquote>$1</blockquote>")
-       .replace(/^- (.*)$/gm, "<li>$1</li>")
-       .replace(/(?:<li>.*<\/li>\n?)+/gs, m => `<ul>${m}</ul>`)
-       .replace(/\n{2,}/g, "</p><p>")
-       .replace(/\n/g, "<br>");
-  return `<p>${s}</p>`;
+function safeMarkdownHref(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function markdownInline(value) {
+  const protectedHtml = [];
+  const stash = html => {
+    const token = "\uE000" + protectedHtml.length + "\uE001";
+    protectedHtml.push(html);
+    return token;
+  };
+  const tick = String.fromCharCode(96);
+  let text = String(value ?? "");
+  const codePattern = new RegExp(tick + "([^" + tick + "]+)" + tick, "g");
+  text = text.replace(codePattern, (_match, code) => stash("<code>" + escapeHtml(code) + "</code>"));
+  text = text.replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, (_match, label, rawUrl) => {
+    const href = safeMarkdownHref(rawUrl);
+    return href
+      ? stash('<a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(label) + "</a>")
+      : escapeHtml(label) + " (" + escapeHtml(rawUrl) + ")";
+  });
+  text = escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  return text.replace(/\uE000(\d+)\uE001/g, (_match, index) => protectedHtml[Number(index)] || "");
+}
+
+function markdownCells(line) {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "")
+    .split(/(?<!\\)\|/).map(cell => cell.replace(/\\\|/g, "|").trim());
+}
+
+function markdownLite(markdown) {
+  const lines = String(markdown ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const output = [];
+  let paragraph = [];
+  let listType = "";
+  let listItems = [];
+  let codeLines = [];
+  let inCode = false;
+  const fencePattern = new RegExp("^\\s*" + String.fromCharCode(96).repeat(3));
+
+  const flushParagraph = () => {
+    if (paragraph.length) {
+      output.push("<p>" + paragraph.map(markdownInline).join("<br>") + "</p>");
+      paragraph = [];
+    }
+  };
+  const flushList = () => {
+    if (listItems.length) {
+      output.push("<" + listType + ">" + listItems.map(item => "<li>" + markdownInline(item) + "</li>").join("") + "</" + listType + ">");
+      listItems = [];
+      listType = "";
+    }
+  };
+  const flushCode = () => {
+    output.push("<pre><code>" + escapeHtml(codeLines.join("\n")) + "</code></pre>");
+    codeLines = [];
+  };
+
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (inCode) {
+      if (fencePattern.test(line)) {
+        flushCode();
+        inCode = false;
+      } else {
+        codeLines.push(line);
+      }
+      continue;
+    }
+    if (fencePattern.test(line)) {
+      flushParagraph();
+      flushList();
+      inCode = true;
+      continue;
+    }
+    if (!line.trim()) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+
+    const tableSeparator = index + 1 < lines.length && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[index + 1]);
+    if (line.includes("|") && tableSeparator) {
+      flushParagraph();
+      flushList();
+      const headers = markdownCells(line);
+      index++;
+      const rows = [];
+      while (index + 1 < lines.length && lines[index + 1].includes("|") && lines[index + 1].trim()) {
+        index++;
+        rows.push(markdownCells(lines[index]));
+      }
+      const head = "<thead><tr>" + headers.map(cell => "<th>" + markdownInline(cell) + "</th>").join("") + "</tr></thead>";
+      const body = rows.length
+        ? "<tbody>" + rows.map(row => "<tr>" + headers.map((_cell, column) => "<td>" + markdownInline(row[column] || "") + "</td>").join("") + "</tr>").join("") + "</tbody>"
+        : "";
+      output.push('<div class="report-table-wrap"><table>' + head + body + "</table></div>");
+      continue;
+    }
+
+    const heading = line.match(/^\s*(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      flushParagraph();
+      flushList();
+      const level = heading[1].length;
+      output.push("<h" + level + ">" + markdownInline(heading[2]) + "</h" + level + ">");
+      continue;
+    }
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      flushParagraph();
+      flushList();
+      output.push("<hr>");
+      continue;
+    }
+    if (/^\s*&gt;\s?/.test(escapeHtml(line))) {
+      flushParagraph();
+      flushList();
+      const quote = [];
+      while (index < lines.length && /^\s*>\s?/.test(lines[index])) {
+        quote.push(lines[index].replace(/^\s*>\s?/, ""));
+        index++;
+      }
+      index--;
+      output.push("<blockquote><p>" + quote.map(markdownInline).join("<br>") + "</p></blockquote>");
+      continue;
+    }
+
+    const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
+    if (ordered || unordered) {
+      flushParagraph();
+      const nextType = ordered ? "ol" : "ul";
+      if (listType && listType !== nextType) flushList();
+      listType = nextType;
+      listItems.push((ordered || unordered)[1]);
+      continue;
+    }
+    flushList();
+    paragraph.push(line);
+  }
+  flushParagraph();
+  flushList();
+  if (inCode) flushCode();
+  return output.join("\n");
 }
 button.addEventListener("click", async () => {
   errorBox.textContent = "";
