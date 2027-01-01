@@ -8,6 +8,8 @@ on:
   pull_request:
     paths:
       - "research_engine.py"
+      - "research_quality.py"
+      - "tests/test_research_quality.py"
       - "source_recovery.py"
       - "tests/test_research_engine.py"
       - "tests/test_research_ranking_benchmark.py"
