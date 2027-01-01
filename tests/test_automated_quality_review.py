@@ -74,7 +74,10 @@ class ExtractPatchTests(unittest.TestCase):
 -old_value = 1
 +new_value = 2
 ```"""
-        self.assertIn("+new_value = 2", extract_patch(answer))
+        patch = extract_patch(answer)
+        self.assertIn("+new_value = 2", patch)
+        self.assertIn("\n", patch)
+        self.assertNotIn("\\n", patch)
 
     def test_unapproved_file_is_rejected(self):
         answer = """```diff
