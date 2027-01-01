@@ -277,8 +277,8 @@ def main() -> int:
         write_report("دُمج بنجاح", f"اجتازت الرقعة اختبارات الانحدار وفحوص GitHub المطلوبة، ثم دُمجت تلقائياً في main.\n\n- طلب الدمج: {pr.get('html_url')}\n- فحوص CI: {checks_summary}\n- معرّف دمج GitHub: {merged.get('sha')}\n- النشر: يبدأ عبر النشر التلقائي في Render؛ لا يُعلن نجاحه إلا بعد التحقق من حالة Render.")
         return 0
     except Exception as exc:
-        write_report("توقف آمن", f"لم يكتمل مسار التغيير. نوع الخطأ: {type(exc).__name__}. لم تُنفّذ أي أوامر مولدة من النموذج.")
-        print(f"Autonomous improvement stopped safely: {type(exc).__name__}", file=sys.stderr)
+        write_report("توقف آمن", f"لم يكتمل مسار التغيير. نوع الخطأ: {type(exc).__name__}. التفاصيل: {str(exc)[:1200]}. لم تُنفّذ أي أوامر مولدة من النموذج.")
+        print(f"Autonomous improvement stopped safely: {type(exc).__name__}: {str(exc)[:1200]}", file=sys.stderr)
         return 1
 
 
