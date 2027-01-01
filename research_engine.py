@@ -887,7 +887,7 @@ def _normalize_research_text(value):
     }))
     return "".join(
         char for char in unicodedata.normalize("NFKD", value)
-        if not unicodedata.combining(char)
+        if not unicodedata.combining(char) or "ARABIC" in unicodedata.name(char, "")
     )
 
 
