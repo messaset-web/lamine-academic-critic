@@ -115,26 +115,48 @@ def extract_patch(answer: str) -> str:
         raise ValueError("الرقعة أكبر من الحد المسموح.")
     if any(x in patch for x in ("GIT binary patch", "new file mode", "deleted file mode", "rename from", "rename to")):
         raise ValueError("الرقعة تتضمن إنشاء/حذف/نقل ملفات.")
-    headers = [line for line in patch.splitlines() if line.startswith("--- ") or line.startswith("+++ ")]
-    if not headers or len(headers) % 2:
+    lines = patch.splitlines()
+    header_indexes = [i for i, line in enumerate(lines)
+                      if line.startswith("--- ") or line.startswith("+++ ")]
+    if not header_indexes or len(header_indexes) % 2:
         raise ValueError("ترويسات ملفات الرقعة غير مكتملة.")
     paths = []
-    for index in range(0, len(headers), 2):
-        old_header, new_header = headers[index:index + 2]
-        if not old_header.startswith("--- a/") or not new_header.startswith("+++ b/"):
-            raise ValueError("صيغة مسارات الرقعة غير مسموح بها.")
-        old_path, new_path = old_header[6:], new_header[6:]
-        if old_path != new_path or old_path.startswith("/") or ".." in old_path.split("/"):
-            raise ValueError("مسار الملف في الرقعة غير صالح.")
+    for index in range(0, len(header_indexes), 2):
+        old_i, new_i = header_indexes[index:index + 2]
+        old_header, new_header = lines[old_i], lines[new_i]
+        if not old_header.startswith("--- ") or not new_header.startswith("+++ "):
+            raise ValueError("ترتيب ترويسات ملفات الرقعة غير صالح.")
+
+        # Accept common unified-diff path spellings from Gemini, including
+        # a/name, b/name, and bare name; discard optional tab-separated dates.
+        def clean_header_path(header: str) -> str:
+            value = header[4:].split("\\t", 1)[0].strip()
+            if value.startswith(("a/", "b/")):
+                value = value[2:]
+            if not value or value == "/dev/null" or value.startswith("/") or "\\\\" in value:
+                raise ValueError("مسار الملف في الرقعة غير صالح.")
+            parts = value.split("/")
+            if any(part in ("", ".", "..") for part in parts):
+                raise ValueError("مسار الملف في الرقعة غير صالح.")
+            return value
+
+        old_path = clean_header_path(old_header)
+        new_path = clean_header_path(new_header)
+        if old_path != new_path:
+            raise ValueError("تغيير اسم الملف أو نقله غير مسموح.")
         paths.append(old_path)
+        # Canonicalize accepted headers so git apply receives conventional paths.
+        lines[old_i] = f"--- a/{old_path}"
+        lines[new_i] = f"+++ b/{new_path}"
+
     changed = set(paths)
     if len(paths) != len(changed):
         raise ValueError("تكرار مسارات الملفات داخل الرقعة غير مسموح.")
     if not changed or not changed.issubset(ALLOWLIST) or len(changed) > MAX_CHANGED_FILES:
         raise ValueError("الرقعة تحاول تغيير ملفات خارج النطاق المسموح.")
-    if len(patch.splitlines()) > MAX_DIFF_LINES:
+    if len(lines) > MAX_DIFF_LINES:
         raise ValueError("الرقعة تتجاوز حد الأسطر.")
-    return patch
+    return "\\n".join(lines).rstrip() + "\\n"
 
 
 def api(method: str, path: str, body: dict) -> dict:
