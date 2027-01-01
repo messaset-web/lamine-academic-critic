@@ -262,8 +262,16 @@ def main() -> int:
         patch_file = ROOT / ".lamine-generated.patch"
         patch_file.write_text(patch, encoding="utf-8")
         try:
-            run(["git", "apply", "--check", str(patch_file)])
-            run(["git", "apply", str(patch_file)])
+            check_result = run(["git", "apply", "--check", str(patch_file)], check=False)
+            if check_result.returncode:
+                diagnostic = (check_result.stderr or check_result.stdout or "لا توجد تفاصيل من Git.")[-3000:]
+                write_report("رُفضت الرقعة قبل التطبيق", "رفض Git الرقعة في مرحلة الفحص؛ لم تُطبّق أي تغييرات.\n\n" + diagnostic)
+                return 1
+            apply_result = run(["git", "apply", str(patch_file)], check=False)
+            if apply_result.returncode:
+                diagnostic = (apply_result.stderr or apply_result.stdout or "لا توجد تفاصيل من Git.")[-3000:]
+                write_report("فشل تطبيق الرقعة", "اجتازت الرقعة الفحص الأولي لكن Git رفض تطبيقها؛ لم تُرفع أي تغييرات.\n\n" + diagnostic)
+                return 1
         finally:
             patch_file.unlink(missing_ok=True)
 
