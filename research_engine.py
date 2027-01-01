@@ -880,7 +880,7 @@ def _research_source_match_keys(source):
 def _normalize_research_text(value):
     """Normalize Arabic and fold Latin accents so French and Arabic terms compare consistently."""
     value = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    value = re.sub(r"[\\u064b-\\u065f\\u0670\\u0640]", "", value)
+    value = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", value)
     value = value.translate(str.maketrans({
         "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
         "ى": "ي", "ة": "ه",
