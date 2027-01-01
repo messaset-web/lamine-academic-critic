@@ -572,12 +572,39 @@ class AcademicIndexTests(unittest.TestCase):
         self.assertEqual(len(merged), 1)
         self.assertEqual(merged[0]["title"], "مصدر ويب مقروء لاحقاً")
 
+    def test_same_title_with_different_authors_is_not_merged(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "مدخل إلى الفلسفة", "author": "أحمد الكاتب",
+              "url": "https://publisher.example/a"}],
+            [{"title": "مدخل إلى الفلسفة", "author": "محمد الباحث",
+              "url": "https://doi.org/10.1234/b", "doi": "10.1234/b",
+              "journal": "مجلة أخرى"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0].get("doi", ""), "")
+
+    def test_title_only_match_does_not_attach_unverified_bibliographic_metadata(self):
+        from research_engine import _merge_research_sources
+        merged = _merge_research_sources(
+            [{"title": "دراسة في الأدب العربي",
+              "url": "https://publisher.example/a"}],
+            [{"title": "دراسة في الأدب العربي",
+              "url": "https://doi.org/10.1234/c", "doi": "10.1234/c",
+              "journal": "مجلة غير مرتبطة"}],
+        )
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0].get("doi", ""), "")
+        self.assertEqual(merged[0].get("journal", ""), "")
+
     def test_index_metadata_matches_by_normalized_title(self):
         from research_engine import _merge_research_sources
         merged = _merge_research_sources(
-            [{"title": "دراسة في الأدب العربي", "url": "https://publisher.example/a"}],
-            [{"title": "دراسة في الأدب العربي", "url": "https://doi.org/10.1234/a",
-              "doi": "10.1234/a", "journal": "مجلة النقد"}],
+            [{"title": "دراسة في الأدب العربي", "author": "ليلى باحث",
+              "url": "https://publisher.example/a"}],
+            [{"title": "دراسة في الأدب العربي", "author": "ليلى باحث",
+              "url": "https://doi.org/10.1234/a", "doi": "10.1234/a",
+              "journal": "مجلة النقد"}],
         )
         self.assertEqual(len(merged), 1)
         self.assertEqual(merged[0]["doi"], "10.1234/a")
