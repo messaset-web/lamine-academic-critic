@@ -46,19 +46,22 @@ def classify_research_source(source):
     scholarly_strong_markers = (
         "ملخص", "الكلمات المفتاحيه", "منهجيه البحث", "نتائج الدراسه",
         "journal article", "abstract", "methodology", "research paper",
+        "resume", "mots cles", "methodologie", "resultats de l etude",
+        "article scientifique", "revue scientifique", "recherche universitaire",
     )
     scholarly_supporting_markers = ("المراجع", "المجلد", "العدد", "references", "volume", "issue")
     strong_scholarly_signals = sum(marker in text for marker in scholarly_strong_markers)
     supporting_scholarly_signals = sum(marker in text for marker in scholarly_supporting_markers)
     thesis_markers = (
         "رساله ماجستير", "رساله دكتوراه", "اطروحه", "doctoral thesis",
-        "phd thesis", "dissertation",
+        "phd thesis", "dissertation", "these de doctorat", "memoire de master",
     )
     book_markers = ("isbn", "دار النشر", "الطبعه", "book chapter", "monograph")
     reference_markers = ("موسوعه", "معجم", "قاموس", "encyclopedia", "dictionary", "lexicon")
     journalism_markers = (
         "خبر ثقافي", "اخبار ثقافيه", "مراسل", "وكاله انباء", "بيان صحفي",
         "press release", "news report", "خبر اليوم",
+        "communique de presse", "article de presse", "actualites culturelles",
     )
     opinion_markers = ("مقال راي", "وجهه نظر", "رأي الكاتب", "opinion", "commentary", "مدونه")
 
@@ -98,7 +101,7 @@ def classify_research_source(source):
     )))
     if any(term in peer_review_text for term in (
         "مجله محكمه", "محكمه علميا", "peer reviewed", "peer-reviewed",
-        "refereed journal",
+        "refereed journal", "comite de lecture", "revue a comite de lecture",
     )):
         peer_review = "يذكر النص أو البيانات صفة التحكيم؛ لم يُتحقق منها مستقلاً"
     else:
@@ -140,31 +143,36 @@ def rank_research_sources(query, sources):
     query_text = _normalise(query)
     current_query = any(term in query_text for term in (
         "احدث", "اخر", "اليوم", "حاليا", "مؤخرا", "هذا العام", "فعاليات", "جوائز",
+        "actualite", "aujourdhui", "dernier", "derniere", "recent", "recemment",
+        "cette annee", "evenement", "prix litteraire",
     ))
     bibliography_query = any(term in query_text for term in (
         "isbn", "ببليوغرافيا", "فهرس", "دار النشر", "الطبعه", "اصدارات", "مؤلفات", "كتب",
+        "bibliographie", "editeur", "edition", "ouvrage", "catalogue",
     ))
     criticism_query = any(term in query_text for term in (
         "نقد", "دراسه نقديه", "تحليل ادبي", "قراءات نقديه", "مقاربه نقديه",
         "مدارس النقد", "نظريه ادبيه", "literary criticism", "critical analysis",
+        "critique litteraire", "analyse litteraire", "analyse textuelle", "theorie litteraire",
     ))
     primary_text_query = any(term in query_text for term in (
         "النص الكامل", "النص الاصلي", "القصيده كامله", "الروايه كامله",
         "اقرا القصيده", "متن القصيده", "full text", "original text",
+        "texte integral", "texte original", "poeme integral",
     ))
     conceptual_query = any(term in query_text for term in (
         "تعريف", "ما معنى", "مفهوم", "مصطلح", "معجم", "قاموس",
-        "definition", "meaning of", "concept of",
+        "definition", "meaning of", "concept of", "definition de", "notion de", "concept de", "dictionnaire",
     ))
     # Detect narrower literary research purposes so matching evidence rises
     # without treating a keyword hit as proof of authority or correctness.
     author_query = any(term in query_text for term in (
         "سيره", "مسيره", "حياه", "اعماله", "مؤلفاته", "ببليوغرافيا المؤلف",
-        "biography", "bibliography of", "works by",
+        "biography", "bibliography of", "works by", "biographie", "bibliographie", "parcours litteraire", "oeuvres de",
     ))
     movement_query = any(term in query_text for term in (
         "حركه", "تيار", "مدرسه", "مذهب",
-        "literary movement", "literary school", "manifesto",
+        "literary movement", "literary school", "manifesto", "mouvement litteraire", "courant litteraire", "ecole litteraire",
     ))
     translation_query = any(term in query_text for term in (
         "ترجمه", "مترجم", "التلقي", "استقبال", "translation", "reception",
@@ -218,7 +226,7 @@ def rank_research_sources(query, sources):
         if translation_query:
             purpose_score += sum(term in searchable for term in (
                 "ترجمه", "المترجم", "التلقي", "استقبال", "translation",
-                "translator", "reception", "translated",
+                "translator", "reception", "translated", "traduction", "traducteur", "reception critique",
             ))
         indexed.append((index, item, readable, relevance, priority, purpose_score))
     indexed.sort(key=lambda row: (
