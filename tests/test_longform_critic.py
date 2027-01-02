@@ -149,7 +149,7 @@ class ReportAxisDepthAuditTests(unittest.TestCase):
 
     def test_detects_four_explicit_elements_in_all_twenty_axes(self):
         result = critic.audit_report_axis_depth(self._report())
-        self.assertIn("المحاور التي عُثر على عناوينها: 20 من 20", result)
+        self.assertIn("المحاور الفريدة التي عُثر على عناوينها: 20 من 20", result)
         self.assertIn("محاور ظهرت فيها العناصر الأربعة صراحة: 20", result)
         self.assertNotIn("محاور تحتاج مراجعة اكتمال عناصرها", result)
 
@@ -170,6 +170,12 @@ class ReportAxisDepthAuditTests(unittest.TestCase):
     def test_does_not_claim_that_label_presence_proves_quality(self):
         result = critic.audit_report_axis_depth(self._report())
         self.assertIn("لا يقيس وحده صحة الاستدلال أو قوته", result)
+
+    def test_duplicate_axis_heading_is_not_counted_as_an_extra_axis(self):
+        report = self._report() + "\n1. " + critic._CRITIQUE_AXIS_TITLES[0] + "\nنص مكرر."
+        result = critic.audit_report_axis_depth(report)
+        self.assertIn("المحاور الفريدة التي عُثر على عناوينها: 20 من 20", result)
+        self.assertIn("عناوين محاور مكررة لم تُحتسب مرتين: 1", result)
 
 
 class ReportStructureAuditTests(unittest.TestCase):
