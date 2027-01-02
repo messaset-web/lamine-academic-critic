@@ -939,7 +939,7 @@ def _research_tokens(value):
         "anthropologie": "انثروبولوجيا", "anthropologique": "انثروبولوجيا",
         "epistemologie": "ابستمولوجيا", "ethique": "اخلاق",
         "postcolonial": "ما_بعد_الاستعمار", "decolonial": "تفكيك_الاستعمار",
-        "memoire": "ذاكره", "identite": "هويه", "ecocritique": "نقد_بيئي",
+        "identite": "هويه", "ecocritique": "نقد_بيئي",
         "environnement": "بيئه",
     }
     tokens = set()
@@ -1161,7 +1161,7 @@ def _expand_literary_search_query(query):
          "دراسات الترجمة الترجمة الأدبية نظرية الترجمة التلقي المقارنة بين الترجمات المترجمون translation studies literary translation reception"),
         (("مخطوط", "مخطوطات", "تحقيق", "طبعة محققة", "نص تراثي", "manuscript"),
          "فهرسة المخطوطات تحقيق النصوص التراثية الطبعات النقدية الفروق بين النسخ textual criticism manuscript catalogues critical editions"),
-        (("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "cultural studies", "environmental humanities"),
+        (("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "mémoire culturelle", "études postcoloniales", "cultural studies", "environmental humanities"),
          "سوسيولوجيا الأدب علم اجتماع الثقافة أنثروبولوجيا السرد الذاكرة الجماعية الهوية والتمثيل دراسات ما بعد الاستعمار النقد ما بعد الكولونيالي تفكيك الاستعمار دراسات ثقافية النقد البيئي الإنسانيات البيئية sociology of literature anthropology cultural memory identity representation postcolonial studies decolonial thought cultural studies ecocriticism environmental humanities"),
     )
     selected = []
@@ -1281,7 +1281,7 @@ def _research_profile(query):
         ("historical", "التتبع التاريخي وتطور الأفكار",
          ("تاريخ", "نشأة", "تطور", "مراحل", "تاريخياً", "القرن", "مدرسة", "تيار")),
         ("intellectual_context", "المقاربات الاجتماعية والثقافية وما بعد الاستعمار",
-         ("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "cultural studies", "environmental humanities")),
+         ("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "mémoire culturelle", "études postcoloniales", "cultural studies", "environmental humanities")),
         ("conceptual", "البحث المفاهيمي والفلسفي",
          ("مفهوم", "إشكالية", "فلسفة", "فكر", "نظرية", "ماهية", "تعريف", "دلالة", "ميتافيزيقا", "أخلاق", "epistemology")),
     )
