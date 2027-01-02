@@ -458,15 +458,27 @@ def audit_report_axis_depth(report_text):
         for title in _CRITIQUE_AXIS_TITLES
     }
     headings = []
+    seen_titles = set()
+    duplicate_titles = []
+    duplicate_line_indexes = set()
     for index, line in enumerate(report_lines):
         normalized = _normalize_report_heading(line)
         if normalized in normalized_axes:
-            headings.append((index, normalized_axes[normalized]))
+            title = normalized_axes[normalized]
+            if title in seen_titles:
+                duplicate_titles.append(title)
+                duplicate_line_indexes.add(index)
+                continue
+            seen_titles.add(title)
+            headings.append((index, title))
 
     sections = []
     for position, (line_index, title) in enumerate(headings):
         end = headings[position + 1][0] if position + 1 < len(headings) else len(report_lines)
-        body = report_lines[line_index + 1:end]
+        body = [
+            line for body_index, line in enumerate(report_lines[line_index + 1:end], line_index + 1)
+            if body_index not in duplicate_line_indexes
+        ]
         # Preserve trailing colons: heading normalization intentionally strips
         # punctuation, but these colons distinguish explicit field labels.
         joined = "\n".join(re.sub(r"[*_]", "", line).strip() for line in body)
@@ -488,10 +500,14 @@ def audit_report_axis_depth(report_text):
     lines_out = [
         "### فحص عمق المحاور",
         "يتحقق هذا الفحص من ظهور عناصر الحكم والشاهد والتحليل والأثر داخل كل محور؛ ولا يقيس وحده صحة الاستدلال أو قوته.",
-        f"- المحاور التي عُثر على عناوينها: {len(sections)} من 20.",
+        f"- المحاور الفريدة التي عُثر على عناوينها: {len(sections)} من 20.",
         f"- محاور ظهرت فيها العناصر الأربعة صراحة: {complete}.",
         f"- محاور صرّح التقرير بعدم انطباقها: {exempt}.",
     ]
+    if duplicate_titles:
+        lines_out.append(
+            f"- عناوين محاور مكررة لم تُحتسب مرتين: {len(duplicate_titles)}."
+        )
     flagged = [(title, missing) for title, missing in sections if missing and missing != "غير منطبق"]
     if flagged:
         lines_out.append("محاور تحتاج مراجعة اكتمال عناصرها:")
