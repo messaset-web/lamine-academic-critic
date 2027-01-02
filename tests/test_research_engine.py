@@ -1252,6 +1252,31 @@ class ResearchProfileTests(unittest.TestCase):
         from research_engine import _research_profile
         self.assertEqual(_research_profile("حلل البنية السردية في الرواية")["id"], "critical")
 
+    def test_selects_debate_profile_and_requires_strong_counterarguments(self):
+        from research_engine import _research_profile, _research_method_instruction
+        query = "اعتراضات الباحثين على نظرية التلقي والردود عليها"
+        profile = _research_profile(query)
+        self.assertEqual(profile["id"], "debate")
+        instruction = _research_method_instruction(profile)
+        self.assertIn("أقوى الاعتراضات", instruction)
+        self.assertIn("لا تصنع توازناً زائفاً", instruction)
+
+    def test_deep_debate_search_adds_counterargument_discovery_route(self):
+        from research_engine import _build_search_queries, _research_profile
+        query = "الجدل حول مفهوم الحداثة"
+        queries = _build_search_queries(query, _research_profile(query), "deep")
+        self.assertEqual(len(queries), 2)
+        self.assertIn("counterarguments", queries[1])
+        self.assertIn("حدود النظرية", queries[1])
+
+    def test_debate_query_expansion_includes_arabic_english_and_french_terms(self):
+        from research_engine import _expand_literary_search_query
+        expanded = _expand_literary_search_query("الاعتراضات على النظرية")
+        self.assertIn("اعتراضات", expanded)
+        self.assertIn("counterarguments", expanded)
+        self.assertIn("controversy", expanded)
+        self.assertIn("débat", expanded)
+
     def test_selects_general_survey_when_intent_is_not_specific(self):
         from research_engine import _research_profile
         self.assertEqual(_research_profile("الأدب الجزائري")["id"], "academic_survey")
