@@ -83,9 +83,15 @@ def _extract_pdf(data):
         if len(reader.pages) > MAX_PDF_PAGES:
             raise DocumentExtractionError(f"الملف يتجاوز الحد المسموح ({MAX_PDF_PAGES} صفحة).")
         pages = []
+        extracted_chars = 0
         for index, page in enumerate(reader.pages, 1):
             page_text = (page.extract_text() or "").strip()
             if page_text:
+                extracted_chars += len(page_text)
+                if extracted_chars > MAX_EXTRACTED_CHARS:
+                    raise DocumentExtractionError(
+                        "يتجاوز النص المستخرج حد القراءة الكاملة (450 ألف حرف). لم نحلل عينة ناقصة؛ استخدم نسخة أقصر من الكتاب."
+                    )
                 pages.append(page_text)
     except DocumentExtractionError:
         raise
