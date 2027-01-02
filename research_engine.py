@@ -1277,6 +1277,7 @@ def _research_profile(query):
         ("translation", "دراسة الترجمة والتلقي",
          ("ترجمة أدبية", "الترجمة", "المترجم", "ترجمات", "التلقي", "ترجمة الرواية", "ترجمة الشعر", "literary translation", "reception", "traduction", "traducteur", "réception")),
         ("intellectual_context", "المقاربات الاجتماعية والثقافية وما بعد الاستعمار",
+         ("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "mémoire culturelle", "études postcoloniales", "cultural studies", "environmental humanities")),
         ("critical", "القراءة النقدية والأدبية",
          ("حلل", "تحليل", "قراءة نقدية", "بنية", "جمالية", "أسلوب", "صورة", "سرد", "قصيدة", "رواية", "بلاغة", "شعرية", "critique littéraire", "analyse littéraire", "analyse textuelle")),
         ("historical", "التتبع التاريخي وتطور الأفكار",
