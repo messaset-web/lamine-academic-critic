@@ -935,6 +935,12 @@ def _research_tokens(value):
         "definition": "تعريف", "concept": "مفهوم",
         "histoire": "تاريخ", "contemporain": "معاصر",
         "contemporaine": "معاصر", "moderne": "حديث",
+        "sociologie": "علم_الاجتماع", "sociologique": "علم_الاجتماع",
+        "anthropologie": "انثروبولوجيا", "anthropologique": "انثروبولوجيا",
+        "epistemologie": "ابستمولوجيا", "ethique": "اخلاق",
+        "postcolonial": "ما_بعد_الاستعمار", "decolonial": "تفكيك_الاستعمار",
+        "memoire": "ذاكره", "identite": "هويه", "ecocritique": "نقد_بيئي",
+        "environnement": "بيئه",
     }
     tokens = set()
     for token in re.findall(r"[\w]+", value, flags=re.UNICODE):
@@ -1155,6 +1161,8 @@ def _expand_literary_search_query(query):
          "دراسات الترجمة الترجمة الأدبية نظرية الترجمة التلقي المقارنة بين الترجمات المترجمون translation studies literary translation reception"),
         (("مخطوط", "مخطوطات", "تحقيق", "طبعة محققة", "نص تراثي", "manuscript"),
          "فهرسة المخطوطات تحقيق النصوص التراثية الطبعات النقدية الفروق بين النسخ textual criticism manuscript catalogues critical editions"),
+        (("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "cultural studies", "environmental humanities"),
+         "سوسيولوجيا الأدب علم اجتماع الثقافة أنثروبولوجيا السرد الذاكرة الجماعية الهوية والتمثيل دراسات ما بعد الاستعمار النقد ما بعد الكولونيالي تفكيك الاستعمار دراسات ثقافية النقد البيئي الإنسانيات البيئية sociology of literature anthropology cultural memory identity representation postcolonial studies decolonial thought cultural studies ecocriticism environmental humanities"),
     )
     selected = []
     for triggers, vocabulary in expansions:
@@ -1201,6 +1209,7 @@ def _build_search_queries(query, profile, depth):
             "translation": "نظرية الترجمة دراسات التلقي مقارنة الترجمات translation studies reception",
             "critical": "مقالات نقدية دراسات محكمة literary criticism scholarly articles",
             "historical": "مصادر تاريخية دراسات جامعية تاريخ الأدب intellectual history",
+            "intellectual_context": "علم اجتماع الأدب الأنثروبولوجيا الثقافية دراسات الذاكرة والهوية ما بعد الاستعمار النقد البيئي sociology of literature cultural anthropology memory studies postcolonial studies ecocriticism",
             "conceptual": "أبحاث فلسفية دراسات نظرية philosophy theory scholarly papers",
             "academic_survey": "دراسات أكاديمية رسائل جامعية كتب ومقالات scholarly studies",
         }
@@ -1271,6 +1280,8 @@ def _research_profile(query):
          ("حلل", "تحليل", "قراءة نقدية", "بنية", "جمالية", "أسلوب", "صورة", "سرد", "قصيدة", "رواية", "بلاغة", "شعرية", "critique littéraire", "analyse littéraire", "analyse textuelle")),
         ("historical", "التتبع التاريخي وتطور الأفكار",
          ("تاريخ", "نشأة", "تطور", "مراحل", "تاريخياً", "القرن", "مدرسة", "تيار")),
+        ("intellectual_context", "المقاربات الاجتماعية والثقافية وما بعد الاستعمار",
+         ("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "cultural studies", "environmental humanities")),
         ("conceptual", "البحث المفاهيمي والفلسفي",
          ("مفهوم", "إشكالية", "فلسفة", "فكر", "نظرية", "ماهية", "تعريف", "دلالة", "ميتافيزيقا", "أخلاق", "epistemology")),
     )
@@ -1290,6 +1301,7 @@ def _research_method_instruction(profile):
         "translation": "ميّز بين النص الأصلي والترجمة، واذكر المترجم واللغة والطبعة عند ثبوتها، وافصل خيارات الترجمة عن أحكام التلقي، ولا تفترض تكافؤ الترجمات.",
         "critical": "افصل بين وصف العمل وتحليله وتأويله وتقويمه. اربط كل حكم نقدي بقرينة من النص أو الدراسة المصدرية، واذكر حدود المادة المتاحة.",
         "historical": "رتّب الوقائع والأفكار زمنياً، وميّز تاريخ النص عن تاريخ نشره، ولا تنشئ علاقة تأثير أو سببية ما لم تسندها المصادر.",
+        "intellectual_context": "اربط الأدب والفكر بسياقاتهما الاجتماعية والتاريخية والثقافية عند وجود دليل؛ افصل بين التفسير السوسيولوجي والأنثروبولوجي والنقد ما بعد الاستعماري والقراءة البيئية، واذكر المفاهيم والباحثين والنصوص المؤسسة لكل مقاربة. لا تُسقط إطاراً نظرياً على العمل لمجرد تشابه موضوعي، ولا تنسب علاقة تأثير أو تمثيل من دون شواهد.",
         "conceptual": "عرّف المفاهيم بحسب استعمال أصحابها، وميّز التعريفات المتباينة، وارصد السياق النظري دون اختزال الخلافات إلى تعريف واحد.",
         "academic_survey": "نظّم الإجابة إلى خلفية موجزة، أبرز الاتجاهات أو النتائج، نقاط الاتفاق والخلاف، ثم فجوات البحث وحدود المصادر."
     }
