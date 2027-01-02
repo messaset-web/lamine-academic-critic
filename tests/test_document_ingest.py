@@ -108,6 +108,17 @@ class DocumentIngestTests(unittest.TestCase):
         with self.assertRaises(DocumentExtractionError):
             extract_document("scan.pdf", buffer.getvalue())
 
+    @patch("document_ingest.PdfReader")
+    def test_stops_pdf_extraction_when_character_limit_is_exceeded(self, reader_class):
+        page = unittest.mock.MagicMock()
+        page.extract_text.return_value = "ن" * 300_000
+        reader = reader_class.return_value
+        reader.is_encrypted = False
+        reader.pages = [page, page]
+        with self.assertRaises(DocumentExtractionError):
+            extract_document("large-text.pdf", b"%PDF-1.7\nminimal test bytes")
+        self.assertEqual(page.extract_text.call_count, 2)
+
 
 class DocumentUploadRouteTests(unittest.TestCase):
     def setUp(self):
