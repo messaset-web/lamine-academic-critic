@@ -1130,6 +1130,8 @@ def _expand_literary_search_query(query):
     """
     normalized = _cache_key(query)
     expansions = (
+        (("اعتراض", "اعتراضات", "رد على", "الرد على", "مآخذ", "نقاش", "جدل", "خلاف فكري", "وجهات نظر متعارضة", "counterargument", "counter-argument", "debate", "controversy", "critique of", "response to", "débat", "controverse", "objection"),
+         "اعتراضات نقدية حجج مضادة ردود الباحثين مناقشات أكاديمية حدود النظرية نقد النظرية مراجعات نقدية خلافات علمية أدلة مؤيدة وأدلة معارضة counterarguments scholarly debate controversy objections responses to criticism theoretical limitations critical review academic disagreement evidence for and against débat scientifique controverse objections réponses critique théorique"),
         (("علم الاجتماع", "سوسيولوجيا", "أنثروبولوجيا", "ما بعد الاستعمار", "تفكيك الاستعمار", "الذاكرة الثقافية", "الهوية الثقافية", "النقد البيئي", "ecocriticism", "sociology", "anthropology", "postcolonial", "decolonial", "cultural memory", "mémoire culturelle", "études postcoloniales", "cultural studies", "environmental humanities"),
          "سوسيولوجيا الأدب علم اجتماع الثقافة أنثروبولوجيا السرد الذاكرة الجماعية الهوية والتمثيل دراسات ما بعد الاستعمار النقد ما بعد الكولونيالي تفكيك الاستعمار دراسات ثقافية النقد البيئي الإنسانيات البيئية sociology of literature anthropology cultural memory identity representation postcolonial studies decolonial thought cultural studies ecocriticism environmental humanities"),
         (("الأدب الجزائري", "الرواية الجزائرية", "الشعر الجزائري", "الجزائر", "algerian literature"),
@@ -1204,6 +1206,7 @@ def _build_search_queries(query, profile, depth):
             "bibliography": "فهرسة الكتب ISBN ناشر طبعات catalogues bibliography books",
             "current": "مصادر رسمية بيانات صحفية مواقع دور النشر الجوائز الثقافية",
             "comparison": "دراسات مقارنة أبحاث أكاديمية comparative literary studies",
+            "debate": "اعتراضات نقدية ردود الباحثين الحجج المضادة حدود النظرية خلافات علمية counterarguments scholarly debate controversy theoretical criticism objections responses",
             "author": "السيرة الفكرية والأدبية الأعمال الكاملة الببليوغرافيا والمقابلات author biography bibliography",
             "movement": "تاريخ المدارس والتيارات الأدبية والفكرية البيانات والبيئة التاريخية literary movements intellectual history",
             "translation": "نظرية الترجمة دراسات التلقي مقارنة الترجمات translation studies reception",
@@ -1268,6 +1271,8 @@ def _research_profile(query):
          ("isbn", "doi", "دار النشر", "الطبعة", "إصدارات", "مؤلفات", "كتب", "ببليوغرافيا", "فهرس", "catalogue", "bibliographie", "éditeur", "ouvrage", "édition")),
         ("current", "الرصد الثقافي الراهن",
          ("آخر", "أحدث", "حالياً", "هذا العام", "اليوم", "مؤخراً", "جديد", "فعاليات", "جوائز", "معرض", "actualité", "aujourd'hui", "dernier", "dernière", "récemment", "événement")),
+        ("debate", "الجدل الفكري والقراءات النقدية المتعارضة",
+         ("اعتراض", "اعتراضات", "رد على", "الرد على", "مآخذ", "نقاش", "جدل", "خلاف فكري", "وجهات نظر متعارضة", "حجج مضادة", "نقد النظرية", "counterargument", "counter-argument", "debate", "controversy", "critique of", "response to", "débat", "controverse", "objection")),
         ("comparison", "المقارنة بين الاتجاهات أو الأعمال",
          ("قارن", "مقارنة", "الفروق", "الاختلاف", "التشابه", "بين ", "versus", "compare")),
         ("author", "البحث في الأعلام والمؤلفين",
@@ -1296,6 +1301,7 @@ def _research_method_instruction(profile):
         "bibliography": "رتّب النتائج كبطاقات ببليوغرافية: العنوان، المؤلف، الناشر/المؤسسة، السنة، الطبعة، ISBN أو DOI إن ظهر. ميّز البيانات المثبتة من الحقول غير المتاحة، ولا تملأها بالتخمين.",
         "current": "قدّم الأحدث أولاً فقط عندما يحمل المصدر تاريخاً واضحاً. افصل تاريخ نشر الخبر عن تاريخ الفعالية، وميّز الإعلان من الحدث المنعقد، واذكر ما لا يمكن تأكيده.",
         "comparison": "ابنِ المقارنة على محاور مشتركة محددة، وبيّن نقاط الاتفاق والاختلاف، ولا تقارن أعمالاً أو اتجاهات لا تتناولها المصادر فعلاً.",
+        "debate": "أعد بناء الحجة الأساسية بأمانة قبل نقدها، ثم ابحث عن أقوى الاعتراضات والردود عليها من مصادر مستقلة ومتخصصة. ميّز الخلاف المفاهيمي من الخلاف المنهجي ومن الاختلاف في الوقائع، ولا تصنع توازناً زائفاً بين رأي موثق وادعاء بلا سند. انسب كل موقف إلى صاحبه، واذكر الأدلة التي يستند إليها وحدودها، وما بقي دون حسم.",
         "author": "ابنِ ملفاً موثقاً للشخصية: الاسم وصيغته، الحياة والمسار، الأعمال وتواريخها، السياق الأدبي والفكري، الشهادات والدراسات، مع الفصل بين الوقائع والسرديات المختلف عليها.",
         "movement": "حلّل نشأة التيار وسياقه التاريخي ومفاهيمه وسماته وأعلامه ونصوصه المؤسسة وانتشاره ونقده، ولا تختزل تيارات متباينة في تعريف واحد.",
         "translation": "ميّز بين النص الأصلي والترجمة، واذكر المترجم واللغة والطبعة عند ثبوتها، وافصل خيارات الترجمة عن أحكام التلقي، ولا تفترض تكافؤ الترجمات.",
