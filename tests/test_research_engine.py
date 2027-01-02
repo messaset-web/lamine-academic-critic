@@ -1276,6 +1276,22 @@ class ResearchProfileTests(unittest.TestCase):
         from research_engine import _research_profile
         self.assertEqual(_research_profile("دراسات الترجمة الأدبية والتلقي")["id"], "translation")
 
+    def test_selects_interdisciplinary_intellectual_context_profile(self):
+        from research_engine import _research_profile, _research_method_instruction
+        profile = _research_profile("سوسيولوجيا الرواية والذاكرة الثقافية في أدب ما بعد الاستعمار")
+        self.assertEqual(profile["id"], "intellectual_context")
+        instruction = _research_method_instruction(profile)
+        self.assertIn("الأنثروبولوجي", instruction)
+        self.assertIn("لا تُسقط إطاراً نظرياً", instruction)
+
+    def test_expands_interdisciplinary_queries_across_arabic_and_english(self):
+        from research_engine import _expand_literary_search_query
+        expanded = _expand_literary_search_query("الذاكرة الثقافية في الرواية الجزائرية")
+        self.assertIn("cultural", expanded)
+        self.assertIn("memory", expanded)
+        self.assertIn("postcolonial", expanded)
+        self.assertIn("سوسيولوجيا", expanded)
+
     def test_algerian_literature_expansion_adds_regional_discovery_terms(self):
         from research_engine import _expand_literary_search_query
         expanded = _expand_literary_search_query("الرواية الجزائرية")
