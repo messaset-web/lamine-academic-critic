@@ -171,6 +171,12 @@ class ReportAxisDepthAuditTests(unittest.TestCase):
         result = critic.audit_report_axis_depth(self._report())
         self.assertIn("لا يقيس وحده صحة الاستدلال أو قوته", result)
 
+    def test_duplicate_axis_heading_is_not_counted_as_an_extra_axis(self):
+        report = self._report() + "\\n1. " + critic._CRITIQUE_AXIS_TITLES[0] + "\\nنص مكرر."
+        result = critic.audit_report_axis_depth(report)
+        self.assertIn("المحاور الفريدة التي عُثر على عناوينها: 20 من 20", result)
+        self.assertIn("عناوين محاور مكررة لم تُحتسب مرتين: 1", result)
+
 
 class ReportStructureAuditTests(unittest.TestCase):
     def test_detects_all_twenty_named_axes_and_three_voices(self):
