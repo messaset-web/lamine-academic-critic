@@ -1,4 +1,5 @@
 import io
+from zipfile import ZIP_DEFLATED, ZipFile
 import unittest
 from unittest.mock import patch
 
@@ -68,6 +69,30 @@ class DocumentIngestTests(unittest.TestCase):
     def test_rejects_corrupt_docx(self):
         with self.assertRaises(DocumentExtractionError):
             extract_document("broken.docx", b"not a valid office document")
+
+    def test_rejects_docx_with_extreme_compression_ratio(self):
+        buffer = io.BytesIO()
+        with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", b"0" * 2_000_000)
+            archive.writestr("word/document.xml", b"0" * 2_000_000)
+        with self.assertRaises(DocumentExtractionError):
+            extract_document("archive.docx", buffer.getvalue())
+
+    def test_rejects_docx_missing_required_package_parts(self):
+        buffer = io.BytesIO()
+        with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("unrelated.xml", "<root/>")
+        with self.assertRaises(DocumentExtractionError):
+            extract_document("not-a-docx.docx", buffer.getvalue())
+
+    def test_rejects_docx_with_duplicate_package_entries(self):
+        buffer = io.BytesIO()
+        with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", "<Types/>")
+            archive.writestr("word/document.xml", "<document/>")
+            archive.writestr("word/document.xml", "<document/>")
+        with self.assertRaises(DocumentExtractionError):
+            extract_document("duplicate.docx", buffer.getvalue())
 
     def test_rejects_oversized_file_before_parsing(self):
         from document_ingest import MAX_UPLOAD_BYTES

@@ -14,6 +14,7 @@ MAX_EXTRACTED_CHARS = 450_000
 MAX_PDF_PAGES = 600
 MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
 MAX_DOCX_ENTRIES = 10_000
+MAX_DOCX_COMPRESSION_RATIO = 1_000
 
 
 class DocumentExtractionError(ValueError):
@@ -37,6 +38,18 @@ def _extract_docx(data):
                 raise DocumentExtractionError("ملف Word يحتوي عدداً غير آمن من العناصر الداخلية.")
             if sum(item.file_size for item in entries) > MAX_DOCX_UNCOMPRESSED_BYTES:
                 raise DocumentExtractionError("محتوى ملف Word المضغوط يتجاوز حد المعالجة الآمن.")
+            names = [item.filename for item in entries]
+            if len(names) != len(set(names)):
+                raise DocumentExtractionError("ملف Word يحتوي عناصر داخلية مكررة وغير موثوقة.")
+            if "[Content_Types].xml" not in names or "word/document.xml" not in names:
+                raise DocumentExtractionError("الملف لا يحتوي بنية مستند Word DOCX سليمة.")
+            for item in entries:
+                if item.flag_bits & 0x1:
+                    raise DocumentExtractionError("ملف Word يحتوي عناصر داخلية مشفرة وغير مدعومة.")
+                if item.file_size and not item.compress_size:
+                    raise DocumentExtractionError("ملف Word يحتوي عنصراً مضغوطاً بصورة غير آمنة.")
+                if item.compress_size and item.file_size / item.compress_size > MAX_DOCX_COMPRESSION_RATIO:
+                    raise DocumentExtractionError("ملف Word يحتوي نسبة ضغط غير آمنة؛ رُفض لحماية الذاكرة.")
         document = Document(BytesIO(data))
     except DocumentExtractionError:
         raise
